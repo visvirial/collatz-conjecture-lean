@@ -20,11 +20,19 @@ The generation is deterministic. Hints only steer the kernel search: a wrong hin
 `decide +kernel` fail, never succeed (Collatz.LSA.chunk_sound holds for all hints).
 
 usage: gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
+       gen_al.py --checker 3 --cert CERT TREE P Q OUT TAG [BUDGET] [FANIN]
 
 --checker 2 (the default) emits `V2.chunk` theorems (Collatz/LSA/V2.lean, soundness in
 Collatz/LongStopAL2.lean): the same search, about 2.8 times faster in the kernel. --checker 1 emits
 the original `chunk` (Collatz/LSA/Basic.lean); its output is byte-identical to that of earlier
 versions of this script, so modules and caches of checks made with it stay valid.
+
+--checker 3 emits `V3.chunk` theorems (Collatz/LSA/V3.lean, soundness in Collatz/LongStopAL3.lean):
+the version 2 search restricted, at every edge, to the frontier entries selected by a certificate
+(bit masks printed by scripts/al_cert.c, `C r m ...` lines in CERT, optionally xz-compressed). The
+modules are packed by the version 2 work, as for --checker 2. Leaves without a certificate are an
+error, unless --partial: then only the chunk modules all of whose leaves have one are written (for
+benchmarks; no assembly).
 """
 import lzma
 import os
@@ -55,21 +63,71 @@ def read_tree(path):
     return S, L
 
 
+def read_cert(path):
+    """`C r m v2 v3 scan | pm_1 ... | tree` lines -> {(r, m): (descent masks, Lean term)}."""
+    op = lzma.open if path.endswith(".xz") else open
+    C = {}
+    with op(path, "rt") as f:
+        for line in f:
+            if not line.startswith("C "):
+                continue
+            head, pm, tree = line.split("|")
+            t = head.split()
+            C[(int(t[1]), int(t[2]))] = (pm.split(), cert_term(tree.split()))
+    return C
+
+
+def cert_term(tok):
+    """Preorder tokens `N m0 s0 m1 s1 m2 s2` / `L` -> the `V3.CT` term (expected type known)."""
+    if not tok:
+        return ".leaf"
+    pos = 0
+
+    def rec():
+        nonlocal pos
+        t = tok[pos]
+        pos += 1
+        if t == "L":
+            return ".leaf"
+        assert t == "N", t
+        ms, cs = [], []
+        for _ in range(3):
+            ms.append(tok[pos])
+            pos += 1
+            cs.append(rec())
+        return "(.node " + " ".join(ms + cs) + ")"
+
+    out = rec()
+    assert pos == len(tok)
+    return out
+
+
 def main():
     argv = sys.argv[1:]
-    checker = 2
-    if argv[:1] == ["--checker"]:
-        checker = int(argv[1])
-        argv = argv[2:]
-    if checker not in (1, 2):
-        sys.exit("--checker must be 1 or 2")
+    checker, certf, partial = 2, None, False
+    while argv[:1] in (["--checker"], ["--cert"], ["--partial"]):
+        if argv[0] == "--checker":
+            checker = int(argv[1])
+            argv = argv[2:]
+        elif argv[0] == "--cert":
+            certf = argv[1]
+            argv = argv[2:]
+        else:
+            partial = True
+            argv = argv[1:]
+    if checker not in (1, 2, 3):
+        sys.exit("--checker must be 1, 2 or 3")
+    if (checker == 3) != (certf is not None):
+        sys.exit("--cert is required by, and only used with, --checker 3")
     tree, P, Q, out, tag = argv[0], int(argv[1]), int(argv[2]), argv[3], argv[4]
     budget = int(argv[5]) if len(argv) > 5 else 2_000_000
     fanin = int(argv[6]) if len(argv) > 6 else 1000
     # the kernel checker: module of the definitions, its prefix in the statements, soundness
-    kmod, kpre, smod = (("Collatz.LSA.Basic", "", "Collatz.LongStopAL") if checker == 1 else
-                        ("Collatz.LSA.V2", "V2.", "Collatz.LongStopAL2"))
+    kmod, kpre, smod = {1: ("Collatz.LSA.Basic", "", "Collatz.LongStopAL"),
+                        2: ("Collatz.LSA.V2", "V2.", "Collatz.LongStopAL2"),
+                        3: ("Collatz.LSA.V3", "V3.", "Collatz.LongStopAL3")}[checker]
     S, L = read_tree(tree)
+    cert = read_cert(certf) if checker == 3 else None
     P3 = [3 ** i for i in range(64)]
 
     def children(r, m):
@@ -146,9 +204,25 @@ def main():
         f.write(f"theorem {name(v)} : Covered {P} {Q} {r} {P3[m]} :=\n"
                 f"  covered_split (P := {P}) (Q := {Q}) (r := {r}) (M := {P3[m]}) {a} {b} {c}\n\n")
 
+    def leaves_below(b):
+        stack, out = [b], []
+        while stack:
+            v = stack.pop()
+            if v in S:
+                stack.extend(children(*v))
+            else:
+                out.append(v)
+        return out
+
     kof = {}  # block root -> chunk module holding its leaves
+    skipped = 0
     for i, mod in enumerate(kmods):
         mn = f"K{i:05d}"
+        if checker == 3 and any(v not in cert for b in mod for v in leaves_below(b)):
+            if not partial:
+                sys.exit(f"chunk module {mn}: a leaf has no certificate")
+            skipped += 1
+            continue
         with open(os.path.join(d, mn + ".lean"), "w") as f:
             f.write(f"import {kmod}\n\n" + head)
             for b in mod:
@@ -162,11 +236,22 @@ def main():
                     ds = digits(r, m)
                     js = ",".join(map(str, ds[1:]))
                     ts = ",".join(map(str, L[v][1]))
-                    f.write(f"theorem k_{m}_{r} : {kpre}chunk {P} {Q} {F} {ds[0]} [{js}] [{ts}] = true := by\n"
+                    cc = ""
+                    if checker == 3:
+                        pm, term = cert[v]
+                        cc = f" [{','.join(pm)}] {term}"
+                    f.write(f"theorem k_{m}_{r} : {kpre}chunk {P} {Q} {F} {ds[0]} [{js}] [{ts}]{cc} = true := by\n"
                             f"  decide +kernel\n")
                 kof[b] = f"{pre}.{mn}"
             f.write("end Collatz.LSA\n")
         listing.append((f"{pre}.{mn}", sum(work[b] for b in mod), [kmod]))
+    if skipped:
+        with open(os.path.join(d, "modules.txt"), "w") as f:
+            for n, w, imps in listing:
+                f.write(f"{n} {w} {' '.join(imps)}\n")
+        print(f"partial: {len(listing)} chunk modules written, {skipped} without certificates, "
+              f"no assembly", file=sys.stderr)
+        return
 
     def emit_leaf(f, v):
         r, m = v
