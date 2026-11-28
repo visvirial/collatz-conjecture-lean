@@ -14,7 +14,7 @@ a selection `sel f m` of a valid frontier is valid (`sel_ok`).
 
 namespace Collatz.LSA.V3
 
-open Collatz.LSA.V2 (EL ELOK child covered_of_res ext_sound)
+open Collatz.LSA.V2 (EL ELOK)
 
 lemma sel_ok {P Q r M : ℕ} : ∀ (f : EL) (m : ℕ), ELOK P Q r M f → ELOK P Q r M (sel f m)
   | .nil, _, _ => trivial
@@ -43,19 +43,19 @@ lemma cover_sound (P Q F : ℕ) : ∀ (Ts : List ℕ) (c : CT) (r M : ℕ) (f : 
       have e : cover P Q F (T :: Ts) (CT.node m0 m1 m2 c0 c1 c2) f =
           Bool.rec (motive := fun _ => Bool) false
             (Bool.rec (motive := fun _ => Bool) false
-              (child P Q T F 2 (sel f m2) (cover P Q F Ts c2))
-              (child P Q T F 1 (sel f m1) (cover P Q F Ts c1)))
-            (child P Q T F 0 (sel f m0) (cover P Q F Ts c0)) := rfl
+              (V2.child P Q T F 2 (sel f m2) (cover P Q F Ts c2))
+              (V2.child P Q T F 1 (sel f m1) (cover P Q F Ts c1)))
+            (V2.child P Q T F 0 (sel f m0) (cover P Q F Ts c0)) := rfl
       rw [e] at h
       revert h
-      cases h0 : child P Q T F 0 (sel f m0) (cover P Q F Ts c0)
+      cases h0 : V2.child P Q T F 0 (sel f m0) (cover P Q F Ts c0)
       · intro h; exact absurd h (by simp)
-      cases h1 : child P Q T F 1 (sel f m1) (cover P Q F Ts c1)
+      cases h1 : V2.child P Q T F 1 (sel f m1) (cover P Q F Ts c1)
       · intro h; exact absurd h (by simp)
       intro h2
-      have c0' := covered_of_res (j := 0) (sel_ok f m0 hf) (fun g hg hc => ih c0 _ _ g hg hc) h0
-      have c1' := covered_of_res (j := 1) (sel_ok f m1 hf) (fun g hg hc => ih c1 _ _ g hg hc) h1
-      have c2' := covered_of_res (j := 2) (sel_ok f m2 hf) (fun g hg hc => ih c2 _ _ g hg hc) h2
+      have c0' := V2.covered_of_res (j := 0) (sel_ok f m0 hf) (fun g hg hc => ih c0 _ _ g hg hc) h0
+      have c1' := V2.covered_of_res (j := 1) (sel_ok f m1 hf) (fun g hg hc => ih c1 _ _ g hg hc) h1
+      have c2' := V2.covered_of_res (j := 2) (sel_ok f m2 hf) (fun g hg hc => ih c2 _ _ g hg hc) h2
       simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul] at c0' c1'
       exact covered_split c0' c1' c2'
 
@@ -77,11 +77,11 @@ lemma desc_sound (P Q F : ℕ) (c : CT) : ∀ (js Ts ms : List ℕ) (r M : ℕ) 
       | nil => exact absurd h (by simp [desc])
       | cons m ms =>
         have e : desc P Q F (j :: js) (T :: Ts) (m :: ms) c f =
-            child P Q T F j (sel f m) (desc P Q F js Ts ms c) := rfl
+            V2.child P Q T F j (sel f m) (desc P Q F js Ts ms c) := rfl
         rw [e] at h
-        have hres := ext_sound P Q T F j r M (sel f m) (sel_ok f m hf)
+        have hres := V2.ext_sound P Q T F j r M (sel f m) (sel_ok f m hf)
         show Covered P Q (cls (r + j * M) (3 * M) js).1 (cls (r + j * M) (3 * M) js).2
-        unfold child at h
+        unfold V2.child at h
         revert h hres
         cases V2.ext P Q T F j (sel f m) with
         | none => intro _ hres; exact covered_sub js _ _ hr' hjs hres
