@@ -12,6 +12,11 @@ proves reductions, density theorems, cycle constraints, kernel-checked verificat
 only on the standard axioms `propext`, `Classical.choice` and `Quot.sound` (checked by `lake test`
 for the `Collatz` library and by `#guard_msgs` audits for `CollatzBig`).
 
+Highlight: the Applegate–Lagarias lower bound for total stopping times, with their constant
+`γ = 1/(log 2 - (14/29) log 3) ≈ 6.14316` (Math. Comp. 2003, Thm 1.1), is proved by running their tree
+search in the Lean kernel (`Collatz.LSA.long_stopping_AL_14_29`, about `10^11` kernel steps checked on
+GitHub Actions; see [Integers reaching 1 and long trajectories](#integers-reaching-1-and-long-trajectories)).
+
 Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` or `(3n+1)/2`;
 `s_j(n)` (`oddCount j n`) is the number of odd values among `n, T n, …, T^(j-1) n`.
 
@@ -186,7 +191,8 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   are odd. Mod `3^5` with `P/Q = 2/5` gives `γ = 1/(log 2 - (2/5) log 3) ≈ 3.94` (`long_stopping_log`);
   mod `3^10` with `P/Q = 9/20` (a packed table of 59049 entries, checked by `decide +kernel` in 27
   pieces) gives `γ = 1/(log 2 - (9/20) log 3) ≈ 5.03` (trivially `1/log 2 ≈ 1.44`; Applegate–Lagarias
-  reached `6.14` with about 350 million codewords). `Collatz/LongStop12.lean` uses `3^12` with
+  reached `6.14` with about 350 million codewords, which `long_stopping_AL_14_29` below reproduces
+  with their own method). `Collatz/LongStop12.lean` uses `3^12` with
   `P/Q = 6/13` (531441 entries in 81 packed pieces, `scripts/longstop_pot.c`, `scripts/gen_ls12.py`,
   checked in the 40 generated modules `Collatz/LS12/C*.lean`, about 5 CPU-minutes): `γ ≈ 5.38`.
   `Collatz/LongStop15.lean` uses `3^15` with `P/Q = 9/19`: `γ = 1/(log 2 - (9/19) log 3) ≈ 5.789`.
@@ -204,13 +210,14 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   tree and per-chunk band hints (hints only steer the search; any hint is sound), and
   `scripts/gen_al.py` turns it into Mathlib-free chunk modules and assembly modules. For
   `P/Q = 28/59` (`data/al/tree-28-59.txt.xz`: 132636 leaves, about `4.3·10^9` kernel steps,
-  2903 chunk modules) this gives `γ = 1/(log 2 - (28/59) log 3) ≈ 5.82`:
+  2903 chunk modules) this gives `γ = 1/(log 2 - (28/59) log 3) ≈ 5.82` (`long_stopping_AL_28_59`),
+  and for the paper's ratio `14/29` the paper's constant:
 
   ```lean
-  theorem Collatz.LSA.long_stopping_AL_28_59 (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧
+  theorem Collatz.LSA.long_stopping_AL_14_29 (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧
       kstepT^[L + 2] n = 1 ∧ (∀ i < L + 2, kstepT^[i] n ≠ 1) ∧
-      (59 : ℕ) * Real.log n - 2 * (28 : ℕ) * Real.log 3 ≤
-        ((59 : ℕ) * Real.log 2 - (28 : ℕ) * Real.log 3) * (L + 2 : ℕ)
+      (29 : ℕ) * Real.log n - 2 * (14 : ℕ) * Real.log 3 ≤
+        ((29 : ℕ) * Real.log 2 - (14 : ℕ) * Real.log 3) * (L + 2 : ℕ)
   ```
 
   Like `CollatzBig`, the generated modules are not a Lake target: `.github/workflows/al.yml`
