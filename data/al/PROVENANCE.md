@@ -189,6 +189,81 @@ GitHub Actions (`shards = 330`, commit `b336bab`):
 Every shard 0-329 has a successful job. The chunk jobs took about 529 runner-hours in total
 (353 successful jobs), the assembly 3 h 20 min. `Collatz.LSA.long_stopping_AL_14_29` is proved.
 
+The chunk runs above span two commits (`b336bab` for runs A and B, `82be6e6` for the rerun and the
+assembly; `lean-toolchain`, `Collatz/LSA/`, `Collatz/LongStopAL.lean`, `gen_al.py`, `al_build.sh`
+and `al.yml` are identical in both), predate the per-shard checker markers, and the rerun
+46203061226 restored the shards already checked from `actions/cache` instead of recompiling them.
+
+### Planned V3 re-check of 14/29 (not yet run)
+
+An end-to-end re-check with checker 3, all from one commit, to replace the combination above.
+Generation (`al.yml` checker 3 commands, `AL_CERT_H = 2`, budget `2000000`, fan-in 1000; local run
+on 8 threads): `al_cert 14 29 2 cost` exits 0 (`leaves=3016916 v2=99614855878 v3=6423811558
+scan=4608987205 fail=0 work_mismatch=0`, 129 s), `gen_al.py --checker 3 --costs` writes
+10 526 chunk modules and 596 assembly modules (plus `Final`), total cost `15 641 785 968`
+(`v3steps + 2·scan`), 4 525 373 classes. LPT assignment of `al.yml` (`AL3_MODCOST = 30000`):
+
+| shards | max shard load | modules per shard | est. GitHub "Check the chunk modules" time per shard (median / slowest) |
+| --- | --- | --- | --- |
+| 12 | 1.330·10^9 | ≤ 878 | 121 / 172 min |
+| 16 | 0.997·10^9 | ≤ 658 | 91 / 129 min |
+| 20 | 0.798·10^9 | ≤ 527 | 73 / 103 min |
+
+(scaled by load from the measured `15/31` V3 chunk run 46254585172 at `b5e6f9b`, 16 shards of
+equal planned load 1.050·10^9: "Check the chunk modules" took 3764–8165 s, median 5727 s
+(95 min), maximum 8165 s (136 min), and whole jobs 3958–8428 s (66–140 min). That is 1.4 times the
+local 65–68 min on chen at the median and about 2.1 times for the slowest runner, much more than
+first guessed; the same runner spread, up to about 2x for equal loads, was seen in the `28/59` run
+46251033930: 963–1439 s.) With 16 shards the slowest job should take about 135 min, well below the
+350 min limit. We use `shards = 16`: 16 concurrent jobs.
+
+Assembly estimate (rough): one 24 733-class `A` module took 102 s alone and 80–83 s as one of 4
+parallel copies (the difference is load noise on chen), 8.5–8.7 GB peak RSS (6.8 GB of it the shared
+Mathlib import), 47 MB of olean (1.9 kB per class). That is about 0.8–1.0 ms of wall time per class
+with 4 processes, the same as the local `28/59` assembly (195 s for 198 953 classes), which took
+637 s on GitHub (3.2 ms per class). Scaling linearly, the `Assemble and audit` step for 4 525 373
+classes takes about 241 min, the whole job about 225–270 min. This extrapolation is uncertain in
+both directions: `28/59` has only about 8 leaf-level `A` modules, so fixed costs weigh more there,
+but runners differ by up to about 1.6x within one run, so a slow runner could take more than 300 min,
+close to the 350 min limit. Disk: the early check needs `4525373·2.5 + 1048576 = 12 362 008` KiB
+for the `A` oleans next to about 8.3 GB of `K` oleans; the `28/59` assembly runner had 112 GB free
+on `/` after the cleanup (other runner images may differ; the early check stops the job if not).
+If the assembly times out, only the assembly run has to be repeated (the shard artifacts are kept
+for 30 days). A structural fix, not implemented: the 398 leaf-level `A` modules import only `K`
+modules and `Collatz.LongStopAL3` and hold 4 525 175 of the classes, so they could be compiled in
+a separate sharded stage, leaving only the 198 upper modules and `Final` to the last job.
+
+**Recalibrate the assembly before dispatch.** In the `15/31` V3 run above (4 807 022 classes,
+1.06 times the classes of `14/29`) the assemble job was skipped; its assembly run, once made, is the
+same configuration and gives a direct measurement. Before dispatching run 1 for `14/29` (both runs
+must use the same commit, so a change to the workflow must come first), replace the estimate above
+by that measured time (times 0.94); if the `15/31` assembly fits within 350 min with a clear margin,
+so does `14/29`, otherwise implement the split above first.
+
+Dispatch (both runs from the same commit, after no other `al.yml` run is active):
+
+1. chunks: `p=14 q=29 checker=3 shards=16 first=0 count=16 assemble=false runs="" budget=2000000`;
+2. assembly, dispatched after run 1 has finished: `p=14 q=29 checker=3 shards=16 first=0 count=0
+   assemble=true runs="<id of run 1>" budget=2000000`.
+
+Before run 1, `gh cache list` must show no `al-v3-T14_29-` entry, and in run 1 the step "Check
+the chunk modules of this shard" must have run (not been skipped by a cache hit) in all 16 jobs;
+then every `K` olean was compiled, and its `decide +kernel` proofs checked, in run 1.
+
+What this closes compared with the proof above: all `K` oleans come from one chunk run at one
+commit, with no cancelled or restored shards; the assembly refuses to run unless all 16 checker
+markers equal its own checker (`v3` and the sha256 of `lean-toolchain`, `V2.lean`, `V3.lean`); the
+assembly job uses no `actions/cache`, builds `Collatz` up to `LongStopAL3` from source, compiles
+all 596 `A` modules and `Final` itself and runs the `#guard_msgs` axiom audit, which also walks the
+constants of the imported `K` proofs; and the checker is the independent V3 with certificates
+(`V3.chunkN_sound'`) instead of v1. What stays trusted: the Lean toolchain and kernel, the Mathlib
+oleans from `lake exe cache get`, that each chunk job really produced its `K` oleans with `lean -o`
+(Lean does not re-check imported oleans; the `A` modules only check the types of the `K`
+theorems), and GitHub's runners and artifact storage. The markers are not attestations: the job
+writes them itself, also on a cache hit, and they bind the checker version, not the commit (nor
+does the cache key); this is why the cache precondition above is needed. "Check this shard's
+oleans" only tests that the olean files are non-empty.
+
 ## Ratio 15/31 (`γ = 1/(log 2 - (15/31) log 3) ≈ 6.18963`, beyond the value of Applegate and Lagarias)
 
 Header lines:
