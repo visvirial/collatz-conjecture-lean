@@ -50,6 +50,7 @@ chunk job the chunk modules of its own shard:
 Without --only, leaves without a certificate are an error, unless --partial: then only the chunk
 modules all of whose leaves have one are written (for benchmarks; no assembly).
 """
+import io
 import lzma
 import os
 import sys
@@ -406,6 +407,8 @@ def main():
                 and v not in blockset:
             for c in children(*v):
                 assemble(c)
+            if checker == 3:  # the inner nodes above the bottom modules go into Final
+                return
             bl, done = frontier(v)
         mn = f"A{len(amods):05d}"
         imports = sorted({kof[b] for b in bl} | {home[x] for x in done})
@@ -435,7 +438,27 @@ def main():
     for v in roots:
         assemble(v)
     listing.extend(amods)
-    fin = sorted({home[v] for v in roots})
+    # checker 3: the inner nodes not in an assembly module (few, above the bottom modules) are
+    # proved in Final itself, so only one module imports all K and A oleans (each such import reads
+    # all of them: 15/31 has about 18 GB of K and A oleans, more than a runner's memory)
+    top = []
+    if checker == 3:
+        stack = [(v, False) for v in reversed(roots)]
+        while stack:
+            x, exp = stack.pop()
+            if x in home:
+                continue
+            if exp:
+                top.append(x)
+            else:
+                stack.append((x, True))
+                stack.extend((c, False) for c in reversed(children(*x)))
+        if any(x in L for x in top):
+            sys.exit("a leaf outside the assembly modules")
+        fin = sorted({home[c] for x in top for c in children(*x) if c in home}
+                     | {home[v] for v in roots if v in home}) + [smod]
+    else:
+        fin = sorted({home[v] for v in roots})
     # the paper-form corollaries (Collatz/LongStopALCor.lean): no additive constant, T-steps and
     # standard steps; `al_paper` needs `0 < Q` and `2P <= Q` (true for every ratio run so far; for
     # P/Q > 1/2 nothing is emitted, `al_paper_T` would need its `γ log 31 < 67` side condition),
@@ -472,11 +495,17 @@ info: 'Collatz.LSA.{x}' depends on axioms: [propext, Classical.choice, Quot.soun
 #guard_msgs in
 #print axioms Collatz.LSA.{x}
 """
+    buf = io.StringIO()
+    if top:
+        buf.write("\nset_option maxRecDepth 100000\nset_option maxHeartbeats 0\n\n")
+        for x in top:
+            emit_split(buf, x)
+    top_src = buf.getvalue()
     with open(os.path.join(d, "Final.lean"), "w") as f:
         f.write("".join(f"import {x}\n" for x in fin + ["Collatz.LongStopALCor"]))
         f.write(f"""
 namespace Collatz.LSA
-
+{top_src}
 /-- Infinitely many `n` need `σ(n) ≥ γ log n - c` steps with `γ = {Q}/({Q} log 2 - {P} log 3)`:
 the kernel-run Applegate–Lagarias search with ratio `{P}/{Q}` covers all `3`-adic units. -/
 theorem long_stopping_AL_{P}_{Q} (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧ kstepT^[L + 2] n = 1 ∧
