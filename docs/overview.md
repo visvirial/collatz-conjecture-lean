@@ -313,7 +313,7 @@ times on `28/59` samples; the number encoding adds about 10% (same 72 modules: 1
    modules (`chunk`, `Collatz.LongStopAL`). With `--checker 3` (`V3.chunkN`,
    `Collatz.LongStopAL3`) blocks and modules are packed by the version 3 cost
    `v3steps + 2·scan` of every leaf (`--costs`, the output of `al_cert P Q H cost`), so `BUDGET` is
-   in these units, and an assembly module holds at most 40 000 classes. The packing depends only
+   in these units, and an assembly module holds at most 25 000 classes. The packing depends only
    on the tree and the costs: `--costs` alone writes the assembly and `modules.txt`,
    `--leaves LIST` prints the tree lines of the leaves of the chunk modules in `LIST`, and
    `--only LIST --cert CERT` writes just these chunk modules.

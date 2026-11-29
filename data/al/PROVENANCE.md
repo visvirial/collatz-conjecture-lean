@@ -63,6 +63,14 @@ committed trees (`H = 2`):
 
 (budget and module costs in units of `v3steps + 2·scan`; all leaves `work_mismatch = 0`.)
 
+Before any GitHub run, the `al.yml` jobs were simulated on a local machine (Ryzen 9 9950X, shared
+with other work; every `run:` step executed verbatim, 4 cores and 4 `lean` processes per job):
+`4/9` and `28/59` (4 shards) in full, including assemblies with the axiom audit, also from shard
+oleans of two separate runs (identical generated modules and cache keys); `15/31` with 16 shards:
+generate 675 s (artifact 91 MB, 11 105 chunk modules, 635 assembly modules), shards 0, 7 and 15
+3901–4101 s each (of which 148–198 s for the certificates and modules of the shard), 569–570 MB of
+oleans per shard. `long_stopping_AL_15_31` has not been checked.
+
 ## Files
 
 | file | sha256 | commit |

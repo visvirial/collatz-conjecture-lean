@@ -56,7 +56,9 @@ F = 64  # chain fuel, as in Collatz/LongStopAL.lean
 # units per module, which al.yml adds as AL3_MODCOST)
 SCAN3 = 2
 LEAF3 = 0
-NODES3 = 40000  # checker 3: at most this many classes (leaves and splits) per assembly module
+NODES3 = 25000  # checker 3: at most this many classes (leaves and splits) per assembly module
+# (a 15/31 assembly module of 36697 classes took 133 s and 9.8 GB RSS in `lean -o`, of which about
+# 7 GB is also used by one of 2893 classes: mostly the imported library)
 
 
 def read_tree(path):
