@@ -200,18 +200,19 @@ scan=4608987205 fail=0 work_mismatch=0`, 129 s), `gen_al.py --checker 3 --costs`
 10 526 chunk modules and 596 assembly modules (plus `Final`), total cost `15 641 785 968`
 (`v3steps + 2·scan`), 4 525 373 classes. LPT assignment of `al.yml` (`AL3_MODCOST = 30000`):
 
-| shards | max shard load | modules per shard | est. GitHub time per shard (median / slowest runner) |
+| shards | max shard load | modules per shard | est. GitHub "Check the chunk modules" time per shard (median / slowest) |
 | --- | --- | --- | --- |
-| 12 | 1.330·10^9 | ≤ 878 | 100 / 129 min |
-| 16 | 0.997·10^9 | ≤ 658 | 75 / 97 min |
-| 20 | 0.798·10^9 | ≤ 527 | 60 / 78 min |
+| 12 | 1.330·10^9 | ≤ 878 | 121 / 172 min |
+| 16 | 0.997·10^9 | ≤ 658 | 91 / 129 min |
+| 20 | 0.798·10^9 | ≤ 527 | 73 / 103 min |
 
-(scaled from `15/31` with 16 shards, max load 1.050·10^9, 65–68 min per shard locally on chen;
-the median factor 1.16 is a rough guess, and the slowest-runner factor should be taken as about 2:
-in the `28/59` run 46251033930, four shards of almost equal load (2.054–2.058·10^8) took 963–1439 s
-in "Check the chunk modules", i.e. 1.25–1.98 times the local rate of 3.5–3.8 s per 10^6 cost; plus
-about 2 min of setup per job.) So the slowest 16-shard job may take about 66 · 2 ≈ 130 min, still
-far below the 350 min limit. We use `shards = 16`: 16 concurrent jobs.
+(scaled by load from the measured `15/31` V3 chunk run 46254585172 at `b5e6f9b`, 16 shards of
+equal planned load 1.050·10^9: "Check the chunk modules" took 3764–8165 s, median 5727 s
+(95 min), maximum 8165 s (136 min), and whole jobs 3958–8428 s (66–140 min). That is 1.4 times the
+local 65–68 min on chen at the median and about 2.1 times for the slowest runner, much more than
+first guessed; the same runner spread, up to about 2x for equal loads, was seen in the `28/59` run
+46251033930: 963–1439 s.) With 16 shards the slowest job should take about 135 min, well below the
+350 min limit. We use `shards = 16`: 16 concurrent jobs.
 
 Assembly estimate (rough): one 24 733-class `A` module took 102 s alone and 80–83 s as one of 4
 parallel copies (the difference is load noise on chen), 8.5–8.7 GB peak RSS (6.8 GB of it the shared
@@ -229,12 +230,12 @@ for 30 days). A structural fix, not implemented: the 398 leaf-level `A` modules 
 modules and `Collatz.LongStopAL3` and hold 4 525 175 of the classes, so they could be compiled in
 a separate sharded stage, leaving only the 198 upper modules and `Final` to the last job.
 
-**Recalibrate before dispatch.** The running `15/31` V3 check, run 46254585172 at `b5e6f9b`
-(16 shards, max shard load 1.050·10^9, 4 807 022 classes), is the same configuration at about
-1.05 times the chunk load and 1.06 times the classes. Before dispatching 14/29, replace the chunk estimate by its measured
-"Check the chunk modules" times (times 0.95), and the assembly estimate by its measured assembly
-time; if that `15/31` assembly fits within 350 min with a clear margin, so does `14/29`, otherwise
-implement the split above first.
+**Recalibrate the assembly before dispatch.** In the `15/31` V3 run above (4 807 022 classes,
+1.06 times the classes of `14/29`) the assemble job was skipped; its assembly run, once made, is the
+same configuration and gives a direct measurement. Before dispatching run 1 for `14/29` (both runs
+must use the same commit, so a change to the workflow must come first), replace the estimate above
+by that measured time (times 0.94); if the `15/31` assembly fits within 350 min with a clear margin,
+so does `14/29`, otherwise implement the split above first.
 
 Dispatch (both runs from the same commit, after no other `al.yml` run is active):
 
