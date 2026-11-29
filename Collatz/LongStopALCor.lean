@@ -301,13 +301,16 @@ lemma gammaC_ge {P Q : ℕ} {c : ℝ} (hc : 0 ≤ c)
   rw [alGammaC, le_div_iff₀ hDp]
   nlinarith [mul_le_mul_of_nonneg_left h2'.le hQ, mul_le_mul_of_nonneg_left h3.le hP]
 
-theorem alGamma_14_29 : (6.14316 : ℝ) ≤ alGamma 14 29 := gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGamma_14_29 : (6.14316 : ℝ) ≤ alGamma 14 29 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
 theorem alGammaC_14_29 : (9.10882 : ℝ) ≤ alGammaC 14 29 :=
   gammaC_ge (by norm_num) (by norm_num) (by norm_num)
-theorem alGamma_15_31 : (6.18962 : ℝ) ≤ alGamma 15 31 := gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGamma_15_31 : (6.18962 : ℝ) ≤ alGamma 15 31 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
 theorem alGammaC_15_31 : (9.18460 : ℝ) ≤ alGammaC 15 31 :=
   gammaC_ge (by norm_num) (by norm_num) (by norm_num)
-theorem alGamma_28_59 : (5.82167 : ℝ) ≤ alGamma 28 59 := gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGamma_28_59 : (5.82167 : ℝ) ≤ alGamma 28 59 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
 theorem alGammaC_28_59 : (8.58450 : ℝ) ≤ alGammaC 28 59 :=
   gammaC_ge (by norm_num) (by norm_num) (by norm_num)
 

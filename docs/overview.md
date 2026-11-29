@@ -291,7 +291,8 @@ theorem al_paper_14_29 (hc : ALCover 14 29) :
 `6.18963` would be false.) The numeric bounds `6.14316 ≤ γ(14/29)` etc. use `Real.log_two_lt_d9`
 and `Real.log_three_gt_d9` (the `14/29` margin is about `8·10^-6` in `Q - c D`). `gen_al.py` emits
 `long_stopping_AL_<P>_<Q>_paper := al_paper (units_of_covered c_1_1 c_1_2) ..` in every `Final`
-(plus `_paper_num` from `al_paper_<P>_<Q>` for the three ratios above), each with its own
+with `0 < Q` and `2P ≤ Q` (all ratios run so far; for `1/2 < P/Q` nothing extra is emitted, although
+`al_paper_T` would still apply while `γ log 31 < 67`) (plus `_paper_num` from `al_paper_<P>_<Q>` for the three ratios above), each with its own
 `#guard_msgs` audit, after the unchanged `long_stopping_AL_<P>_<Q>`; the `4/9` tree was assembled
 end to end with it locally. The library instance `al_paper_25` applies it to the `2/5` covering.
 

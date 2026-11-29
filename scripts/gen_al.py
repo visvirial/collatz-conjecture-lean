@@ -437,7 +437,9 @@ def main():
     listing.extend(amods)
     fin = sorted({home[v] for v in roots})
     # the paper-form corollaries (Collatz/LongStopALCor.lean): no additive constant, T-steps and
-    # standard steps; `al_paper` needs `0 < Q` and `2P <= Q`, numeric forms for known ratios
+    # standard steps; `al_paper` needs `0 < Q` and `2P <= Q` (true for every ratio run so far; for
+    # P/Q > 1/2 nothing is emitted, `al_paper_T` would need its `γ log 31 < 67` side condition),
+    # numeric forms for known ratios
     paper, paper_audit, extra = "", "", []
     if 0 < Q and 2 * P <= Q:
         paper = f"""

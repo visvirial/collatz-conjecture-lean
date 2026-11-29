@@ -238,7 +238,7 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   whenever `2P ≤ Q` (`al_paper`). With `γ(14/29) ≥ 6.14316`, `γ_C(14/29) ≥ 9.10882` proved from
   Mathlib's 9-digit bounds on `log 2` and `log 3`, `al_paper_14_29` states Theorem 1.1 as written
   for a `14/29` covering; `scripts/gen_al.py` now also emits `long_stopping_AL_<P>_<Q>_paper`
-  (and `_paper_num` for 14/29, 15/31, 28/59) in `Final`, with its own audit. The 14/29 and 28/59
+  (and `_paper_num` for 14/29, 15/31, 28/59) in `Final` when `2P ≤ Q`, with its own audit. The 14/29 and 28/59
   assemblies above predate this, so the paper form for them is proved once `Final` is re-assembled
   (the chunks are unchanged).
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
