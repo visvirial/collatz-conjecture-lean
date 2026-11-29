@@ -186,6 +186,51 @@ GitHub Actions (`shards = 330`, commit `b336bab`):
 Every shard 0-329 has a successful job. The chunk jobs took about 529 runner-hours in total
 (353 successful jobs), the assembly 3 h 20 min. `Collatz.LSA.long_stopping_AL_14_29` is proved.
 
+The chunk runs above span two commits (`b336bab` for runs A and B, `82be6e6` for the rerun and the
+assembly; `lean-toolchain`, `Collatz/LSA/`, `Collatz/LongStopAL.lean`, `gen_al.py`, `al_build.sh`
+and `al.yml` are identical in both), predate the per-shard checker markers, and the rerun
+46203061226 restored the shards already checked from `actions/cache` instead of recompiling them.
+
+### Planned V3 re-check of 14/29 (not yet run)
+
+An end-to-end re-check with checker 3, all from one commit, to replace the combination above.
+Generation (`al.yml` checker 3 commands, `AL_CERT_H = 2`, budget `2000000`, fan-in 1000; local run
+on 8 threads): `al_cert 14 29 2 cost` exits 0 (`leaves=3016916 v2=99614855878 v3=6423811558
+scan=4608987205 fail=0 work_mismatch=0`, 129 s), `gen_al.py --checker 3 --costs` writes
+10 526 chunk modules and 596 assembly modules (plus `Final`), total cost `15 641 785 968`
+(`v3steps + 2·scan`), 4 525 373 classes. LPT assignment of `al.yml` (`AL3_MODCOST = 30000`):
+
+| shards | max shard load | modules per shard | est. GitHub time per shard (median / slowest runner) |
+| --- | --- | --- | --- |
+| 12 | 1.330·10^9 | ≤ 878 | 100 / 129 min |
+| 16 | 0.997·10^9 | ≤ 658 | 75 / 97 min |
+| 20 | 0.798·10^9 | ≤ 527 | 60 / 78 min |
+
+(scaled from `15/31` with 16 shards, max load 1.050·10^9, 65–68 min per shard locally, times 1.16
+for the median and 1.5 for the slowest GitHub runner; plus about 2 min of setup per job.) We use
+`shards = 16`: 16 concurrent jobs, each far below the 350 min limit.
+
+Assembly estimate: one 24 733-class `A` module took 83–102 s and 8.7 GB peak RSS (6.8 GB of it
+the shared Mathlib import) locally, 47 MB of olean (1.9 kB per class); 4 copies in parallel in a
+15 GB cgroup took 83 s each. That is 0.84–1.0 ms of wall time per class with 4 processes, the
+same as the local `28/59` assembly (195 s for 198 953 classes), which took 637 s on GitHub
+(3.2 ms per class). For 4 525 373 classes the `Assemble and audit` step should take about
+210–255 min on GitHub, the whole job about 225–270 min (download of about 8.3 GB of shard
+oleans included), within the 350 min limit but with a margin of only 1.3–1.6. Disk: the early
+check needs `4525373·2.5 + 1048576 = 12 362 008` KiB for the `A` oleans next to about 8.3 GB of
+`K` oleans; the `28/59` assembly runner had 112 GB free after the cleanup. If the assembly times
+out, only the assembly run has to be repeated (the shard artifacts are kept for 30 days).
+
+Dispatch (both runs from the same commit, after no other `al.yml` run is active):
+
+1. chunks: `p=14 q=29 checker=3 shards=16 first=0 count=16 assemble=false runs="" budget=2000000`;
+2. assembly: `p=14 q=29 checker=3 shards=16 first=0 count=0 assemble=true runs="<id of run 1>"
+   budget=2000000`.
+
+Before run 1, `gh cache list` must show no `al-v3-T14_29-` entry, and in run 1 the step "Check
+the chunk modules of this shard" must have run (not been skipped by a cache hit) in all 16 jobs;
+then every `K` olean was compiled, and its `decide +kernel` proofs checked, in run 1.
+
 ## Ratio 15/31 (`γ = 1/(log 2 - (15/31) log 3) ≈ 6.18963`, beyond the value of Applegate and Lagarias)
 
 Header lines:
