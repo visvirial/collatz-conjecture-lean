@@ -68,7 +68,7 @@ env:
   # checker 3: the closer selection rule of scripts/al_cert.c (the same in all runs of a check) and
   # the fixed cost of a chunk module in the shard assignment (version 3 cost units)
   AL_CERT_H: "2"
-  AL3_MODCOST: "400000"
+  AL3_MODCOST: "30000"
 
 permissions:
   contents: read
@@ -203,6 +203,12 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Free disk space for the checker 3 oleans
+        if: env.CHECKER == '3'
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3 for checker 3)
         run: |
           lake exe cache get

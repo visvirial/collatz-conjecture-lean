@@ -9,7 +9,8 @@ import Collatz.LSA.V3
 `Collatz.LSA.V2.chunk_sound` (version 2) do, so the assembly (`covered_split`, `units_of_covered`,
 `long_stopping_AL`) is shared. The certificate (masks `ms`, tree `c`), like the hints (bands
 `Ts`, fuel `F`), only steers the search: any values give a sound check. The one new fact is that
-a selection `sel f m` of a valid frontier is valid (`sel_ok`).
+a selection `sel f m` of a valid frontier is valid (`sel_ok`). `chunkN`, the form used by the
+generated modules, only decodes its number into the arguments of `chunk` (`chunkN_sound'`).
 -/
 
 namespace Collatz.LSA.V3
@@ -194,6 +195,40 @@ theorem ex25_2_bad' : chunk 2 5 64 2 [] [15,15,15,15,15,15,15,15,15,15,15,15,15,
     .leaf) = false := by
   decide +kernel
 
+/-- `chunk_sound'` for a certificate encoded as one number (`chunkN`, as in the generated files). -/
+theorem chunkN_sound' {P Q F r0 : ℕ} {js Ts : List ℕ} {n : ℕ} (hr0 : r0 = 1 ∨ r0 = 2)
+    (hjs : js.all (fun j => Nat.blt j 3) = true) (h : chunkN P Q F r0 js Ts n = true) :
+    Covered P Q (cls r0 3 js).1 (cls r0 3 js).2 :=
+  chunk_sound' hr0 hjs h
+
+/-! The certificates of `ex25_1`, `ex25_2` and `ex25_2_bad` encoded for `chunkN` (by
+`cert_number` of `scripts/gen_al.py`); the last one must fail as `ex25_2_bad` does, and so must
+the number of `ex25_2` with its bit `100` flipped (`exN25_2_flip`). -/
+
+theorem exN25_1 : chunkN 2 5 64 1 [] [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,15,15]
+    0x830e6298b19a62830e62c66830e6298b19a12094a3c0826e910104808254e3fca26298a0c3c6698a0c398b19aa71ca8e871f1c998a0c398b1980085c70a3851f11e62830e62c6698a62830f19a6298a0c3c6698a6290826a1e6298a50a26211461d41f82498f266298a0c3c6698a62a1c7a4798a62830f19a6298a0c3c6698a62830f19800a1c7314c5b87002ac3804920124d2a2820940512815a4d253611712001f92e3b09c995061cc531633001410498a62de3cc5061cc58cd061cc53163348a49461e0249f940016504851c28f3c4cc53141878cd01048082528f78e081c70a9240e3d0235eb09a0384c1c935a57661d4412fe09f68b98a62830f19a0c398a62c660024209314c5bc7851c28e41593328830e6298b19a8124c48c2541e6c998a62830f19810a385c70a3dd3cc53141878cc098a871cc5ae7d20f89510481964c9aa98a0c398b19a6298a0c3c66faa89045128c3ddaa98a62830f19a0c398a62c6698a0c398b19a8209461c0544dea200592005925e0982266298a0c3c6604c5210498b64f314187316335b4126c3c30fd34cc53141878cc0050e398a62dc3cc53169878b40262a51cc5bf459944a982641eed2e62830e62c66830e6298b19a6298a0c3c6698a0c398b19a1124c1c70b8f76804c5690498be68830e6298b19a1470a385c7b070026c3830e0c3cca3147c78e871e0054c53154e3c66af83fd1f41e02cd98a0c398b19a6298a871e91e6298b4c3c0a26298a947b044c5061cc58cd061cc5316330010b8e1470a3e238016a380824041350898a62830f19800a1c7314c5b8798a62d30f168a1c74b8e547d3a400d51c28e147f3a662830e62c66830e6298b19a0c398a62c6698a0c398b19a62830e62c6604c5438e62d73c28e1470704c7a280592812489493314cc53141878cd0a3851c2e3d83cc53141878cd0a3851c2e3d83d2b44a800816213099295461d0413d3d9374aa6298a0c3c66002171c28e147c47830e0c39b0f32898a62830f19a62830e62c6600254701048082741e62830e62c6698a62830f19b42090b8e10a2608981c7038f4aa26889a51ec55c9265054c5061cc58cd314c5438f48e00494121470a3ca2000a9c7314c5cf46de49389268249cd4b98a0c398b19a947761ec58c367c5b17c5cec3400c3870f414d = true := by
+  decide +kernel
+theorem exN25_2 : chunkN 2 5 64 2 [] [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,15,15]
+    0x4187314c58cd314c5061e330262c30e62d63801261c0249009267d1061cc531633500b2414b250249a1a410104a2e890104e313314c5061e334187314c58cc0050e398a62dc3801a61cc5316551ba3c51ca8f492800d8a6298b65281870e1de8a = true := by
+  decide +kernel
+theorem exN25_2_bad : chunkN 2 5 64 2 [] [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,15,15]
+    0x1061cc5316334c53141878cc098b0c398b58e0049870092402499f44187314c58cd402c9052c9409268690404128ba2404138c4cc53141878cd061cc531633001438e6298b70e006987314c59546e8f1472a3d24a0036298a62d94a061c20de4a = false := by
+  decide +kernel
+theorem exN25_2_flip : chunkN 2 5 64 2 [] [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,15,15]
+    0x4187314c58cd314c5061e330262c30e62d63801261c0249009267d1061cc531633500b2414b250249a1a410104a2e890104e313314c5061e334187314c58cc0050e398a62dc3801a61cc5316551ba3c51ca8f493800d8a6298b65281870e1de8a = false := by
+  decide +kernel
+
+theorem long_stopping_AL3N_25 (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧ kstepT^[L + 2] n = 1 ∧
+    (∀ i < L + 2, kstepT^[i] n ≠ 1) ∧
+    (5 : ℕ) * Real.log n - 2 * (2 : ℕ) * Real.log 3 ≤
+      ((5 : ℕ) * Real.log 2 - (2 : ℕ) * Real.log 3) * (L + 2 : ℕ) :=
+  long_stopping_AL (units_of_covered (chunkN_sound' (Or.inl rfl) rfl exN25_1)
+    (chunkN_sound' (Or.inr rfl) rfl exN25_2)) N
+
 end Collatz.LSA.V3
 
 /--
@@ -201,3 +236,9 @@ info: 'Collatz.LSA.V3.long_stopping_AL3_25' depends on axioms: [propext, Classic
 -/
 #guard_msgs in
 #print axioms Collatz.LSA.V3.long_stopping_AL3_25
+
+/--
+info: 'Collatz.LSA.V3.long_stopping_AL3N_25' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.V3.long_stopping_AL3N_25

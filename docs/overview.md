@@ -273,6 +273,24 @@ version 2 2.6–3.0 times faster (e.g. one `14/29` shard of 330: 4715 s → 1657
 peak memory. `gen_al.py` and `al.yml` use version 2 by default; the `28/59` check of 7.3 and the
 `14/29` chunk runs used version 1, which `--checker 1` still regenerates byte for byte.
 
+**Checker version 3.** About 93% of the version 2 work extends frontier entries that never lead
+to a closure. `Collatz/LSA/V3.lean` is given a certificate per leaf: at every edge (class, child
+digit) a bit mask selecting the frontier entries to extend (`sel`), with a cover tree
+`CT = leaf | node m0 m1 m2 c0 c1 c2` below the descent and one mask per descent digit; the
+extension is version 2's `ext` on the selected sublist. Every frontier entry is a valid fact on its
+own, so a sublist of a valid frontier is valid (`sel_ok`), and `Collatz/LongStopAL3.lean` proves
+`V3.chunk_sound` with the same `Covered` conclusion; any certificate is sound, a wrong one makes the
+check fail. `scripts/al_cert.c P Q H` computes the certificates from the version 2 search
+(closer selection rule `H`; `al.yml` uses `H = 2`), deterministically. The generated modules use
+`V3.chunkN`, which takes the certificate encoded as one natural number (fields of
+bit-length-prefixed values, decoded in the kernel) and reduces to `V3.chunk`
+(`V3.chunkN_sound'`): as `CT` terms the certificates take about 14 kB per leaf in an `.olean`, as one
+number about 3 kB. On 72 sampled `15/31` modules `lean -o` takes about
+`0.4 s + 1.4·10^-5 s · (v3steps + 2·scan)` per module (Ryzen 9 9950X, 12 parallel processes),
+where `v3steps` is the work on the selected entries and `scan` the number of mask bits read. With
+`CT` certificates version 3 was 7.4 times faster than version 2 on a `15/31` shard (1/350) and 7.25
+times on `28/59` samples; the number encoding adds about 10% (same 72 modules: 1178 s → 1302 s).
+
 ### 7.2 Pipeline
 
 1. **Search.** `scripts/al_vec.c` in `TREE` mode
@@ -292,17 +310,30 @@ peak memory. `gen_al.py` and `al.yml` use version 2 by default; the `28/59` chec
    `FANIN` imports per module, 1000 in the workflow), `Final.lean`, and `modules.txt` with the
    estimated work of every module. With `--checker 2` (default) the chunk theorems are about
    `V2.chunk` and the assembly imports `Collatz.LongStopAL2`; `--checker 1` emits the version 1
-   modules (`chunk`, `Collatz.LongStopAL`).
+   modules (`chunk`, `Collatz.LongStopAL`). With `--checker 3` (`V3.chunkN`,
+   `Collatz.LongStopAL3`) blocks and modules are packed by the version 3 cost
+   `v3steps + 2·scan` of every leaf (`--costs`, the output of `al_cert P Q H cost`), so `BUDGET` is
+   in these units, and an assembly module holds at most 40 000 classes. The packing depends only
+   on the tree and the costs: `--costs` alone writes the assembly and `modules.txt`,
+   `--leaves LIST` prints the tree lines of the leaves of the chunk modules in `LIST`, and
+   `--only LIST --cert CERT` writes just these chunk modules.
 3. **Sharded check.** `.github/workflows/al.yml` (inputs `p q shards first count assemble runs
    budget checker`, `checker` default `2`) regenerates the modules from the committed tree `data/al/tree-P-Q.txt.xz` and checks
    the `K` modules on parallel runners with `scripts/al_build.sh` (`lean -o`, four processes per
    runner). Modules are assigned to shards by a deterministic longest-processing-time rule on the
-   estimated steps plus `10^6` per module. A run checks shards `first … first+count-1` of a fixed
+   estimated steps plus `10^6` per module (`3·10^4` cost units for checker 3). For checker 3 the
+   certificates of the whole tree are too large to pass around (about 3.6 GB of module text for
+   `15/31`): the generate job builds `al_cert` and runs it over the tree in cost mode (about 4 min on
+   4 threads for `15/31`; artifact 91 MB with the assembly), and each chunk job builds `al_cert`
+   again, computes the certificates of the leaves of its own modules and writes these modules
+   before computing its cache key (`al-v3-…`, over `V2.lean`, `V3.lean` and the module sources). A run checks shards `first … first+count-1` of a fixed
    partition (at most 256 jobs per run), so a large check is split over several runs; the shard
    oleans are kept as artifacts for 30 days.
 4. **Assembly.** The last run (`assemble` on, `runs` = the ids of the earlier runs, the same
-   `checker` as theirs) builds the library up to `Collatz.LongStopAL` and `Collatz.LongStopAL2`, downloads the shard oleans, compiles the `A` modules and
-   `Final` in dependency order and runs the axiom audit.
+   `checker` as theirs) builds the library up to `Collatz.LongStopAL` and `Collatz.LongStopAL2`
+   (and `Collatz.LongStopAL3` for checker 3, after freeing disk space for its oleans, about 9 GB for
+   `15/31`), downloads the shard oleans, compiles the `A` modules and `Final` in dependency order
+   and runs the axiom audit.
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.

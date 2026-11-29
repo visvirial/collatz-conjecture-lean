@@ -39,6 +39,30 @@ and `28/59` modules and on one `14/29` shard: 4715 s → 1657 s), with about 35%
 All GitHub Actions runs listed below used version 1 (`--checker 1`); an assembly must use the
 checker of the chunk runs whose oleans it downloads.
 
+Version 3 (`--checker 3`, `checker: "3"` in `al.yml`; `Collatz/LSA/V3.lean`, soundness in
+`Collatz/LongStopAL3.lean`) also needs a certificate per leaf, computed from the tree by
+`scripts/al_cert.c`:
+
+```sh
+gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
+xz -dc tree-P-Q.txt.xz | ./al_cert P Q 2 cost > costs.txt   # v2steps, v3steps, scan per leaf
+xz -dc tree-P-Q.txt.xz | ./al_cert P Q 2 > cert.txt         # with the masks and cover trees
+```
+
+`2` is the closer selection rule `H` (the value `al.yml` uses; all runs of one check must use the
+same). The output depends only on the input lines, `P`, `Q` and `H`. `al_cert` checks that its
+mirror of the version 2 search reproduces the `work` of every leaf (exit status 1 otherwise), and
+like the hints, the certificates are not trusted: any certificate gives a sound check. For the
+committed trees (`H = 2`):
+
+| tree | v2 steps | v3 steps | scan | chunk modules (budget `2·10^6`) |
+| --- | --- | --- | --- | --- |
+| `4-9` | 4 636 128 | 418 072 | 366 676 | 1 |
+| `28-59` | 4 275 524 136 | 311 201 020 | 247 475 960 | 538 |
+| `15-31` | 104 514 276 878 | 6 770 744 939 | 4 848 495 457 | 11 105 |
+
+(budget and module costs in units of `v3steps + 2·scan`; all leaves `work_mismatch = 0`.)
+
 ## Files
 
 | file | sha256 | commit |
