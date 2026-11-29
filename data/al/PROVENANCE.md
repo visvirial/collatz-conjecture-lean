@@ -80,7 +80,7 @@ oleans per shard. `long_stopping_AL_15_31` has not been checked.
 | `tree-28-59.txt.xz` | `af45f82d557912785638f96dff64731026e33566e89b985ebd7bbd1ae98267d3` | `45e2565` |
 | `tree-14-29.txt.xz` | `84cf642ddeda754cf4a2d29c52a858114f158cc548d898e992d776a18c18ea78` | `b336bab` |
 | `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | `c62ac81` |
-| `tree-31-64.txt.xz` | `2ccb69a00dc723640e7ad493f59b19a83d6fd3dd354ffa4149f79f2082292aef` | this commit |
+| `tree-31-64.txt.xz` | `2ccb69a00dc723640e7ad493f59b19a83d6fd3dd354ffa4149f79f2082292aef` | `fabdf0d` |
 
 ## Ratio 4/9 (`γ = 1/(log 2 - (4/9) log 3) ≈ 4.881`)
 
@@ -253,14 +253,26 @@ steps sum to the `kernel` value, v3 steps 6 938 626 414, scan 4 978 823 543 (cos
 `gen_al.py --checker 3 --costs` (budget `2·10^6`, fan-in 1000): 3 268 316 leaves, 1 634 157 inner
 nodes, 11 383 chunk modules, 644 assembly modules and `Final` with
 `Collatz.LSA.long_stopping_AL_31_64`. The generate step of `al.yml` (simulated locally, 4 threads)
-took about 6 min; `gen.tar.xz` is 92.6 MB. With `shards = 16` (and `AL3_MODCOST = 30000`) every
-shard gets 711-712 modules and 1.0773-1.0775·10^9 cost units (15/31: about 1.03·10^9 per shard,
-3901-4101 s locally per shard), so a shard should take about 70 min in the local simulation, far
+took about 5.5-6 min (`al_cert ... cost` 282-286 s, `gen_al.py` 43 s, plus packing);
+`gen.tar.xz` is 92.6 MB. With `shards = 16` (and `AL3_MODCOST = 30000`) every shard gets
+711-712 modules and 1.0773-1.0775·10^9 cost units (15/31: about 1.03·10^9 per shard, 3901-4101 s
+locally per shard), so a shard should take about 70 min in the local simulation, far
 below the 350 min job limit. The certificates and modules of shard 0 (203 841 leaves, 711 modules,
 231 MB of module text) took 108 s on 4 threads (`al_cert` again `work_mismatch=0`), and six of its
 modules (cost 0.27-2.0·10^6) passed `lean -o` in 2.3-19.0 s each, one process at a time.
 The assembly keeps about 1.9 kB per class (4 902 473 classes, about 9.3 GB of `A` oleans) next to
 the `K` oleans, as for `15/31`. `long_stopping_AL_31_64` has not been checked.
 
-Planned dispatch (one run, 16 chunk jobs and the assembly): `p = 31`, `q = 64`, `shards = 16`,
-`first = 0`, `count = 16`, `assemble = true`, `runs` empty, `checker = 3`, `budget = 2000000`.
+The assembly time (about 3.5-4 h, extrapolated from the 3 h 20 min assembly of `14/29`, 4.5M
+classes, checker 1) and its disk use (about 9.3 GB of `A` oleans plus about 16 x 570 MB of `K`
+oleans) are estimates only: checker 3 assemblies have run only locally and only for the small
+ratios `4/9` and `28/59`; none has run on a GitHub runner (the free-space handling of
+docs/overview.md section 7 is untested) or at the size of `15/31`. Planned dispatch, in two runs
+from the same commit, so that a failed assembly does not lose the chunk artifacts (kept 30 days):
+
+1. chunks only: `p = 31`, `q = 64`, `shards = 16`, `first = 0`, `count = 16`, `assemble = false`,
+   `runs` empty, `checker = 3`, `budget = 2000000`;
+2. assembly only: the same `p`, `q`, `shards`, `checker`, `budget`, with `first = 0`, `count = 0`,
+   `assemble = true` and `runs` = the id of run 1.
+
+Preferably the checker 3 assembly on a runner is tried on `4/9` first.
