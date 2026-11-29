@@ -1,7 +1,7 @@
 // al_cert.c: certificates for the version 3 kernel check (Collatz/LSA/V3.lean).
 //
 // gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
-// ./al_cert P Q [H] < leaves      (H = closer heuristic, default 2)
+// ./al_cert P Q H [cost] < leaves   (H = closer heuristic, 1 or 2; al.yml uses 2)
 //   Input: leaf lines `L r m ok work T_1,T_2,...` of a prefix tree (scripts/al_vec.c TREE mode or
 //   al_gpu), other lines are ignored. The bands are trimmed as in scripts/gen_al.py.
 //   For every leaf, the version 2 kernel search (Collatz/LSA/V2.lean, fuel 64) is mirrored with
@@ -17,7 +17,13 @@
 //   version 3 search on the selected entries, scan the number of frontier entries whose mask bit is
 //   read (the selection itself). Totals on stderr.
 //   Heuristics for the closing entry of a closed child: 1 = the first in list order (version 2),
-//   2 = prefer an entry already needed by an open sibling, then the first.
+//   2 = prefer an entry already needed by an open sibling, then the first. Both give sound
+//   certificates of about the same cost; the choice changes the masks, so a check split over
+//   several runs must use the same H in all of them (al.yml passes H = 2 explicitly).
+//   With the argument `cost`, only the heads `C r m v2steps v3steps scan` are printed (no masks,
+//   no tree): the version 3 costs that scripts/gen_al.py --costs packs the modules by. The
+//   output is deterministic: it depends only on the input lines, P, Q and H (not on the number
+//   of threads). Exit status 1 if a leaf fails or its v2steps differs from its `work`.
 // Residues are kept modulo 3^74 (decisions only need x mod 9 and one trit is lost per level).
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +32,7 @@
 
 typedef unsigned __int128 u128;
 typedef unsigned long long u64;
-static int P, Q, H = 2;
+static int P, Q, H;
 static u128 MOD;
 #define FUEL 64
 typedef struct { u128 x, p; int d; } Ent;
@@ -82,12 +88,14 @@ typedef struct { u64 v2, v3, scan, edges, kept, ent, bits; int fail; } St;
 // a growable string
 typedef struct { char *s; size_t n, cap; } Buf;
 static void bput(Buf *b, const char *t) {
+  if (!b) return;
   size_t l = strlen(t);
   if (b->n + l + 1 > b->cap) { b->cap = 2 * (b->n + l + 1); b->s = realloc(b->s, b->cap); }
   memcpy(b->s + b->n, t, l + 1); b->n += l;
 }
 // the hex mask of the positions pos[0..k-1] (strictly increasing)
 static void bmask(Buf *b, int *pos, int k) {
+  if (!b) return;
   if (!k) { bput(b, " 0"); return; }
   int top = pos[k - 1], nn = top / 4 + 1;
   char *h = malloc(nn + 4); h[0] = ' '; h[1] = '0'; h[2] = 'x';
@@ -197,7 +205,11 @@ static void cn_free(CN *c) {
 typedef struct { u64 r; int m; u64 work; int ts[64]; int nts; } Leaf;
 
 int main(int argc, char **argv) {
-  P = atoi(argv[1]); Q = atoi(argv[2]); if (argc > 3) H = atoi(argv[3]);
+  if (argc < 4 || argc > 5 || (argc == 5 && strcmp(argv[4], "cost")) ||
+      (atoi(argv[3]) != 1 && atoi(argv[3]) != 2)) {
+    fprintf(stderr, "usage: al_cert P Q H [cost] < leaves   (H = 1 or 2)\n"); return 2; }
+  P = atoi(argv[1]); Q = atoi(argv[2]); H = atoi(argv[3]);
+  int costonly = argc == 5;
   MOD = 1; for (int i = 0; i < 74; i++) MOD *= 3;
   int nl = 0, cap = 1024; Leaf *L = malloc(sizeof(Leaf) * cap);
   char *line = NULL; size_t ll = 0;
@@ -225,11 +237,13 @@ int main(int argc, char **argv) {
     CN *c;
     if (x->m == 1) c = solve(&root, 1, NULL, 0, x->ts, x->nts, &need, &s);
     else c = solve(&root, 1, ds + 1, x->m - 1, x->ts, x->nts, &need, &s);
-    Buf b = {0};
+    Buf b = {0}, *bp = costonly ? NULL : &b;
     char hd[128]; bput(&b, "");
     St s2 = {0};
-    if (x->m == 1) { bput(&b, " |"); emit(c, &b, 0, &s2); } else emit(c, &b, 1, &s2);
-    snprintf(hd, sizeof hd, "C %llu %d %llu %llu %llu |", x->r, x->m, s.v2, s2.v3, s2.scan);
+    if (x->m == 1) { bput(bp, " |"); emit(c, bp, 0, &s2); } else emit(c, bp, 1, &s2);
+    snprintf(hd, sizeof hd, costonly ? "C %llu %d %llu %llu %llu" : "C %llu %d %llu %llu %llu |",
+             x->r, x->m, s.v2, s2.v3, s2.scan);
+    if (costonly) b.n = 0;
     size_t hl = strlen(hd);
     out[i] = malloc(hl + b.n + 2); memcpy(out[i], hd, hl); memcpy(out[i] + hl, b.s, b.n); out[i][hl + b.n] = 0;
     free(b.s); cn_free(c);
@@ -243,5 +257,5 @@ int main(int argc, char **argv) {
   for (int i = 0; i < nl; i++) { puts(out[i]); free(out[i]); }
   fprintf(stderr, "leaves=%d v2=%llu v3=%llu (%.4f) scan=%llu edges=%llu kept=%llu ent=%llu maskbits=%llu fail=%llu work_mismatch=%llu\n",
           nl, tot.v2, tot.v3, (double)tot.v3 / tot.v2, tot.scan, tot.edges, tot.kept, tot.ent, tot.bits, nfail, nmis);
-  return nfail ? 1 : 0;
+  return nfail || nmis ? 1 : 0;
 }

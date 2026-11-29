@@ -20,7 +20,8 @@ The generation is deterministic. Hints only steer the kernel search: a wrong hin
 `decide +kernel` fail, never succeed (Collatz.LSA.chunk_sound holds for all hints).
 
 usage: gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
-       gen_al.py --checker 3 --cert CERT TREE P Q OUT TAG [BUDGET] [FANIN]
+       gen_al.py --checker 3 [--costs COSTS] [--cert CERT] [--only LIST | --leaves LIST] [--partial]
+                 TREE P Q OUT TAG [BUDGET] [FANIN]
 
 --checker 2 (the default) emits `V2.chunk` theorems (Collatz/LSA/V2.lean, soundness in
 Collatz/LongStopAL2.lean): the same search, about 2.8 times faster in the kernel. --checker 1 emits
@@ -29,16 +30,28 @@ versions of this script, so modules and caches of checks made with it stay valid
 
 --checker 3 emits `V3.chunk` theorems (Collatz/LSA/V3.lean, soundness in Collatz/LongStopAL3.lean):
 the version 2 search restricted, at every edge, to the frontier entries selected by a certificate
-(bit masks printed by scripts/al_cert.c, `C r m ...` lines in CERT, optionally xz-compressed). The
-modules are packed by the version 2 work, as for --checker 2. Leaves without a certificate are an
-error, unless --partial: then only the chunk modules all of whose leaves have one are written (for
-benchmarks; no assembly).
+(bit masks printed by scripts/al_cert.c, `C r m ...` lines in CERT, optionally xz-compressed).
+Blocks and modules are packed by the version 3 cost of a leaf, `v3steps + scan + LEAF3` (from the
+heads `C r m v2steps v3steps scan` of `al_cert P Q H cost`, file COSTS, or of CERT when COSTS is not
+given; v2steps must equal the leaf's `work`), so BUDGET is in these units; an assembly module also
+holds at most NODES3 classes. The packing depends only on TREE, the costs, BUDGET and FANIN, so a
+run can generate the assembly from COSTS alone (no CERT: no chunk modules are written) and each
+chunk job the chunk modules of its own shard:
+  --leaves LIST  print the `L` lines of the leaves of the chunk modules named in LIST (one module
+                 name per line, as in modules.txt), the input of al_cert for these modules; nothing
+                 is written;
+  --only LIST    write only the chunk modules named in LIST (certificates needed for their leaves
+                 only), no assembly and no modules.txt.
+Without --only, leaves without a certificate are an error, unless --partial: then only the chunk
+modules all of whose leaves have one are written (for benchmarks; no assembly).
 """
 import lzma
 import os
 import sys
 
 F = 64  # chain fuel, as in Collatz/LongStopAL.lean
+LEAF3 = 3000  # checker 3: fixed cost of a leaf theorem, in version 3 cost units (about kernel steps)
+NODES3 = 40000  # checker 3: at most this many classes (leaves and splits) per assembly module
 
 
 def read_tree(path):
@@ -77,6 +90,24 @@ def read_cert(path):
     return C
 
 
+def read_costs(path):
+    """`C r m v2 v3 scan ...` heads (al_cert, with or without `cost`) -> {(r, m): (v2, v3 + scan)}."""
+    op = lzma.open if path.endswith(".xz") else open
+    C = {}
+    with op(path, "rt") as f:
+        for line in f:
+            if not line.startswith("C "):
+                continue
+            t = line.split("|", 1)[0].split()
+            C[(int(t[1]), int(t[2]))] = (int(t[3]), int(t[4]) + int(t[5]))
+    return C
+
+
+def read_list(path):
+    with open(path) as f:
+        return [x.split()[0] for x in f if x.strip()]
+
+
 def cert_term(tok):
     """Preorder tokens `N m0 s0 m1 s1 m2 s2` / `L` -> the `V3.CT` term (expected type known)."""
     if not tok:
@@ -104,21 +135,32 @@ def cert_term(tok):
 
 def main():
     argv = sys.argv[1:]
-    checker, certf, partial = 2, None, False
-    while argv[:1] in (["--checker"], ["--cert"], ["--partial"]):
-        if argv[0] == "--checker":
-            checker = int(argv[1])
-            argv = argv[2:]
-        elif argv[0] == "--cert":
-            certf = argv[1]
-            argv = argv[2:]
-        else:
+    checker, certf, partial, costf, onlyf, leavesf = 2, None, False, None, None, None
+    while argv[:1] in (["--checker"], ["--cert"], ["--partial"], ["--costs"], ["--only"],
+                       ["--leaves"]):
+        if argv[0] == "--partial":
             partial = True
             argv = argv[1:]
+            continue
+        if argv[0] == "--checker":
+            checker = int(argv[1])
+        elif argv[0] == "--cert":
+            certf = argv[1]
+        elif argv[0] == "--costs":
+            costf = argv[1]
+        elif argv[0] == "--only":
+            onlyf = argv[1]
+        else:
+            leavesf = argv[1]
+        argv = argv[2:]
     if checker not in (1, 2, 3):
         sys.exit("--checker must be 1, 2 or 3")
-    if (checker == 3) != (certf is not None):
-        sys.exit("--cert is required by, and only used with, --checker 3")
+    if checker != 3 and (certf or costf or onlyf or leavesf or partial):
+        sys.exit("--cert, --costs, --only, --leaves and --partial are only used with --checker 3")
+    if checker == 3 and not (certf or costf):
+        sys.exit("--checker 3 needs --costs or --cert")
+    if (onlyf and leavesf) or ((onlyf or partial) and not certf) or (leavesf and partial):
+        sys.exit("--only needs --cert; --leaves excludes --only and --partial")
     tree, P, Q, out, tag = argv[0], int(argv[1]), int(argv[2]), argv[3], argv[4]
     budget = int(argv[5]) if len(argv) > 5 else 2_000_000
     fanin = int(argv[6]) if len(argv) > 6 else 1000
@@ -127,26 +169,35 @@ def main():
                         2: ("Collatz.LSA.V2", "V2.", "Collatz.LongStopAL2"),
                         3: ("Collatz.LSA.V3", "V3.", "Collatz.LongStopAL3")}[checker]
     S, L = read_tree(tree)
-    cert = read_cert(certf) if checker == 3 else None
+    cert = read_cert(certf) if certf and not leavesf else None
+    if checker == 3:
+        costs = read_costs(costf or certf)
+        for v, (w, _) in L.items():
+            if v not in costs:
+                sys.exit(f"leaf {v} has no version 3 cost")
+            if costs[v][0] != w:
+                sys.exit(f"leaf {v}: v2steps {costs[v][0]} of the costs differs from its work {w}")
     P3 = [3 ** i for i in range(64)]
 
     def children(r, m):
         return [(r + j * P3[m], m + 1) for j in range(3)]
 
     # check that the tree is a complete ternary prefix tree over the roots 1, 2 mod 3
-    work = {}
+    work, size = {}, {}  # size: number of classes in the subtree
 
     def walk(node):  # post-order, iterative
         stack = [(node, False)]
         while stack:
             v, done = stack.pop()
             if v in L:
-                work[v] = L[v][0] + 1
+                work[v] = L[v][0] + 1 if checker != 3 else costs[v][1] + LEAF3
+                size[v] = 1
                 continue
             if v not in S:
                 sys.exit(f"class {v} is neither split nor a leaf")
             if done:
                 work[v] = sum(work[c] for c in children(*v))
+                size[v] = 1 + sum(size[c] for c in children(*v))
             else:
                 stack.append((v, True))
                 stack.extend((c, False) for c in reversed(children(*v)))
@@ -215,10 +266,36 @@ def main():
         return out
 
     kof = {}  # block root -> chunk module holding its leaves
+    if leavesf:  # the leaf lines of the named chunk modules, in module and DFS order
+        want = set(read_list(leavesf))
+        for i, mod in enumerate(kmods):
+            if f"{pre}.K{i:05d}" in want:
+                for b in mod:
+                    stack = [b]
+                    while stack:
+                        v = stack.pop()
+                        if v in S:
+                            stack.extend(reversed(children(*v)))
+                        else:
+                            print(f"L {v[0]} {v[1]} 1 {L[v][0]} {','.join(map(str, L[v][1]))}")
+        return
+    want = set(read_list(onlyf)) if onlyf else None
+    if want is not None and not want <= {f"{pre}.K{i:05d}" for i in range(len(kmods))}:
+        sys.exit("--only names a module that is not a chunk module")
+    if checker == 3 and cert is None:  # assembly only: the chunk modules come from --only runs
+        for i, mod in enumerate(kmods):
+            for b in mod:
+                kof[b] = f"{pre}.K{i:05d}"
+            listing.append((f"{pre}.K{i:05d}", sum(work[b] for b in mod), [kmod]))
     skipped = 0
-    for i, mod in enumerate(kmods):
+    for i, mod in enumerate(kmods if checker != 3 or cert is not None else []):
         mn = f"K{i:05d}"
-        if checker == 3 and any(v not in cert for b in mod for v in leaves_below(b)):
+        if want is not None:
+            if f"{pre}.{mn}" not in want:
+                continue
+            if any(v not in cert for b in mod for v in leaves_below(b)):
+                sys.exit(f"chunk module {mn}: a leaf has no certificate")
+        elif checker == 3 and any(v not in cert for b in mod for v in leaves_below(b)):
             if not partial:
                 sys.exit(f"chunk module {mn}: a leaf has no certificate")
             skipped += 1
@@ -245,6 +322,9 @@ def main():
                 kof[b] = f"{pre}.{mn}"
             f.write("end Collatz.LSA\n")
         listing.append((f"{pre}.{mn}", sum(work[b] for b in mod), [kmod]))
+    if want is not None:
+        print(f"{len(listing)} chunk modules written", file=sys.stderr)
+        return
     if skipped:
         with open(os.path.join(d, "modules.txt"), "w") as f:
             for n, w, imps in listing:
@@ -283,7 +363,9 @@ def main():
         if v in home:
             return
         bl, done = frontier(v)
-        if len({kof[b] for b in bl}) + len({home[x] for x in done}) > fanin and v not in blockset:
+        big = checker == 3 and size[v] - sum(size[x] for x in done) > NODES3
+        if (len({kof[b] for b in bl}) + len({home[x] for x in done}) > fanin or big) \
+                and v not in blockset:
             for c in children(*v):
                 assemble(c)
             bl, done = frontier(v)
