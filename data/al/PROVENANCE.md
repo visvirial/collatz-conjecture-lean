@@ -60,6 +60,7 @@ committed trees (`H = 2`):
 | `4-9` | 4 636 128 | 418 072 | 366 676 | 1 |
 | `28-59` | 4 275 524 136 | 311 201 020 | 247 475 960 | 538 |
 | `15-31` | 104 514 276 878 | 6 770 744 939 | 4 848 495 457 | 11 105 |
+| `31-64` | 107 560 039 093 | 6 938 626 414 | 4 978 823 543 | 11 383 |
 
 (budget and module costs in units of `v3steps + 2·scan`; all leaves `work_mismatch = 0`.)
 
@@ -78,7 +79,8 @@ oleans per shard. `long_stopping_AL_15_31` has not been checked.
 | `tree-4-9.txt.xz` | `192ecc253bba7d0f269e31c38d7cf723837ce95d68a170475599219145731baf` | `f33c17a` |
 | `tree-28-59.txt.xz` | `af45f82d557912785638f96dff64731026e33566e89b985ebd7bbd1ae98267d3` | `45e2565` |
 | `tree-14-29.txt.xz` | `84cf642ddeda754cf4a2d29c52a858114f158cc548d898e992d776a18c18ea78` | `b336bab` |
-| `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | this commit |
+| `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | `c62ac81` |
+| `tree-31-64.txt.xz` | `2ccb69a00dc723640e7ad493f59b19a83d6fd3dd354ffa4149f79f2082292aef` | this commit |
 
 ## Ratio 4/9 (`γ = 1/(log 2 - (4/9) log 3) ≈ 4.881`)
 
@@ -215,3 +217,50 @@ deepest leaf at level 25, hint lists of at most 29 nonzero entries, largest hint
 104 517 481 560 estimated steps, 70 337 chunk modules, 233 assembly modules. Four chunk modules
 (`K00100`, `K20000`, `K50000`, `K69000`) were checked with `lake env lean` (37-84 s each). The
 whole check has not been run: `long_stopping_AL_15_31` is not proved.
+
+## Ratio 31/64 (`γ = 1/(log 2 - (31/64) log 3) ≈ 6.21092`)
+
+Header lines:
+
+```
+# TREE P=31 Q=64 D=64 split=12 Lmax=40 Tbig=420 W0=100000 mmax=40 sample=1 offset=0
+# done tasks=49877 stage1=52222227962068 kernel=107560039093 leaves=3268316 overW0=0 fail=0 time=1629s
+```
+
+Command (RTX 3080 with 6 CPU threads; `scripts/al_vec.c`, `al_gpu.h`, `al_gpu_host.c`, `al_gpu.cu`
+and `al_gpu.mk` byte-identical to those of commit `b5e6f9b`; the lines are in output order, like
+`tree-15-31`):
+
+```sh
+S2CAP=1 TREE="100000 40" OMP_NUM_THREADS=6 ./al_gpu 31 64 64 12 40 420 1 > tree-31-64.txt
+```
+
+Parameters. `D = 64` is the largest depth `al_gpu` allows. The band `Tbig` has to grow with `Q`:
+`Tbig = 200` (about `6.5·Q` for `15/31`) fails for `31/64` at every `D` from 60 to 64 on the
+sample `sample = 2000, offset = 0` (14-474 failed classes), while `Tbig = 420` (about `6.6·Q`) has no
+failure there for `D = 63` and `D = 64`. Passing samples do not imply a passing tree: with
+`D = 63, Tbig = 420` the samples `sample = 2000` (offsets 0, 1, 2) and `sample = 200` (offset 0)
+had no failure, but the full search left 6 failed classes (`fail=6`, 3 265 642 leaves); only
+`D = 64` gave `fail=0` on the full tree.
+
+Checks of the file: no class occurs twice (in particular none is both split and a leaf), every leaf
+has `ok = 1`, the leaf work sums to `kernel=107560039093`; 3 268 316 leaves, 1 634 157 split
+classes, deepest leaf at level 26, hint lists of at most 30 nonzero entries, largest hint 420.
+`al_cert 31 64 2 cost` (4 threads, 286 s) exits with status 0: `fail=0 work_mismatch=0`, its v2
+steps sum to the `kernel` value, v3 steps 6 938 626 414, scan 4 978 823 543 (cost
+`v3steps + 2·scan` = 16 896 273 500, 2.6% more than `15/31`).
+
+`gen_al.py --checker 3 --costs` (budget `2·10^6`, fan-in 1000): 3 268 316 leaves, 1 634 157 inner
+nodes, 11 383 chunk modules, 644 assembly modules and `Final` with
+`Collatz.LSA.long_stopping_AL_31_64`. The generate step of `al.yml` (simulated locally, 4 threads)
+took about 6 min; `gen.tar.xz` is 92.6 MB. With `shards = 16` (and `AL3_MODCOST = 30000`) every
+shard gets 711-712 modules and 1.0773-1.0775·10^9 cost units (15/31: about 1.03·10^9 per shard,
+3901-4101 s locally per shard), so a shard should take about 70 min in the local simulation, far
+below the 350 min job limit. The certificates and modules of shard 0 (203 841 leaves, 711 modules,
+231 MB of module text) took 108 s on 4 threads (`al_cert` again `work_mismatch=0`), and six of its
+modules (cost 0.27-2.0·10^6) passed `lean -o` in 2.3-19.0 s each, one process at a time.
+The assembly keeps about 1.9 kB per class (4 902 473 classes, about 9.3 GB of `A` oleans) next to
+the `K` oleans, as for `15/31`. `long_stopping_AL_31_64` has not been checked.
+
+Planned dispatch (one run, 16 chunk jobs and the assembly): `p = 31`, `q = 64`, `shards = 16`,
+`first = 0`, `count = 16`, `assemble = true`, `runs` empty, `checker = 3`, `budget = 2000000`.

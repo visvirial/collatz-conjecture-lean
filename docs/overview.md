@@ -523,7 +523,7 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   Steiner and Simons–de Weger theorems.
 - `long_stopping_AL_28_59` and `long_stopping_AL_14_29` are proved in generated modules that are checked on GitHub Actions; they
   are not part of `lake build` or `lake test`. The evidence is the workflow runs listed in 7.3.
-- Natural extensions are the ratio `15/31` (tree committed, not yet checked), a larger certificate for the
+- Natural extensions are the ratios `15/31` and `31/64` (trees committed, not yet checked), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
 
