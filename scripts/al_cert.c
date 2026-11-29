@@ -219,8 +219,12 @@ int main(int argc, char **argv) {
     Leaf *x = &L[nl]; int ok, off;
     if (sscanf(line + 2, "%llu %d %d %llu %n", &x->r, &x->m, &ok, &x->work, &off) < 4 || ok != 1) {
       fprintf(stderr, "bad leaf line: %s", line); return 2; }
+    // digits and bands are kept in fixed arrays of 64 (= FUEL); r < 2^64 has at most 41 digits
+    if (x->m < 1 || x->m > 41) { fprintf(stderr, "leaf depth out of range: %s", line); return 2; }
     char *t = line + 2 + off; x->nts = 0;
-    while (*t && *t != '\n') { x->ts[x->nts++] = (int)strtol(t, &t, 10); if (*t == ',') t++; }
+    while (*t && *t != '\n') {
+      if (x->nts == 64) { fprintf(stderr, "more than 64 bands: %s", line); return 2; }
+      x->ts[x->nts++] = (int)strtol(t, &t, 10); if (*t == ',') t++; }
     while (x->nts > 1 && x->ts[x->nts - 1] == 0 && x->ts[x->nts - 2] == 0) x->nts--;
     nl++;
   }

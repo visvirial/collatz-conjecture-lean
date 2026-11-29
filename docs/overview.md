@@ -328,12 +328,25 @@ times on `28/59` samples; the number encoding adds about 10% (same 72 modules: 1
    again, computes the certificates of the leaves of its own modules and writes these modules
    before computing its cache key (`al-v3-…`, over `V2.lean`, `V3.lean` and the module sources). A run checks shards `first … first+count-1` of a fixed
    partition (at most 256 jobs per run), so a large check is split over several runs; the shard
-   oleans are kept as artifacts for 30 days.
+   oleans are kept as artifacts for 30 days. The per-shard `actions/cache` entries only save
+   re-checking a shard; GitHub keeps at most 10 GB of caches per repository (the 16 shards of
+   `15/31` with checker 3 are about 9.1 GB), so they may be evicted, and the assembly never relies
+   on them. All runs of a split check must be dispatched from the same commit: Lean does not
+   re-check imported theorems, so a chunk olean checked against another version of the checker
+   would be trusted under this one. Each shard artifact therefore carries `checker-<shard>.txt`
+   (checker version and a hash of `lean-toolchain` and the checker sources), and the assembly stops
+   unless every shard has one equal to its own.
 4. **Assembly.** The last run (`assemble` on, `runs` = the ids of the earlier runs, the same
    `checker` as theirs) builds the library up to `Collatz.LongStopAL` and `Collatz.LongStopAL2`
-   (and `Collatz.LongStopAL3` for checker 3, after freeing disk space for its oleans, about 9 GB for
-   `15/31`), downloads the shard oleans, compiles the `A` modules and `Final` in dependency order
-   and runs the axiom audit.
+   (and `Collatz.LongStopAL3` for checker 3), downloads the shard oleans, checks their checker
+   markers and the free disk space, compiles the `A` modules and `Final` in dependency order and
+   runs the axiom audit. The `A` oleans (about 1.9 kB per class) stay on disk with the `K` oleans
+   until `Final`: for `15/31` about 9.2 GB plus 9.1 GB, next to about 12.7 GB of toolchain, Mathlib
+   and generated sources, more than the 14 GB free on a runner. For checker 3 the job therefore
+   removes unused runner software and, when the runner's second disk `/mnt` has more room than `/`,
+   puts `out/` there; it prints `df` before and after, and it stops before compiling if the free
+   space is less than 2.5 kB per class plus 1 GiB. Check these numbers in a small checker 3 run
+   (`4/9`) before assembling `15/31`.
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.
