@@ -261,6 +261,41 @@ theorem Collatz.LSA.long_stopping_AL_28_59 (N : ℕ) : ∃ n L, N ≤ L ∧ 1 �
 with `γ = 1/(log 2 - (28/59) log 3) ≈ 5.8217`, by `long_stopping_AL (units_of_covered c_1_1 c_1_2)`,
 followed by a `#guard_msgs` audit showing only `propext`, `Classical.choice` and `Quot.sound`.
 
+**Paper form.** Applegate and Lagarias count `σ∞(n)` in iterations of `T` and state
+`σ∞(n) > 6.14316 log n` (strict, natural log, no additive constant) for infinitely many `n`.
+`long_stopping_AL` loses the constant `2Pγ log 3 / Q` because the chain ends with the two even
+steps `4 → 2 → 1`. `Collatz/LongStopALCor.lean` instead runs the backward chain from `31`
+(`σ_T(31) = 67`, 39 odd steps, checked by `decide +kernel`): `3^s n ≤ 2^L · 31` with `P L ≤ Q s`
+gives `γ log n ≤ L + γ log 31 < L + 67 = σ_T(n)` as soon as `γ log 31 < 67`, and in standard steps
+(`σ = σ_T + odd steps`, `IsTotalStopT.toC`) `γ_C log n < σ(n)` as soon as `γ_C log 31 < 106`. Both
+side conditions follow from `0 < Q`, `2P ≤ Q`:
+
+```lean
+def ALCover (P Q : ℕ) : Prop :=
+  ∀ a, a % 3 ≠ 0 → ∃ n k, 0 < k ∧ kstepT^[k] n = a ∧ n % 3 ≠ 0 ∧ P * k ≤ Q * oddCount k n
+def IsTotalStopT (n t : ℕ) : Prop := kstepT^[t] n = 1 ∧ ∀ i < t, kstepT^[i] n ≠ 1
+def IsTotalStop (n t : ℕ) : Prop := step^[t] n = 1 ∧ ∀ i < t, step^[i] n ≠ 1
+noncomputable def alGamma (P Q : ℕ) : ℝ := Q / (Q * Real.log 2 - P * Real.log 3)
+noncomputable def alGammaC (P Q : ℕ) : ℝ := (P + Q) / (Q * Real.log 2 - P * Real.log 3)
+
+theorem al_paper {P Q : ℕ} (hc : ALCover P Q) (hQ : 0 < Q) (h : 2 * P ≤ Q) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ alGamma P Q * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ alGammaC P Q * Real.log n < t}.Infinite
+theorem al_paper_14_29 (hc : ALCover 14 29) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 6.14316 * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 9.10882 * Real.log n < t}.Infinite
+```
+
+(`al_paper_T`, `al_paper_C` take the side conditions directly; `al_paper_15_31` gives `6.18962` and
+`9.18460`, `al_paper_28_59` gives `5.82167` and `8.58450`; note `γ(15/31) = 6.1896283…`, so
+`6.18963` would be false.) The numeric bounds `6.14316 ≤ γ(14/29)` etc. use `Real.log_two_lt_d9`
+and `Real.log_three_gt_d9` (the `14/29` margin is about `8·10^-6` in `Q - c D`). `gen_al.py` emits
+`long_stopping_AL_<P>_<Q>_paper := al_paper (units_of_covered c_1_1 c_1_2) ..` in every `Final`
+with `0 < Q` and `2P ≤ Q` (all ratios run so far; for `1/2 < P/Q` nothing extra is emitted, although
+`al_paper_T` would still apply while `γ log 31 < 67`) (plus `_paper_num` from `al_paper_<P>_<Q>` for the three ratios above), each with its own
+`#guard_msgs` audit, after the unchanged `long_stopping_AL_<P>_<Q>`; the `4/9` tree was assembled
+end to end with it locally. The library instance `al_paper_25` applies it to the `2/5` covering.
+
 **Checker version 2.** `Collatz/LSA/V2.lean` (also Mathlib-free) runs exactly the same search, in
 the same entry order, so the same trees and hints work unchanged. It is written for the kernel's
 evaluator: only raw recursors (no `cond`, `&&`, `||` or `match` auxiliaries), a dedicated frontier
@@ -365,7 +400,9 @@ passed in 5885 s on 16 processes of one local machine.
 
 The 28/59 check took 101 jobs and 22.8 runner-hours. The commands, hashes and run details are
 in `data/al/PROVENANCE.md`. The paper's ratio `14/29` (`γ ≈ 6.14316`, Applegate and Lagarias'
-Theorem 1.1) took 353 jobs and about 529 runner-hours; `long_stopping_AL_14_29` is proved.
+Theorem 1.1) took 353 jobs and about 529 runner-hours; `long_stopping_AL_14_29` is proved. These
+assemblies predate the paper-form corollary of 7.1, so `long_stopping_AL_14_29_paper(_num)` is
+proved once `Final` is re-assembled from the same chunk oleans.
 
 ### 7.4 GPU search
 
