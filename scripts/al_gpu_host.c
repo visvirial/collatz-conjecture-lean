@@ -345,19 +345,20 @@ static int envi(const char *n, int dflt) { const char *s = getenv(n); return s ?
 #ifndef NOGPU
 // launch the tasks t[0..nt) on the GPU (asynchronously); returns gpu_launch's status
 static TaskIn *bTin; static u64 *bX, *bM, *bMH; static size_t bTcap, bXcap;
-static int gBlocks, gpuDead;
+static int gBlocks, gpuDead, gWideH; // gWideH: D > 64, the GPU reads the high mask words
 static int launchTasks(Task **ts, int nt, int blocks) {
   if (gpuDead) return 2;
   if ((size_t)nt > bTcap) { bTcap = nt; bTin = realloc(bTin, sizeof(TaskIn) * bTcap); }
   size_t nin = 0;
   for (int i = 0; i < nt; i++) nin += ts[i]->n;
-  if (nin > bXcap) { bXcap = nin; bX = realloc(bX, 8 * bXcap); bM = realloc(bM, 8 * bXcap); bMH = realloc(bMH, 8 * bXcap); }
+  if (nin > bXcap) { bXcap = nin; bX = realloc(bX, 8 * bXcap); bM = realloc(bM, 8 * bXcap); if (gWideH) bMH = realloc(bMH, 8 * bXcap); }
   size_t o = 0;
   for (int i = 0; i < nt; i++) {
     Task *t = ts[i];
     bTin[i].r = t->r; bTin[i].inOff = o; bTin[i].n = t->n; bTin[i].pad = 0;
     if (t->n) memcpy(bX + o, t->x, 8 * t->n);
-    for (unsigned q = 0; q < t->n; q++) { bM[o + q] = (u64)t->mk[q]; bMH[o + q] = (u64)(t->mk[q] >> 64); }
+    for (unsigned q = 0; q < t->n; q++) bM[o + q] = (u64)t->mk[q];
+    if (gWideH) for (unsigned q = 0; q < t->n; q++) bMH[o + q] = (u64)(t->mk[q] >> 64);
     o += t->n;
   }
   int rc = gpu_launch(nt, bTin, bX, bM, bMH, nin ? nin : 1, blocks);
@@ -571,6 +572,7 @@ int main(int argc, char **argv) {
     u64 arena = getenv("GPU_ARENA") ? strtoull(getenv("GPU_ARENA"), 0, 10) : 0;
     u64 perBlock = getenv("GPU_ARENA_BLOCK") ? strtoull(getenv("GPU_ARENA_BLOCK"), 0, 10) : 600000ULL;
     gBlocks = envi("GPU_BLOCKS", 272); if (gBlocks < 1) gBlocks = 1;
+    gWideH = D > 64;
     if (gpu_init(&gp, arena, perBlock, gBlocks, pool, inCap, bmax)) {
       gpuDead = 1; fprintf(stderr, "al_gpu: GPU initialization failed, stage 1 by the CPU reference\n");
     }

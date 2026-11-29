@@ -79,7 +79,7 @@ oleans per shard. `long_stopping_AL_15_31` has not been checked.
 | `tree-28-59.txt.xz` | `af45f82d557912785638f96dff64731026e33566e89b985ebd7bbd1ae98267d3` | `45e2565` |
 | `tree-14-29.txt.xz` | `84cf642ddeda754cf4a2d29c52a858114f158cc548d898e992d776a18c18ea78` | `b336bab` |
 | `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | `c62ac81` |
-| `tree-20-41.txt.xz` | `8d1b2861c0979d6a00787cb7188a28b5603bddd498a8fd89959c7ebb2cbc7f6c` | this commit |
+| `tree-20-41.txt.xz` | `8d1b2861c0979d6a00787cb7188a28b5603bddd498a8fd89959c7ebb2cbc7f6c` | `c16f6e4` |
 
 ## Ratio 4/9 (`γ = 1/(log 2 - (4/9) log 3) ≈ 4.881`)
 
@@ -248,7 +248,8 @@ Checks of the file: no class occurs twice, every leaf has `ok = 1`, the leaf wor
 `kernel=153339248085`; 4 308 246 leaves, 2 154 122 split classes, deepest leaf at level 26, hint
 lists of at most 32 nonzero entries, largest hint 299. The uncompressed file (652 444 966 bytes)
 has sha256 `bdc5fc429e4c84002570ff03a4779c5a8140d9b64fad53bb9f99b9ee6515cee2` (compressed with
-`xz -9 -T8`).
+`xz -9 -T8`). The compressed file (80 705 480 bytes) is below GitHub's 100 MB limit but above its
+50 MB warning size, as `tree-15-31.txt.xz` (62 MB) already is.
 
 `al_cert 20 41 2 cost` (12 threads, 140 s, exit status 0): v2 steps 153 339 248 085, v3 steps
 9 923 948 518, scan 7 306 405 527, `fail=0 work_mismatch=0`. `gen_al.py --checker 3 --costs`

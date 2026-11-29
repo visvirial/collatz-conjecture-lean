@@ -227,7 +227,9 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 *MH, u64 E, Summ *pool
         u64 y = ((x + (u64)(3 * j) * cP2M[k]) % cM3 << i0s[j]) % cM3;
         int kk = k + i0s[j], g = gs[j];
         for (int q = 0; q < c[j]; q++) {
-          // unreachable (k <= D by useful(); the host asserts D <= 64 for W = false, D <= DMAXG)
+          // unreachable (k <= D by useful(); the host asserts D <= 64 for W = false, D <= DMAXG).
+          // If it were hit, c[j] stays counted and the remaining child slots stay unwritten,
+          // but TF_OVF makes the host discard this task's output, so they are never read.
           if (kk > (W ? DMAXG : 64) - 1) { atomicOr(&sh.flags, (unsigned)TF_OVF); break; }
           u64 xc = (2 * y - 1) / 3; // y = 2 mod 3: exact; the child x mod 3^(K3 - 1)
           X[pos + q] = xc;
