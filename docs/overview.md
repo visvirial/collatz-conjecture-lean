@@ -14,7 +14,7 @@ distribution of stopping times and Lagarias' exponential tail bound, and Terras'
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method, exponent `0.4848`) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
-with ratio `28/59`, constant `5.82`); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
+with ratios `28/59` and `14/29`, constants `5.82` and `6.14316`, the latter being Applegate and Lagarias' own); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
 the Bernoulli isomorphism, the strong law, the central limit theorem, equidistribution,
 Lagarias' 2-adic form of the conjecture (`3Q(n) ∈ ℤ`), Bernstein's explicit formula for `Q⁻¹`
@@ -213,7 +213,7 @@ even steps, so `p ≥ 301 994` (`CollatzBig.Ext.kstepT_period_ge`).
   `0.4773` at `J = 16`, so `γ ≈ 6` would need `J ≈ 18`. The published
   constant is 6.14316, with a certificate of about 350 million codewords (trees of depth ≤ 60).
   Section 7 replaces the stored potential by Applegate and Lagarias' own search, re-run in the
-  kernel, which gives `γ ≈ 5.82`.
+  kernel, which gives `γ ≈ 5.82` (ratio 28/59) and the paper's `γ ≈ 6.14316` (ratio 14/29).
 
 ## 7. The Applegate–Lagarias search in the kernel
 
@@ -298,10 +298,11 @@ The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per
 | --- | --- | --- | --- | --- | --- |
 | `4/9` | 4.88 | 188 | 3 | `4.6·10^6` | 46017604665; split-run test 46027927934 + 46028063910 |
 | `28/59` | 5.82 | 132 636 | 2903 | `4.28·10^9` | 46032421992 + 46032440828 (chunks), 46043134239 (assembly) |
+| `14/29` | 6.14316 | 3 016 916 | 67 094 | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly) |
 
 The 28/59 check took 101 jobs and 22.8 runner-hours. The commands, hashes and run details are
-in `data/al/PROVENANCE.md`. A tree for the paper's ratio `14/29` (`γ ≈ 6.14316`) is committed
-there as well; its check had not finished when this was written, and the result is not claimed.
+in `data/al/PROVENANCE.md`. The paper's ratio `14/29` (`γ ≈ 6.14316`, Applegate and Lagarias'
+Theorem 1.1) took 353 jobs and about 529 runner-hours; `long_stopping_AL_14_29` is proved.
 
 ### 7.4 GPU search
 
@@ -455,12 +456,11 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 - The verified range (`7.3·10^9`) is far below published computations; it was chosen as the point
   where the cycle method saturates.
 - Not formalized: Tao's theorem that almost all orbits attain almost bounded values (only the
-  elementary layer of 9.2 is), the Krasikov–Lagarias exponent 0.84, Applegate–Lagarias' constant
-  6.14 (we reach 5.789 in the library and 5.82 with the generated 28/59 modules), and the full
+  elementary layer of 9.2 is), the Krasikov–Lagarias exponent 0.84, and the full
   Steiner and Simons–de Weger theorems.
-- `long_stopping_AL_28_59` is proved in generated modules that are checked on GitHub Actions; they
+- `long_stopping_AL_28_59` and `long_stopping_AL_14_29` are proved in generated modules that are checked on GitHub Actions; they
   are not part of `lake build` or `lake test`. The evidence is the workflow runs listed in 7.3.
-- Natural extensions are the ratio `14/29` with the same pipeline, a larger certificate for the
+- Natural extensions are the ratio `15/31` (tree committed, not yet checked), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
 
@@ -502,6 +502,6 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 | Library `Collatz/` (45 files, plus 246 in `Collatz/LS12/`, `LS15/`, `LSF/`, `LSA/`, mostly generated) | 9197 lines (excluding those directories) |
 | Tests `CollatzTest/` | 165 lines |
 | Generated chunks `CollatzBig/` | 10 267 chunk modules (about 2 MB of source), assemblies of 24 077 and 17 124 lines |
-| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules, `Final` |
+| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules |
 | Kernel certificates | numerals of up to 630 million bits (circuit), 270 million (m-cycles) |
-| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59 |
+| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 |
