@@ -12,7 +12,7 @@
 //   105 s with S2CAP=1 (310 s without) vs 7610 s for al_vec on 28 threads, output identical.
 //   Env: GPU=0       stage 1 by the CPU reference (same records, one task per thread)
 //        GPU_BLOCKS  resident blocks (default 4 per SM = 272)
-//        GPU_ARENA_BLOCK arena entries (16 B) per block (default 600000: 2.6 GB for 272 blocks; the
+//        GPU_ARENA_BLOCK arena entries (16 B, 24 B for D > 64) per block (default 600000: 2.6 GB for 272 blocks; the
 //                    largest use seen is about 375K). GPU_ARENA: total entries instead (overrides).
 //                    A task that overflows its arena is rerun with 4x fewer blocks (4x the arena).
 //        GPU_REC     summary pool (104 B each, device + pinned host; default 8M = 832 MB). The pool
@@ -35,9 +35,11 @@
 //   pass A counts, for each entry and j, the children (or the closing), the work and the best
 //   closing entry (min max deficit, ties: largest index, as al_vec's ext); pass C writes the
 //   children of the open j in al_vec's list order (block scan over the entries in reverse order).
-//   Entries are {x (u64), mask (u64)}: the deficit list dl of al_vec is rebuilt from the mask
-//   (dl[v] = P (pos_v + 1) - Q v), k = 64 - clz(mask), d = P k - Q w. x is kept mod 3^K3 (see
-//   al_gpu.h): all decisions read x mod 9 only, so D <= 64 (the mask width) works with u64 entries.
+//   Entries are {x (u64), mask}: the deficit list dl of al_vec is rebuilt from the mask
+//   (dl[v] = P (pos_v + 1) - Q v), k = the top bit + 1, d = P k - Q w. x is kept mod 3^K3 (see
+//   al_gpu.h): all decisions read x mod 9 only. The mask is one u64 word for D <= 64 (kernel
+//   kTasks<false>, 16 B per arena entry) and two words {lo, hi} for 64 < D <= 120 (kTasks<true>,
+//   24 B per entry, GPU_ARENA_BLOCK entries cost 1.5x the memory); the host uses u128 masks.
 //   The host (al_gpu_host.c) turns the summaries into exactly al_vec's tree() decisions; tasks
 //   with a failure (an empty or too deep open class) are rerun by al_vec's own tree() on the CPU;
 //   tasks that do not fit the GPU resources even after the retries go to the CPU reference.
@@ -82,10 +84,19 @@ __device__ __forceinline__ unsigned mod9(u64 x) {
   return (4 * (hi % 9) + lo % 9) % 9; // 2^32 = 4 mod 9
 }
 
-__device__ __forceinline__ int pmOf(u64 mk) {
+// masks: {lo, hi} (bits 0..63, 64..127); W = false: D <= 64, hi is never stored (always 0)
+__device__ __forceinline__ int topK(u64 lo, u64 hi) { return hi ? 128 - __clzll((long long)hi) : 64 - __clzll((long long)lo); }
+__device__ __forceinline__ int pmOf(u64 lo, u64 hi) {
   int pm = 0, v = 0;
-  while (mk) { int pos = __ffsll((long long)mk) - 1; mk &= mk - 1; v++; int dl = cP * (pos + 1) - cQ * v; if (dl > pm) pm = dl; }
+  while (lo) { int pos = __ffsll((long long)lo) - 1; lo &= lo - 1; v++; int dl = cP * (pos + 1) - cQ * v; if (dl > pm) pm = dl; }
+  while (hi) { int pos = __ffsll((long long)hi) + 63; hi &= hi - 1; v++; int dl = cP * (pos + 1) - cQ * v; if (dl > pm) pm = dl; }
   return pm;
+}
+// the entry deficits dl[v] (v = 1..) of the mask into tv[v - 1]
+__device__ __forceinline__ void dlOf(u64 lo, u64 hi, short *tv) {
+  int v = 0;
+  while (lo) { int pos = __ffsll((long long)lo) - 1; lo &= lo - 1; v++; tv[v - 1] = (short)(cP * (pos + 1) - cQ * v); }
+  while (hi) { int pos = __ffsll((long long)hi) + 63; hi &= hi - 1; v++; tv[v - 1] = (short)(cP * (pos + 1) - cQ * v); }
 }
 
 // the chain of entry (x9, k) at weight w for digit j: returns the child count c (>= 0), or -1 if
@@ -117,7 +128,8 @@ __device__ void emitSumm(Sh &sh, Summ *pool, u64 cap, unsigned long long *poolCn
 
 // expand the class at level d: records for j = 0..2, child frames of the open j (compacted to the
 // class's own arena position, j = 0 first)
-__device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap, unsigned long long *poolCnt) {
+template <bool W>
+__device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 *MH, u64 E, Summ *pool, u64 cap, unsigned long long *poolCnt) {
   int tid = threadIdx.x;
   Lv &L = sh.lv[d];
   const unsigned off = L.off, n = L.n;
@@ -129,9 +141,9 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap
   u64 wk[3] = {0, 0, 0}, key[3] = {~0ULL, ~0ULL, ~0ULL};
   unsigned cc[3] = {0, 0, 0};
   for (unsigned i = tid; i < n; i += BT) {
-    u64 mk = M[off + i];
+    u64 mk = M[off + i], mh = W ? MH[off + i] : 0;
     unsigned x9 = mod9(X[off + i]);
-    int k = 64 - __clzll((long long)mk);
+    int k = topK(mk, mh);
     int pm = -1;
 #pragma unroll
     for (int j = 0; j < 3; j++) {
@@ -139,7 +151,7 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap
       int c = chainCount(x9, k, w, j, dm, &i0, &g);
       if (c < 0) {
         wk[j] += 2;
-        if (pm < 0) pm = pmOf(mk);
+        if (pm < 0) pm = pmOf(mk, mh);
         u64 kk = ((u64)pm << 32) | (u64)(n - 1 - i);
         if (kk < key[j]) key[j] = kk;
       } else { wk[j] += c + 2; cc[j] += c; }
@@ -169,11 +181,9 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap
       if (sh.key[j] != ~0ULL) {
         L.cst[j] = CS_CLOSED;
         unsigned best = n - 1 - (unsigned)(sh.key[j] & 0xffffffffu);
-        u64 mk = M[off + best];
         short ctv[TVN];
         for (int v = 0; v < TVN; v++) ctv[v] = 0;
-        int v = 0;
-        while (mk) { int pos = __ffsll((long long)mk) - 1; mk &= mk - 1; v++; ctv[v - 1] = (short)(cP * (pos + 1) - cQ * v); }
+        dlOf(M[off + best], W ? MH[off + best] : 0, ctv);
         for (int q = 0; q < TVN; q++) if (ctv[q] > sh.tv[d][q]) sh.tv[d][q] = ctv[q];
         if (m + 1 <= cMmax) emitSumm(sh, pool, cap, poolCnt, sh.task, L.r + (u64)j * cP3[m], m + 1, L.pathWork + sh.work[j], SF_CLOSED, ctv);
       } else if (sh.cnt[j] == 0 || w + 1 >= cLmax) {
@@ -199,10 +209,10 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap
     unsigned t = b + tid;
     bool valid = t < n;
     unsigned i = n - 1 - t;
-    u64 x = 0, mk = 0; int k = 0; unsigned x9 = 0;
+    u64 x = 0, mk = 0, mh = 0; int k = 0; unsigned x9 = 0;
     int c[3] = {0, 0, 0}, i0s[3] = {0, 0, 0}, gs[3] = {0, 0, 0};
     if (valid) {
-      x = X[off + i]; mk = M[off + i]; x9 = mod9(x); k = 64 - __clzll((long long)mk);
+      x = X[off + i]; mk = M[off + i]; if (W) mh = MH[off + i]; x9 = mod9(x); k = topK(mk, mh);
 #pragma unroll
       for (int j = 0; j < 3; j++) if (op[j]) { int cj = chainCount(x9, k, w, j, dm, &i0s[j], &gs[j]); c[j] = cj > 0 ? cj : 0; }
     }
@@ -217,9 +227,12 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap
         u64 y = ((x + (u64)(3 * j) * cP2M[k]) % cM3 << i0s[j]) % cM3;
         int kk = k + i0s[j], g = gs[j];
         for (int q = 0; q < c[j]; q++) {
-          if (kk > DMAXG - 1) atomicOr(&sh.flags, (unsigned)TF_OVF); // unreachable: the host asserts D <= DMAXG
+          // unreachable (k <= D by useful(); the host asserts D <= 64 for W = false, D <= DMAXG)
+          if (kk > (W ? DMAXG : 64) - 1) { atomicOr(&sh.flags, (unsigned)TF_OVF); break; }
           u64 xc = (2 * y - 1) / 3; // y = 2 mod 3: exact; the child x mod 3^(K3 - 1)
-          X[pos + q] = xc; M[pos + q] = mk | (1ULL << kk);
+          X[pos + q] = xc;
+          if (kk < 64) { M[pos + q] = mk | (1ULL << kk); if (W) MH[pos + q] = mh; }
+          else { M[pos + q] = mk; MH[pos + q] = mh | (1ULL << (kk - 64)); }
           y = (y << g) % cM3; kk += g; g = 6 - g;
         }
       }
@@ -230,25 +243,27 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 E, Summ *pool, u64 cap
   }
   // compaction: [top, top + tot) -> [off, off + tot)
   if (tot <= n) {
-    for (unsigned q = tid; q < tot; q += BT) { X[off + q] = X[top + q]; M[off + q] = M[top + q]; }
+    for (unsigned q = tid; q < tot; q += BT) { X[off + q] = X[top + q]; M[off + q] = M[top + q]; if (W) MH[off + q] = MH[top + q]; }
   } else {
     for (unsigned b = 0; b < tot; b += BT) {
-      unsigned q = b + tid; u64 a = 0, bb = 0;
-      if (q < tot) { a = X[top + q]; bb = M[top + q]; }
+      unsigned q = b + tid; u64 a = 0, bb = 0, bh = 0;
+      if (q < tot) { a = X[top + q]; bb = M[top + q]; if (W) bh = MH[top + q]; }
       __syncthreads();
-      if (q < tot) { X[off + q] = a; M[off + q] = bb; }
+      if (q < tot) { X[off + q] = a; M[off + q] = bb; if (W) MH[off + q] = bh; }
     }
   }
   if (tid == 0) for (int j = 0; j < 3; j++) L.coff[j] -= n;
   __syncthreads();
 }
 
+template <bool W>
 __global__ void __launch_bounds__(BT) kTasks(int nt, const TaskIn *__restrict__ tin, const u64 *__restrict__ xin,
-                                             const u64 *__restrict__ min, u64 *AX, u64 *AM, u64 E, Summ *pool, u64 cap,
+                                             const u64 *__restrict__ min, const u64 *__restrict__ mhin, u64 *AX, u64 *AM,
+                                             u64 *AMH, u64 E, Summ *pool, u64 cap,
                                              unsigned long long *poolCnt, unsigned *jobCnt, TaskOut *tout) {
   __shared__ Sh sh;
   int tid = threadIdx.x;
-  u64 *X = AX + (u64)blockIdx.x * E, *M = AM + (u64)blockIdx.x * E;
+  u64 *X = AX + (u64)blockIdx.x * E, *M = AM + (u64)blockIdx.x * E, *MH = W ? AMH + (u64)blockIdx.x * E : 0;
   for (;;) {
     if (tid == 0) sh.task = (int)atomicAdd(jobCnt, 1u);
     __syncthreads();
@@ -265,10 +280,10 @@ __global__ void __launch_bounds__(BT) kTasks(int nt, const TaskIn *__restrict__ 
     for (int v = tid; v < TVN; v += BT) sh.tv[0][v] = 0;
     __syncthreads();
     if (!sh.flags) {
-      for (unsigned q = tid; q < ti.n; q += BT) { X[q] = xin[ti.inOff + q]; M[q] = min[ti.inOff + q]; }
+      for (unsigned q = tid; q < ti.n; q += BT) { X[q] = xin[ti.inOff + q]; M[q] = min[ti.inOff + q]; if (W) MH[q] = mhin[ti.inOff + q]; }
       __syncthreads();
       int d = 0;
-      expand(sh, 0, X, M, E, pool, cap, poolCnt);
+      expand<W>(sh, 0, X, M, MH, E, pool, cap, poolCnt);
       // sh.flags is read only by tid 0 here (tid 0 is also its only writer outside expand); the
       // other threads follow sh.go, which tid 0 writes before and they read after the barrier
       // (go: 0 = class done, 1 = descend, 2 = stop on a flag)
@@ -298,7 +313,7 @@ __global__ void __launch_bounds__(BT) kTasks(int nt, const TaskIn *__restrict__ 
           d++;
           for (int v = tid; v < TVN; v += BT) sh.tv[d][v] = 0;
           __syncthreads();
-          expand(sh, d, X, M, E, pool, cap, poolCnt);
+          expand<W>(sh, d, X, M, MH, E, pool, cap, poolCnt);
         } else {
           if (d == 0) break;
           for (int v = tid; v < TVN; v += BT) if (sh.tv[d][v] > sh.tv[d - 1][v]) sh.tv[d - 1][v] = sh.tv[d][v];
@@ -327,7 +342,8 @@ __global__ void kGather(const Summ *__restrict__ pool, u64 c, const u64 *__restr
 
 // ---- host wrappers (no exit on errors: every call returns nonzero and the host falls back to the CPU) ----
 #define CR(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { fprintf(stderr, "al_gpu: CUDA %s at %s:%d\n", cudaGetErrorString(e_), __FILE__, __LINE__); return 2; } } while (0)
-static u64 *dAX, *dAM, *dXin, *dMin, *dOff, gArena, gInCap, gLastCnt;
+static u64 *dAX, *dAM, *dAMH, *dXin, *dMin, *dMHin, *dOff, gArena, gInCap, gLastCnt;
+static int gWide, gEB; // two mask words (D > 64); bytes per arena entry (16 or 24)
 static Summ *dPool, *dScratch; static u64 gPoolCap, gScratchCap;
 static unsigned *dCursor;
 static unsigned long long *dPoolCnt; static unsigned *dJob;
@@ -335,6 +351,7 @@ static TaskIn *dTin; static TaskOut *dTout; static int gTcap;
 static cudaEvent_t ev0, ev1;
 
 extern "C" u64 gpu_arena_total(void) { return gArena; }
+extern "C" int gpu_entry_bytes(void) { return gEB; }
 extern "C" u64 gpu_pool_cap(void) { return gPoolCap; }
 extern "C" Summ *gpu_host_alloc(u64 n) { void *p = 0; if (cudaMallocHost(&p, sizeof(Summ) * (n ? n : 1)) != cudaSuccess) return 0; return (Summ *)p; }
 extern "C" void gpu_host_free(Summ *p) { if (p) cudaFreeHost(p); }
@@ -347,14 +364,16 @@ extern "C" int gpu_init(const GParams *g, u64 arenaTotal, u64 perBlock, int bloc
   CR(cudaMemcpyToSymbol(cMmax, &g->mmax, sizeof(int)));
   CR(cudaMemcpyToSymbol(cDmax, g->dmax, sizeof(int) * 64)); CR(cudaMemcpyToSymbol(cP3, g->P3, sizeof(u64) * 41));
   CR(cudaMemcpyToSymbol(cM3, &g->M3, sizeof(u64))); CR(cudaMemcpyToSymbol(cP2M, g->P2M, sizeof(u64) * (DMAXG + 8)));
+  gWide = g->D > 64; gEB = gWide ? 24 : 16;
   gPoolCap = poolCap;
   CR(cudaMalloc(&dPool, sizeof(Summ) * poolCap));
   CR(cudaMalloc(&dPoolCnt, 8)); CR(cudaMalloc(&dJob, 4));
   gInCap = inCap ? inCap : 1; CR(cudaMalloc(&dXin, 8 * gInCap)); CR(cudaMalloc(&dMin, 8 * gInCap));
+  if (gWide) CR(cudaMalloc(&dMHin, 8 * gInCap));
   gTcap = tCap > 0 ? tCap : 1; CR(cudaMalloc(&dTin, sizeof(TaskIn) * gTcap)); CR(cudaMalloc(&dTout, sizeof(TaskOut) * gTcap));
   CR(cudaMalloc(&dOff, sizeof(u64) * gTcap)); CR(cudaMalloc(&dCursor, sizeof(unsigned) * gTcap));
   size_t fr, tt; CR(cudaMemGetInfo(&fr, &tt));
-  const u64 reserve = 256ULL << 20, avail = fr > reserve ? (fr - reserve) / 16 : 0;
+  const u64 reserve = 256ULL << 20, avail = fr > reserve ? (fr - reserve) / gEB : 0;
   if (!arenaTotal) {
     arenaTotal = perBlock * (u64)blocks;
     if (arenaTotal > avail) {
@@ -365,23 +384,25 @@ extern "C" int gpu_init(const GParams *g, u64 arenaTotal, u64 perBlock, int bloc
   }
   if (arenaTotal < (u64)blocks) { fprintf(stderr, "al_gpu: GPU arena too small\n"); return 2; }
   gArena = arenaTotal;
-  // one allocation: X, then M. Between launches it is the scratch of the summary gather.
-  CR(cudaMalloc(&dAX, 16 * arenaTotal)); dAM = dAX + arenaTotal;
-  dScratch = (Summ *)dAX; gScratchCap = 16 * arenaTotal / sizeof(Summ);
+  // one allocation: X, then M (then MH if wide). Between launches it is the scratch of the summary gather.
+  CR(cudaMalloc(&dAX, gEB * arenaTotal)); dAM = dAX + arenaTotal; dAMH = gWide ? dAM + arenaTotal : 0;
+  dScratch = (Summ *)dAX; gScratchCap = gEB * arenaTotal / sizeof(Summ);
   if (gScratchCap < poolCap) { CR(cudaMalloc(&dScratch, sizeof(Summ) * poolCap)); gScratchCap = poolCap; }
   CR(cudaEventCreate(&ev0)); CR(cudaEventCreate(&ev1));
   return 0;
 }
 
-extern "C" int gpu_launch(int nt, const TaskIn *t, const u64 *xin, const u64 *min, u64 nin, int blocks) {
+extern "C" int gpu_launch(int nt, const TaskIn *t, const u64 *xin, const u64 *min, const u64 *mhin, u64 nin, int blocks) {
   if (nt > gTcap || nin > gInCap) return 1;
   CR(cudaMemcpy(dXin, xin, 8 * nin, cudaMemcpyHostToDevice));
   CR(cudaMemcpy(dMin, min, 8 * nin, cudaMemcpyHostToDevice));
+  if (gWide) CR(cudaMemcpy(dMHin, mhin, 8 * nin, cudaMemcpyHostToDevice));
   CR(cudaMemcpy(dTin, t, sizeof(TaskIn) * nt, cudaMemcpyHostToDevice));
   CR(cudaMemset(dPoolCnt, 0, 8)); CR(cudaMemset(dJob, 0, 4));
   u64 E = gArena / blocks;
   CR(cudaEventRecord(ev0));
-  kTasks<<<blocks, BT>>>(nt, dTin, dXin, dMin, dAX, dAM, E, dPool, gPoolCap, dPoolCnt, dJob, dTout);
+  if (gWide) kTasks<true><<<blocks, BT>>>(nt, dTin, dXin, dMin, dMHin, dAX, dAM, dAMH, E, dPool, gPoolCap, dPoolCnt, dJob, dTout);
+  else kTasks<false><<<blocks, BT>>>(nt, dTin, dXin, dMin, dMHin, dAX, dAM, dAMH, E, dPool, gPoolCap, dPoolCnt, dJob, dTout);
   CR(cudaGetLastError());
   CR(cudaEventRecord(ev1));
   return 0;

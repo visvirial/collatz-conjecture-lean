@@ -386,6 +386,18 @@ about 105 s on an RTX 3080 with 4 CPU threads, against 7610 s for `al_vec` on 28
 the gain is algorithmic (one search per subtree instead of one per split depth); the GPU itself
 contributes a factor of 1.1–11 over the CPU-only build of the same algorithm.
 
+Limits of `al_gpu`. An entry is `{x mod 3^37, mask}`, where the mask has bit `k_v - 1` for the
+exponent `k_v ≤ D` of each odd move; the deficit list and `k` are rebuilt from it, and the search
+reads `x` only mod 9, so `x mod 3^37` suffices for `Lmax - split + 2 ≤ 37`. For `D ≤ 64` the mask
+is one 64-bit word (16 bytes per arena entry); for `64 < D ≤ 120` it is two words (kernel
+`kTasks<true>`, 24 bytes per entry, so `GPU_ARENA_BLOCK` costs 1.5 times the memory) and the host
+keeps 128-bit masks. The bound 120 comes from `al_vec`'s own 128-bit entries (`x < 3·2^k`, shifted
+by up to `2^6` within a chain), which the host uses for the root frontiers and the stage 2. Other
+limits: `Lmax ≤ 41` (40 hints per class), `Lmax - split + 2 ≤ 48` levels per task, `mmax ≤ 40`.
+Ratios between `16/33` and `24/49` need `D = 65` (with `D ≤ 64` a sample of 2000 tasks keeps 10–16
+classes with an empty frontier); on these samples the two-word build printed the same lines as
+`al_vec`, and for `D ≤ 64` the same lines as the one-word build (see `data/al/PROVENANCE.md`).
+
 ## 8. The 2-adic map
 
 `T` extends to `ℤ₂` by `T x = (x + par x (2x+1))/2`, and `Q x = ∑ par(T^i x) 2^i` reads the

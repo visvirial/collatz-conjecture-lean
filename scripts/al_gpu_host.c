@@ -23,9 +23,15 @@ static int useGPU = 1, checkN = 0, s2cap = 0;
 static FILE *dumpf;
 
 // ---------- the record semantics (CPU reference, mirrored by kTasks in al_gpu.cu) ----------
-static inline int pmOfMask(u64 mk) {
+// masks are u128 here (bit k - 1 for each odd move's k <= D <= DMAXG = 128); the GPU splits them into two u64
+static inline int ctz128(u128 m) { u64 lo = (u64)m; return lo ? __builtin_ctzll(lo) : 64 + __builtin_ctzll((u64)(m >> 64)); }
+static inline int topK128(u128 m) {
+  u64 hi = (u64)(m >> 64), lo = (u64)m;
+  return hi ? 128 - __builtin_clzll(hi) : lo ? 64 - __builtin_clzll(lo) : 0;
+}
+static inline int pmOfMask(u128 mk) {
   int pm = 0, v = 0;
-  while (mk) { int pos = __builtin_ctzll(mk); mk &= mk - 1; v++; int dl = P * (pos + 1) - Q * v; if (dl > pm) pm = dl; }
+  while (mk) { int pos = ctz128(mk); mk &= mk - 1; v++; int dl = P * (pos + 1) - Q * v; if (dl > pm) pm = dl; }
   return pm;
 }
 static inline int chainCount(unsigned x9, int k, int w, int j, int dm, int *i0o, int *go) {
@@ -42,7 +48,7 @@ static inline int chainCount(unsigned x9, int k, int w, int j, int dm, int *i0o,
   return c;
 }
 
-typedef struct { u64 *x, *m; size_t n, cap; } Buf;
+typedef struct { u64 *x; u128 *m; size_t n, cap; } Buf;
 typedef struct { Summ *s; size_t ns, cap; unsigned flags; int task; u64 classes; Buf b[MAXLV][3]; } Ref;
 
 static void refEmit(Ref *R, u64 r, int m, u64 w1rel, int flags, const short *tv) {
@@ -52,20 +58,20 @@ static void refEmit(Ref *R, u64 r, int m, u64 w1rel, int flags, const short *tv)
   s->r = r; s->w1rel = w1rel; s->task = R->task; s->m = m; s->flags = flags;
   memcpy(s->Tv, tv, sizeof(short) * TVN);
 }
-static void bufPush(Buf *b, u64 x, u64 m) {
-  if (b->n == b->cap) { b->cap = b->cap ? 2 * b->cap : 64; b->x = realloc(b->x, 8 * b->cap); b->m = realloc(b->m, 8 * b->cap); }
+static void bufPush(Buf *b, u64 x, u128 m) {
+  if (b->n == b->cap) { b->cap = b->cap ? 2 * b->cap : 64; b->x = realloc(b->x, 8 * b->cap); b->m = realloc(b->m, sizeof(u128) * b->cap); }
   b->x[b->n] = x; b->m[b->n++] = m;
 }
 
 // the class r mod 3^m (level d = m - split below the task root) with frontier X/M[0..n)
-static void refClass(Ref *R, int d, u64 r, const u64 *X, const u64 *M, size_t n, u64 pathWork, u64 *subOut, short *tvOut) {
+static void refClass(Ref *R, int d, u64 r, const u64 *X, const u128 *M, size_t n, u64 pathWork, u64 *subOut, short *tvOut) {
   int w = split - 1 + d, m = split + d, dm = dmaxv[w + 1];
   u64 wk[3] = {0, 0, 0}, key[3] = {~0ULL, ~0ULL, ~0ULL};
   R->classes++;
   for (int j = 0; j < 3; j++) R->b[d][j].n = 0;
   for (size_t ii = n; ii-- > 0;) {
-    u64 x = X[ii], mk = M[ii];
-    unsigned x9 = x % 9; int k = 64 - __builtin_clzll(mk), pm = -1;
+    u64 x = X[ii]; u128 mk = M[ii];
+    unsigned x9 = x % 9; int k = topK128(mk), pm = -1;
     for (int j = 0; j < 3; j++) {
       int i0 = 0, g = 0, c = chainCount(x9, k, w, j, dm, &i0, &g);
       if (c < 0) {
@@ -80,7 +86,7 @@ static void refClass(Ref *R, int d, u64 r, const u64 *X, const u64 *M, size_t n,
       u64 y = ((x + (u64)(3 * j) * P2Mg[k]) % M3g << i0) % M3g; int kk = k + i0;
       for (int q = 0; q < c; q++) {
         if (kk > DMAXG - 1) { R->flags |= TF_OVF; return; }
-        bufPush(&R->b[d][j], (2 * y - 1) / 3, mk | (1ULL << kk));
+        bufPush(&R->b[d][j], (2 * y - 1) / 3, mk | ((u128)1 << kk));
         y = (y << g) % M3g; kk += g; g = 6 - g;
       }
     }
@@ -91,9 +97,9 @@ static void refClass(Ref *R, int d, u64 r, const u64 *X, const u64 *M, size_t n,
   for (int j = 0; j < 3; j++) {
     if (key[j] != ~0ULL) {
       size_t best = n - 1 - (size_t)(key[j] & 0xffffffffu);
-      u64 mk = M[best]; short ctv[TVN]; memset(ctv, 0, sizeof ctv);
+      u128 mk = M[best]; short ctv[TVN]; memset(ctv, 0, sizeof ctv);
       int v = 0;
-      while (mk) { int pos = __builtin_ctzll(mk); mk &= mk - 1; v++; ctv[v - 1] = P * (pos + 1) - Q * v; }
+      while (mk) { int pos = ctz128(mk); mk &= mk - 1; v++; ctv[v - 1] = P * (pos + 1) - Q * v; }
       for (int q = 0; q < TVN; q++) if (ctv[q] > tv[q]) tv[q] = ctv[q];
       if (m + 1 <= mmax) refEmit(R, r + j * P3[m], m + 1, pathWork + wk[j], SF_CLOSED, ctv);
     } else if (R->b[d][j].n == 0 || w + 1 >= Lmax) { R->flags |= TF_FAIL; return; }
@@ -114,7 +120,7 @@ static void refClass(Ref *R, int d, u64 r, const u64 *X, const u64 *M, size_t n,
 // ---------- tasks ----------
 typedef struct {
   int c; u64 r; unsigned n; u64 rootWork;
-  u64 *x, *mk;          // root frontier (freed after the upload)
+  u64 *x; u128 *mk;     // root frontier (freed after the upload)
   unsigned flags;
   Summ *s; size_t ns;   // summaries, sorted by (m, r)
   size_t soff; int inStore; // GPU tasks: s = bStore + soff (set when the batch is collected), not malloc'd
@@ -127,24 +133,24 @@ static void die(const char *m) { fprintf(stderr, "al_gpu: %s\n", m); exit(2); }
 static void prepTask(Task *t) {
   St s = {0}; Ent *f;
   int n = frontier(t->r, split, &f, &s, 1);
-  t->rootWork = s.work; t->x = t->mk = NULL; t->n = 0;
+  t->rootWork = s.work; t->x = NULL; t->mk = NULL; t->n = 0;
   if (n == -1) die("task closed above split");
   if (n == 0) { t->flags |= TF_FAIL; free(f); return; }
   int w = split - 1;
-  t->x = malloc(8 * n); t->mk = malloc(8 * n); t->n = n;
+  t->x = malloc(8 * n); t->mk = malloc(sizeof(u128) * n); t->n = n;
   for (int i = 0; i < n; i++) {
     Ent *e = &f[i];
     if (e->p == 0 || (e->p & (e->p - 1))) { t->flags |= TF_OVF; break; }
     int k = 0; u128 p = e->p; while (p > 1) { p >>= 1; k++; }
     if (k > DMAXG || e->x >= 3 * e->p) { t->flags |= TF_OVF; break; }
     if (e->d != P * k - Q * w) die("entry deficit != P k - Q w");
-    u64 mk = 0; int prev = 0, pm = 0;
+    u128 mk = 0; int prev = 0, pm = 0;
     for (int v = 1; v <= w; v++) {
       int num = e->dl[v] + Q * v;
       if (num % P) die("dl not of the form P k - Q v");
       int kv = num / P;
       if (kv <= prev || kv > DMAXG) die("dl exponents not increasing");
-      mk |= 1ULL << (kv - 1); prev = kv;
+      mk |= (u128)1 << (kv - 1); prev = kv;
       if (e->dl[v] > pm) pm = e->dl[v];
     }
     if (prev != k || pm != e->pm) die("mask conversion mismatch");
@@ -338,22 +344,23 @@ static int envi(const char *n, int dflt) { const char *s = getenv(n); return s ?
 
 #ifndef NOGPU
 // launch the tasks t[0..nt) on the GPU (asynchronously); returns gpu_launch's status
-static TaskIn *bTin; static u64 *bX, *bM; static size_t bTcap, bXcap;
+static TaskIn *bTin; static u64 *bX, *bM, *bMH; static size_t bTcap, bXcap;
 static int gBlocks, gpuDead;
 static int launchTasks(Task **ts, int nt, int blocks) {
   if (gpuDead) return 2;
   if ((size_t)nt > bTcap) { bTcap = nt; bTin = realloc(bTin, sizeof(TaskIn) * bTcap); }
   size_t nin = 0;
   for (int i = 0; i < nt; i++) nin += ts[i]->n;
-  if (nin > bXcap) { bXcap = nin; bX = realloc(bX, 8 * bXcap); bM = realloc(bM, 8 * bXcap); }
+  if (nin > bXcap) { bXcap = nin; bX = realloc(bX, 8 * bXcap); bM = realloc(bM, 8 * bXcap); bMH = realloc(bMH, 8 * bXcap); }
   size_t o = 0;
   for (int i = 0; i < nt; i++) {
     Task *t = ts[i];
     bTin[i].r = t->r; bTin[i].inOff = o; bTin[i].n = t->n; bTin[i].pad = 0;
-    if (t->n) { memcpy(bX + o, t->x, 8 * t->n); memcpy(bM + o, t->mk, 8 * t->n); }
+    if (t->n) memcpy(bX + o, t->x, 8 * t->n);
+    for (unsigned q = 0; q < t->n; q++) { bM[o + q] = (u64)t->mk[q]; bMH[o + q] = (u64)(t->mk[q] >> 64); }
     o += t->n;
   }
-  int rc = gpu_launch(nt, bTin, bX, bM, nin ? nin : 1, blocks);
+  int rc = gpu_launch(nt, bTin, bX, bM, bMH, nin ? nin : 1, blocks);
   if (rc == 2) { gpuDead = 1; fprintf(stderr, "al_gpu: GPU error, the remaining tasks run on the CPU reference\n"); }
   return rc;
 }
@@ -503,7 +510,7 @@ int main(int argc, char **argv) {
   Ad tot = {0}; double t0 = omp_get_wtime();
   printf("# TREE P=%d Q=%d D=%d split=%d Lmax=%d Tbig=%d W0=%llu mmax=%d sample=%d offset=%d\n",
          P, Q, D, split, Lmax, Tbig, W0, mmax, sample, off);
-  if (D < 1 || D > DMAXG) die("needs 1 <= D <= 64 (the mask width)");
+  if (D < 1 || D > DMAXG || D > DMAXV) die("needs 1 <= D <= 120 (the mask width DMAXG = 128; al_vec's u128 entries)");
   if (Lmax - split + 2 > K3) die("needs Lmax - split + 2 <= K3 (x mod 3^K3)");
   M3g = 1; for (int i = 0; i < K3; i++) M3g *= 3;
   P2Mg[0] = 1; for (int i = 1; i < DMAXG + 8; i++) P2Mg[i] = 2 * P2Mg[i - 1] % M3g;
@@ -538,7 +545,7 @@ int main(int argc, char **argv) {
       #pragma omp for schedule(dynamic, 1)
       for (int i = 0; i < nt; i++) {
         prepTask(&T[i]); refTask(&T[i]);
-        free(T[i].x); free(T[i].mk); T[i].x = T[i].mk = NULL;
+        free(T[i].x); free(T[i].mk); T[i].x = NULL; T[i].mk = NULL;
         finishTask(&T[i], &a);
       }
       #pragma omp critical
@@ -574,8 +581,8 @@ int main(int argc, char **argv) {
     // batch sizes: about half a pool of summaries per batch, from the average of the GPU-done
     // tasks so far (an overestimate later on: the tasks come largest first); the first batch is one wave
     double fill = getenv("GPU_FILL") ? atof(getenv("GPU_FILL")) : 0.5;
-    fprintf(stderr, "al_gpu: %d tasks, batch<=%d, blocks=%d arena/block=%llu pool=%llu input=%llu, prep %.1fs\n",
-            nt, bmax, gBlocks, gpuDead ? 0 : gpu_arena_total() / gBlocks, pool, inCap, omp_get_wtime() - tp);
+    fprintf(stderr, "al_gpu: %d tasks, batch<=%d, blocks=%d arena/block=%llu (%d B/entry) pool=%llu input=%llu, prep %.1fs\n",
+            nt, bmax, gBlocks, gpuDead ? 0 : gpu_arena_total() / gBlocks, gpuDead ? 0 : gpu_entry_bytes(), pool, inCap, omp_get_wtime() - tp);
     Task **ptr = malloc(sizeof(Task *) * (nt ? nt : 1));
     for (int i = 0; i < nt; i++) ptr[i] = &T[i];
     double tq = omp_get_wtime();
@@ -597,7 +604,7 @@ int main(int argc, char **argv) {
       double tw = omp_get_wtime();
       finishGPU(ptr + lo, n, st);
       double tw2 = omp_get_wtime();
-      for (int i = 0; i < n; i++) { free(ptr[lo + i]->x); free(ptr[lo + i]->mk); ptr[lo + i]->x = ptr[lo + i]->mk = NULL; }
+      for (int i = 0; i < n; i++) { free(ptr[lo + i]->x); free(ptr[lo + i]->mk); ptr[lo + i]->x = NULL; ptr[lo + i]->mk = NULL; }
       if (n1) st = launchTasks(ptr + lo1, n1, gBlocks);
       #pragma omp parallel
       {
