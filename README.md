@@ -31,6 +31,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
+| … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29` | Applegate–Lagarias 2003 (Thm 1.1) |
 | Finitely many paradoxical sequences would imply the conjecture | `RozierTerracol.conjecture_of_finite_paradoxical` | Rozier–Terracol 2025 (Cor. 3.3) |
 | Syracuse valuation vectors: affine formula, uniqueness, exact geometric law; `Syrac(ℤ/3^k)` and its compatibility | `TaoSyracuse.affine`, `prob_syrVec_eq`, `Syrac_compat` | Tao 2022 (§1, Lemma 6.2) |
 | Conjecture ⟺ conjecture on one arithmetic progression `{a + d n}`; same reduction for divergent orbits and cycles | `MonksAP.conjecture_iff_arith_prog`, `exists_unbounded_of_unbounded`, `exists_reaches_cycle` | K. M. Monks 2006 |
@@ -215,13 +216,16 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   Like `CollatzBig`, the generated modules are not a Lake target: `.github/workflows/al.yml`
   regenerates them from the committed tree, checks the chunks on parallel runners (a check can be
   split over several runs) and assembles them with a `#guard_msgs` axiom audit. The 28/59 check
-  took 101 jobs, 22.8 runner-hours (runs 46032421992, 46032440828, 46043134239). The paper's ratio
-  `14/29` (`γ ≈ 6.143`) uses the same pipeline with a much larger tree.
+  took 101 jobs, 22.8 runner-hours (runs 46032421992, 46032440828, 46043134239).
+  The paper's own ratio `14/29` (`γ = 1/(log 2 - (14/29) log 3) ≈ 6.14316`) is proved the same way as
+  `Collatz.LSA.long_stopping_AL_14_29`: a tree with 3 016 916 leaves, 67 094 chunk modules and about
+  `10^11` kernel steps, checked in 353 jobs (about 529 runner-hours; runs 46083436083,
+  46083447454 and 46203061226 for the chunks, 46217598205 for the assembly and axiom audit).
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
   it about 2.8 times faster with about 35% less memory. `gen_al.py` and `al.yml` use it by
   default (`--checker 2`); `--checker 1` regenerates the version 1 modules byte for byte (the
-  28/59 check above used version 1).
+  28/59 and 14/29 checks above used version 1).
 
 ### Results from recent papers
 

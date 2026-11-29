@@ -144,11 +144,15 @@ and the `# done` line holds the sums over the ten parts (`stage1`, `kernel`, `le
 
 GitHub Actions (`shards = 330`, commit `b336bab`):
 
-- 46083436083 (run A) and 46083447454 (run B): the chunk modules, 165 shards each; in progress;
-- assembly: pending.
+- 46083436083 (run A): shards 0-164, all successful;
+- 46083447454 (run B): shards 165-329; 16 queued jobs were cancelled by GitHub after waiting 24 h
+  for a runner (not a check failure), the other shards succeeded;
+- 46203061226: shards 294-329 again (cache hits for the ones already checked), all successful;
+- 46217598205: assembly from the shard oleans of the three runs above (67 094 oleans), with the
+  `#guard_msgs` axiom audit of `Final`: "AL assembly for T14_29 passed (axiom audit included)".
 
-At the measured rate of about `1.9·10^8` kernel steps per runner-hour, the chunk check is roughly
-520 runner-hours. Until the assembly run has succeeded, `long_stopping_AL_14_29` is not proved.
+Every shard 0-329 has a successful job. The chunk jobs took about 529 runner-hours in total
+(353 successful jobs), the assembly 3 h 20 min. `Collatz.LSA.long_stopping_AL_14_29` is proved.
 
 ## Ratio 15/31 (`γ = 1/(log 2 - (15/31) log 3) ≈ 6.18963`, beyond the value of Applegate and Lagarias)
 
