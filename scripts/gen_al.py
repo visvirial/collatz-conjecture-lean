@@ -12,7 +12,9 @@ Output (under OUT/ALGen/<tag>/, module prefix ALGen.<tag>):
     A<i>.lean  "assembly modules": `chunk_sound'` turns each leaf into `Covered P Q r (3^m)` and
                `covered_split` combines the inner nodes, one module per subtree of at most FANIN
                imported modules.
-    Final.lean `long_stopping_AL_<P>_<Q>` and its axiom audit.
+    Final.lean `long_stopping_AL_<P>_<Q>` and its axiom audit; when `2P <= Q`, also the paper-form
+               corollary `long_stopping_AL_<P>_<Q>_paper` (Collatz/LongStopALCor.lean, which Final
+               imports; plus `_paper_num` for 14/29, 15/31, 28/59), each with its own audit.
     modules.txt  one line per module: `<name> <estimated kernel steps> <imports...>` in dependency
                order (all K modules first), for the CI shards and the assembly.
 
@@ -25,8 +27,10 @@ usage: gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
 
 --checker 2 (the default) emits `V2.chunk` theorems (Collatz/LSA/V2.lean, soundness in
 Collatz/LongStopAL2.lean): the same search, about 2.8 times faster in the kernel. --checker 1 emits
-the original `chunk` (Collatz/LSA/Basic.lean); its output is byte-identical to that of earlier
-versions of this script, so modules and caches of checks made with it stay valid.
+the original `chunk` (Collatz/LSA/Basic.lean); its K and A modules are byte-identical to those of
+earlier versions of this script, so modules and caches of checks made with it stay valid (Final
+only gained the import of Collatz.LongStopALCor and the paper-form corollaries after the unchanged
+`long_stopping_AL_<P>_<Q>` and its audit).
 
 --checker 3 emits `V3.chunkN` theorems (Collatz/LSA/V3.lean, soundness `V3.chunkN_sound'` in
 Collatz/LongStopAL3.lean): the version 2 search restricted, at every edge, to the frontier entries
@@ -432,8 +436,42 @@ def main():
         assemble(v)
     listing.extend(amods)
     fin = sorted({home[v] for v in roots})
+    # the paper-form corollaries (Collatz/LongStopALCor.lean): no additive constant, T-steps and
+    # standard steps; `al_paper` needs `0 < Q` and `2P <= Q`, numeric forms for known ratios
+    paper, paper_audit, extra = "", "", []
+    if 0 < Q and 2 * P <= Q:
+        paper = f"""
+/-- Paper form (Applegate–Lagarias 2003, Thm 1.1): infinitely many `n` have finite total stopping
+time `σ_T(n) > γ log n` in `T`-steps, `γ = {Q}/({Q} log 2 - {P} log 3)`, and `σ(n) > γ_C log n` in
+standard steps, `γ_C = {P + Q}/({Q} log 2 - {P} log 3)`; no additive constant. -/
+theorem long_stopping_AL_{P}_{Q}_paper :
+    {{n : ℕ | ∃ t, IsTotalStopT n t ∧ alGamma {P} {Q} * Real.log n < t}}.Infinite ∧
+      {{n : ℕ | ∃ t, IsTotalStop n t ∧ alGammaC {P} {Q} * Real.log n < t}}.Infinite :=
+  al_paper (units_of_covered c_1_1 c_1_2) (by norm_num) (by norm_num)
+"""
+        extra.append(f"long_stopping_AL_{P}_{Q}_paper")
+        num = {(14, 29): ("6.14316", "9.10882"), (15, 31): ("6.18962", "9.18460"),
+               (28, 59): ("5.82167", "8.58450")}.get((P, Q))
+        if num:
+            paper += f"""
+/-- Numeric paper form: for infinitely many `n`, `σ_T(n) > {num[0]} log n` (`T`-steps) and
+`σ(n) > {num[1]} log n` (standard steps). -/
+theorem long_stopping_AL_{P}_{Q}_paper_num :
+    {{n : ℕ | ∃ t, IsTotalStopT n t ∧ {num[0]} * Real.log n < t}}.Infinite ∧
+      {{n : ℕ | ∃ t, IsTotalStop n t ∧ {num[1]} * Real.log n < t}}.Infinite :=
+  al_paper_{P}_{Q} (units_of_covered c_1_1 c_1_2)
+"""
+            extra.append(f"long_stopping_AL_{P}_{Q}_paper_num")
+        for x in extra:
+            paper_audit += f"""
+/--
+info: 'Collatz.LSA.{x}' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.{x}
+"""
     with open(os.path.join(d, "Final.lean"), "w") as f:
-        f.write("".join(f"import {x}\n" for x in fin))
+        f.write("".join(f"import {x}\n" for x in fin + ["Collatz.LongStopALCor"]))
         f.write(f"""
 namespace Collatz.LSA
 
@@ -444,7 +482,7 @@ theorem long_stopping_AL_{P}_{Q} (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧ ks
     ({Q} : ℕ) * Real.log n - 2 * ({P} : ℕ) * Real.log 3 ≤
       (({Q} : ℕ) * Real.log 2 - ({P} : ℕ) * Real.log 3) * (L + 2 : ℕ) :=
   long_stopping_AL (units_of_covered c_1_1 c_1_2) N
-
+{paper}
 end Collatz.LSA
 
 /--
@@ -452,8 +490,8 @@ info: 'Collatz.LSA.long_stopping_AL_{P}_{Q}' depends on axioms: [propext, Classi
 -/
 #guard_msgs in
 #print axioms Collatz.LSA.long_stopping_AL_{P}_{Q}
-""")
-    listing.append((f"{pre}.Final", 0, fin))
+{paper_audit}""")
+    listing.append((f"{pre}.Final", 0, fin + ["Collatz.LongStopALCor"]))
     with open(os.path.join(d, "modules.txt"), "w") as f:
         for n, w, imps in listing:
             f.write(f"{n} {w} {' '.join(imps)}\n")

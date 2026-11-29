@@ -238,13 +238,13 @@ jobs:
             echo "out -> /mnt/al"
           fi
           df -h / /mnt || true
-      - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3 for checker 3)
+      - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3 for checker 3) and LongStopALCor
         run: |
           lake exe cache get
           if [ "$CHECKER" = 3 ]; then
-            lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopAL3
+            lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopAL3 Collatz.LongStopALCor
           else
-            lake build Collatz.LongStopAL Collatz.LongStopAL2
+            lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopALCor
           fi
       - uses: actions/download-artifact@v4
         if: needs.chunks.result == 'success'

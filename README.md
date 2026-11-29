@@ -37,6 +37,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
 | … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29` | Applegate–Lagarias 2003 (Thm 1.1) |
+| Paper form, no additive constant: a `P/Q` covering gives infinitely many `n` with `σ_T(n) > γ log n` (`T`-steps, as in the paper) and `σ(n) > γ_C log n` (standard steps, `γ_C = (P+Q)/(Q log 2 - P log 3)`); for `14/29`: `σ_T(n) > 6.14316 log n`, `σ(n) > 9.10882 log n` | `Collatz.LSA.al_paper`, `al_paper_14_29` (applied to the covering in future `Final` modules as `long_stopping_AL_<P>_<Q>_paper`) | Applegate–Lagarias 2003 (Thm 1.1, as stated) |
 | Finitely many paradoxical sequences would imply the conjecture | `RozierTerracol.conjecture_of_finite_paradoxical` | Rozier–Terracol 2025 (Cor. 3.3) |
 | Syracuse valuation vectors: affine formula, uniqueness, exact geometric law; `Syrac(ℤ/3^k)` and its compatibility | `TaoSyracuse.affine`, `prob_syrVec_eq`, `Syrac_compat` | Tao 2022 (§1, Lemma 6.2) |
 | Conjecture ⟺ conjecture on one arithmetic progression `{a + d n}`; same reduction for divergent orbits and cycles | `MonksAP.conjecture_iff_arith_prog`, `exists_unbounded_of_unbounded`, `exists_reaches_cycle` | K. M. Monks 2006 |
@@ -229,6 +230,17 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   `Collatz.LSA.long_stopping_AL_14_29`: a tree with 3 016 916 leaves, 67 094 chunk modules and about
   `10^11` kernel steps, checked in 353 jobs (about 529 runner-hours; runs 46083436083,
   46083447454 and 46203061226 for the chunks, 46217598205 for the assembly and axiom audit).
+  `Collatz/LongStopALCor.lean` turns any covering into the paper's form, without the additive
+  constant: starting the backward chain at `31` (whose own trajectory is long, `σ_T(31) = 67`)
+  instead of `4` gives infinitely many `n` with `σ_T(n) > γ log n` for the exact
+  `γ = Q/(Q log 2 - P log 3)` (`al_paper_T`; Applegate and Lagarias count iterations of `T`), and
+  with `σ(n) > γ_C log n` in standard steps, `γ_C = (P + Q)/(Q log 2 - P log 3)` (`al_paper_C`),
+  whenever `2P ≤ Q` (`al_paper`). With `γ(14/29) ≥ 6.14316`, `γ_C(14/29) ≥ 9.10882` proved from
+  Mathlib's 9-digit bounds on `log 2` and `log 3`, `al_paper_14_29` states Theorem 1.1 as written
+  for a `14/29` covering; `scripts/gen_al.py` now also emits `long_stopping_AL_<P>_<Q>_paper`
+  (and `_paper_num` for 14/29, 15/31, 28/59) in `Final`, with its own audit. The 14/29 and 28/59
+  assemblies above predate this, so the paper form for them is proved once `Final` is re-assembled
+  (the chunks are unchanged).
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
   it about 2.8 times faster with about 35% less memory. `gen_al.py` and `al.yml` use it by
@@ -388,7 +400,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
-| `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`) |
+| `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |
 | `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean`, `ConjugacyOrder.lean` | The 2-adic map |
 | `Collatz/RozierTerracolParadox.lean`, `TaoSyracuseValuation.lean`, `MonksArithProg.lean`, `ApplegateLagariasSemigroup.lean`, `OptimalCycleMin.lean` | Results from recent papers |
 | `CollatzTest/` | Axiom audit and headline statements (`lake test`) |

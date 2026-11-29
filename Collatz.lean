@@ -23,6 +23,7 @@ import Collatz.LongStop15
 import Collatz.LongStopAL
 import Collatz.LongStopAL2
 import Collatz.LongStopAL3
+import Collatz.LongStopALCor
 import Collatz.Haar
 import Collatz.Ergodic
 import Collatz.Bernoulli
