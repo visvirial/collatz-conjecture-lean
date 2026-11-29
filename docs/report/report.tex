@@ -701,8 +701,8 @@ size. (ii) Of the $935$\,s of the $28/59$ assembly job, the disk cleanup took $1
 \code{lake exe cache get} and the library build $145$\,s, and the compilation of the \code{A}
 modules and \code{Final} with the axiom audit $637$\,s; checkout, downloads and the marker check
 took the rest. For $4/9$ the compilation of the assembly took $7$\,s of the $319$\,s. (iii) The runners of these two
-runs had a $145$\,GB root file system with $87$\,GB free before the cleanup and $112$--$113$\,GB
-after, and no separate \code{/mnt} disk; the $14$\,GB of free space assumed in \code{al.yml} and
+runs had a $145$\,GB root file system with $87$\,GB free before the cleanup, $124$\,GB right after it and
+$112$--$113$\,GB at the marker check after the downloads and the library build, and no separate \code{/mnt} disk; the $14$\,GB of free space assumed in \code{al.yml} and
 \code{docs/overview.md} (\S7.2) for the $15/31$ assembly was therefore not the binding limit on
 these runners. \TODO{the runner image may change; recheck in the $15/31$ run.} (iv) Compared
 with the version~1 check of $28/59$ ($101$ jobs, $22.8$ runner-hours), the version~3 check took
@@ -716,7 +716,7 @@ counts, so part of the factor is fixed per-job overhead.
 \toprule
 $P/Q$ & GitHub runs & jobs & runner time\\
 \midrule
-$4/9$ (v1) & 46017604665 (one run); 46027927934 + 46028063910 (split-run test) & 5; 4 + 3 & 429\,s; 48\,s + 186\,s\\
+$4/9$ (v1) & 46017604665 (one run); 46027927934 + 46028063910 (split-run test) & 5; 3 (+1 skipped) + 3 & 429\,s; 49\,s + 186\,s\\
 $28/59$ (v1) & 46032421992 + 46032440828 (chunks, 50 shards each); 46043134239 (assembly) & 101 & 22.8 runner-hours\\
 $14/29$ (v1) & 46083436083 + 46083447454 + 46203061226 (chunks); 46217598205 (assembly) & 353 successful chunk jobs & $\approx$529 runner-hours (chunks); assembly 3\,h\,20\,min\\
 $4/9$ (v3) & 46251022619 & 3 & 365\,s\\
@@ -741,7 +741,7 @@ numbers cannot be compared directly.
 \toprule
 ratio & $\gamma$ & leaves & chunk modules & kernel steps & theorem\\
 \midrule
-$2/5$ & 3.94 & -- & 2 theorems in the library & small & \lean{long_stopping_AL_25}, \lean{V2.long_stopping_AL2_25}, \lean{V3.long_stopping_AL3N_25}\\
+$2/5$ & 3.94 & -- & 3 theorems in the library & small & \lean{long_stopping_AL_25}, \lean{V2.long_stopping_AL2_25}, \lean{V3.long_stopping_AL3N_25}\\
 $4/9$ & 4.88 & 188 & 3 & $4.6\cdot10^6$ & pipeline test\\
 $28/59$ & 5.82 & 132\,636 & 2903 & $4.28\cdot10^9$ & \lean{Collatz.LSA.long_stopping_AL_28_59}\\
 $14/29$ & 6.14316 & 3\,016\,916 & 67\,094 & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}\\
@@ -798,7 +798,8 @@ Four results from the literature were added recently (module headers in \code{Co
   ones has a rotation $t$ with $\varphi(t)\le M_{l,k}$, and the Christoffel word attains it
   (\lean{isGreatest_min_rotate}). Their Theorem~4 follows for cycles of positive integers: some
   element $x$ of a cycle of length $l$ with $k$ odd steps satisfies $(2^l-3^k)x\le M_{l,k}$
-  (\lean{exists_le_hhM}). No new numerical bound is claimed.
+  (\lean{exists_le_hhM}). (We note that this formalizes the known bound and gives no new
+  numerical one.)
 \item \code{Collatz/MonksArithProg.lean}: Monks~\cite{Mon06}. The conjecture holds if and only if
   it holds for the positive members of one arithmetic progression $\{a+dn\}$, $d\ge1$
   (\lean{conjecture_iff_arith_prog}), with orbit-merging analogues for divergent orbits and
@@ -867,7 +868,7 @@ The evidence that every chunk theorem was checked is therefore the successful ch
 GitHub-hosted runners, plus the integrity of GitHub's artifact store and cache. The $28/59$
 instance has, in addition, been checked end to end on one local machine with checker version~2.
 
-\paragraph{Plan for an end-to-end recheck (not yet run).} Either of the following would remove
+\paragraph{Plan for an end-to-end recheck (not yet run).}\label{sec:trustplan} Either of the following would remove
 item~4 for one instance. Neither has been done for $14/29$.
 \begin{enumerate}
 \item \emph{Replay with \code{lean4checker}.} Build the assembly as in \code{al.yml}, then run
@@ -907,8 +908,11 @@ recorded version~1 runs themselves, use \code{--checker 1}.
   GitHub Actions for $4/9$ and $28/59$ only (Section~\ref{sec:v3runs}), not for $14/29$.
 \item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
   that we sampled need $D=65$ (Section~\ref{sec:ladder}).
-\item The shard oleans used by the assembly expired with their artifacts (30 days), so a later
-  audit has to rerun the check.
+\item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
+  30 days: those of runs 46083436083, 46083447454 and 46203061226 expire between 2026-12-28 and 2026-12-29 (GitHub API, checked on 2026-11-29; none
+  had expired).
+  Until then the recheck plan of Section~\ref{sec:trustplan} can be run on the actual
+  artifacts; after that a later audit has to rerun the check.
 \end{itemize}
 
 %=====================================================================
