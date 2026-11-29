@@ -394,9 +394,12 @@ is one 64-bit word (16 bytes per arena entry); for `64 < D ≤ 120` it is two wo
 keeps 128-bit masks. The bound 120 comes from `al_vec`'s own 128-bit entries (`x < 3·2^k`, shifted
 by up to `2^6` within a chain), which the host uses for the root frontiers and the stage 2. Other
 limits: `Lmax ≤ 41` (40 hints per class), `Lmax - split + 2 ≤ 48` levels per task, `mmax ≤ 40`.
-Ratios between `16/33` and `24/49` need `D = 65` (with `D ≤ 64` a sample of 2000 tasks keeps 10–16
+Ratios between `16/33` and `24/49` need `D ≥ 65` (with `D ≤ 64` a sample of 2000 tasks keeps 10–16
 classes with an empty frontier); on these samples the two-word build printed the same lines as
-`al_vec`, and for `D ≤ 64` the same lines as the one-word build (see `data/al/PROVENANCE.md`).
+`al_vec`, and for `D ≤ 64` the same lines as the one-word build (see `data/al/PROVENANCE.md`). The
+full `20/41` tree (`γ ≈ 6.35976`) needed more than its sample: `D = 65`, `Tbig = 270` leaves 45
+failing leaves, `D = 67`, `Tbig = 300` none (4 308 246 leaves, `1.53·10^11` kernel steps, about
+1 h on the RTX 3080; committed as `data/al/tree-20-41.txt.xz`, not yet checked in Lean).
 
 ## 8. The 2-adic map
 
