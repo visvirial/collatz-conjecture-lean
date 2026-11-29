@@ -78,7 +78,8 @@ oleans per shard. `long_stopping_AL_15_31` has not been checked.
 | `tree-4-9.txt.xz` | `192ecc253bba7d0f269e31c38d7cf723837ce95d68a170475599219145731baf` | `f33c17a` |
 | `tree-28-59.txt.xz` | `af45f82d557912785638f96dff64731026e33566e89b985ebd7bbd1ae98267d3` | `45e2565` |
 | `tree-14-29.txt.xz` | `84cf642ddeda754cf4a2d29c52a858114f158cc548d898e992d776a18c18ea78` | `b336bab` |
-| `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | this commit |
+| `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | `c62ac81` |
+| `tree-20-41.txt.xz` | `8d1b2861c0979d6a00787cb7188a28b5603bddd498a8fd89959c7ebb2cbc7f6c` | `c16f6e4` |
 
 ## Ratio 4/9 (`γ = 1/(log 2 - (4/9) log 3) ≈ 4.881`)
 
@@ -215,3 +216,43 @@ deepest leaf at level 25, hint lists of at most 29 nonzero entries, largest hint
 104 517 481 560 estimated steps, 70 337 chunk modules, 233 assembly modules. Four chunk modules
 (`K00100`, `K20000`, `K50000`, `K69000`) were checked with `lake env lean` (37-84 s each). The
 whole check has not been run: `long_stopping_AL_15_31` is not proved.
+
+## Ratio 20/41 (`γ = 1/(log 2 - (20/41) log 3) ≈ 6.35976`)
+
+Header lines:
+
+```
+# TREE P=20 Q=41 D=67 split=12 Lmax=40 Tbig=300 W0=100000 mmax=40 sample=1 offset=0
+# done tasks=49877 stage1=185649669287623 kernel=153339248085 leaves=4308246 overW0=0 fail=0 time=3677s
+```
+
+Command (RTX 3080 with 6 CPU threads, `scripts/al_gpu` of commit `1fb9ae3`, the first with
+two-word masks and so `D > 64`):
+
+```sh
+GPU_ARENA_BLOCK=300000 S2CAP=1 TREE="100000 40" OMP_NUM_THREADS=6 ./al_gpu 20 41 67 12 40 300 1 > tree-20-41.txt
+```
+
+Wall time 1 h 01 min (3134 s of GPU kernels), while the `D = 65` run below shared the GPU; no task
+fell back to the CPU. `GPU_ARENA_BLOCK=300000` only halves the arena so that both runs fit the GPU
+(the largest use was 393 911 entries; larger tasks are rerun with fewer blocks).
+
+Parameters: the sample `sample = 2000, offset = 0` fails 11 classes at `D = 64` and none at
+`D = 65`, `Tbig = 270`, but the full tree at `D = 65`, `Tbig = 270` had 45 failing leaves (run
+stopped at 49 702 of 49 877 tasks). Rerun as roots by `al_vec`'s `tree()`, the first 10 of them
+still fail at `D = 66`, `Tbig = 270` (the hints reach 267), 3 at `Tbig = 300` (`D = 65` or 66) and
+1 at `Tbig = 350..500` (`D = 65` or 66); `D = 67`, `Tbig = 300` closes all 26 then known. The full
+tree with `D = 67`, `Tbig = 300` has no failure.
+
+Checks of the file: no class occurs twice, every leaf has `ok = 1`, the leaf work sums to
+`kernel=153339248085`; 4 308 246 leaves, 2 154 122 split classes, deepest leaf at level 26, hint
+lists of at most 32 nonzero entries, largest hint 299. The uncompressed file (652 444 966 bytes)
+has sha256 `bdc5fc429e4c84002570ff03a4779c5a8140d9b64fad53bb9f99b9ee6515cee2` (compressed with
+`xz -9 -T8`). The compressed file (80 705 480 bytes) is below GitHub's 100 MB limit but above its
+50 MB warning size, as `tree-15-31.txt.xz` (62 MB) already is.
+
+`al_cert 20 41 2 cost` (12 threads, 140 s, exit status 0): v2 steps 153 339 248 085, v3 steps
+9 923 948 518, scan 7 306 405 527, `fail=0 work_mismatch=0`. `gen_al.py --checker 3 --costs`
+(budget `2·10^6`, fan-in 1000): 4 308 246 leaves, 2 154 122 inner nodes, cost 24 536 759 572
+units, 16 545 chunk modules, 851 assembly modules. The check has not been run:
+`long_stopping_AL_20_41` is not proved.
