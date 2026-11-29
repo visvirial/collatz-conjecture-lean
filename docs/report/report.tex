@@ -1,0 +1,1058 @@
+% A kernel-checked proof of the Applegate--Lagarias lower bound for 3x+1 total stopping times.
+% Technical report, DRAFT. Every number is taken from a file of the repository (cited inline).
+% Items marked \TODO{...} are open. Compiled with Tectonic 0.17.0 (XeTeX engine, user-space
+% binary outside the repository): `tectonic report.tex`. pdflatex/lualatex should also work.
+\documentclass[11pt]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\else
+  \usepackage{fontspec}
+\fi
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+% XeTeX/LuaTeX: listings does not apply `literate' to characters above 255, so the Lean
+% listings use a monospaced font that has the symbols.
+\ifPDFTeX
+  \newcommand{\leanmono}{\ttfamily}
+\else
+  \newfontfamily\leanmono{DejaVuSansMono}[Extension=.ttf, BoldFont=*-Bold,
+    ItalicFont=*-Oblique, BoldItalicFont=*-BoldOblique, Scale=MatchLowercase]
+\fi
+
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{TODO:} #1}}
+% File names, commands and Lean names: the argument verbatim (\detokenize) in typewriter, with
+% line breaks allowed at spaces and after / . _ -.
+\ExplSyntaxOn
+\tl_new:N \l__rep_code_tl
+\cs_generate_variant:Nn \tl_replace_all:Nnn { NV }
+\cs_new_protected:Npn \rep_code:n #1
+  {
+    \tl_set:Nx \l__rep_code_tl { \tl_to_str:n {#1} }
+    \tl_replace_all:Nnn \l__rep_code_tl { / } { / \penalty 100 \scan_stop: }
+    \tl_replace_all:Nnn \l__rep_code_tl { . } { . \penalty 100 \scan_stop: }
+    \tl_replace_all:Nnn \l__rep_code_tl { - } { - \penalty 100 \scan_stop: }
+    \tl_replace_all:NVn \l__rep_code_tl \c_underscore_str
+      { \c_underscore_str \penalty 100 \scan_stop: }
+    \texttt { \tl_use:N \l__rep_code_tl }
+  }
+\NewDocumentCommand \code { m } { \rep_code:n {#1} }
+\NewDocumentCommand \lean { m } { \rep_code:n {#1} }
+\ExplSyntaxOff
+\emergencystretch=2em
+
+% Lean listings; unicode characters mapped for pdflatex.
+\lstdefinelanguage{lean}{
+  morekeywords={theorem,lemma,def,abbrev,inductive,where,by,fun,match,with,namespace,end,
+    import,noncomputable,section,open,info},
+  morecomment=[l]{--},
+  morecomment=[s]{/-}{-/},
+  sensitive=true
+}
+\lstset{
+  language=lean,
+  basicstyle=\leanmono\small,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  extendedchars=true,
+  showstringspaces=false,
+  literate={-}{{\char45}}1
+    {∃}{{$\exists$}}1 {∀}{{$\forall$}}1 {≤}{{$\le$}}1 {≠}{{$\ne$}}1
+    {ℕ}{{$\mathbb{N}$}}1 {∧}{{$\wedge$}}1 {∨}{{$\vee$}}1 {→}{{$\to$}}1
+}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+
+\title{A kernel-checked proof of the Applegate--Lagarias lower bound\\
+for $3x+1$ total stopping times\\[0.5ex]
+\large Technical report (draft)}
+\author{\TODO{authors and affiliations}}
+\date{\TODO{date} \quad (repository \code{collatz-conjecture-lean}, Lean 4 v4.36.0, Mathlib v4.36.0)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $T(n)=n/2$ for even $n$ and $T(n)=(3n+1)/2$ for odd $n$, and let $\sigma_\infty(n)$ be the
+least $k$ with $T^k(n)=1$. Applegate and Lagarias~\cite{AL03} proved, by a large computer
+search over $3x+1$ trees of depth $60$, that $\sigma_\infty(n) > 6.14316\log n$ for infinitely
+many $n$, where $6.14316\ldots = 29/(29\log 2 - 14\log 3)$. We give a proof of this bound that is
+checked entirely by the kernel of the Lean~4 proof assistant~\cite{MU21}, with no \code{sorry},
+no \code{native_decide}, and only the axioms \code{propext}, \code{Classical.choice} and
+\code{Quot.sound}. Instead of storing a certificate, the kernel re-runs the Applegate--Lagarias
+search: a ternary prefix tree of $3$-adic residue classes, found by an untrusted C/CUDA program,
+is cut into $3\,016\,916$ leaves; for each leaf a Boolean checker written for the kernel's
+evaluator re-derives the covering paths, guided by hints whose correctness is never assumed.
+The $67\,094$ generated chunk modules (about $10^{11}$ kernel steps) were checked on GitHub
+Actions in $353$ jobs, about $529$ runner-hours, and assembled with an axiom audit. We describe
+the soundness argument, the kernel checker and two faster versions (a re-encoding that is
+$2.6$--$3.0$ times faster, and a certificate-guided version about $7$ times faster again), the
+search programs, the distributed check and its failure modes, and what remains to be trusted.
+\end{abstract}
+
+\paragraph{Status of this draft.} Every number below is taken from a file of the repository or
+from a GitHub Actions run whose id is given; the source is given next to it. Items marked
+\TODO{} are open. In particular, the ratio $15/31$ (Section~\ref{sec:1531}) has \emph{not} been
+checked. Checker version~3 (Section~\ref{sec:v3}) is merged and has passed full checks of $4/9$
+and $28/59$ on GitHub Actions, but the $14/29$ theorem was checked with version~1 only.
+
+%=====================================================================
+\section{Introduction}
+
+The Collatz ($3x+1$) conjecture is open. Among its quantitative partial results is the question
+of how long convergent trajectories can be compared with their starting point. A random-walk
+heuristic (each step multiplies by about $1/2$ or $3/2$, each with probability $1/2$) predicts
+$\sigma_\infty(n)\approx\gamma_0\log n$ for typical $n$, with
+$\gamma_0=(\tfrac12\log\tfrac43)^{-1}\approx 6.95212$~\cite{LW92,AL03,Ama21}. Applegate and
+Lagarias~\cite{AL03} introduced a method that proves lower bounds $\sigma_\infty(n)\ge\gamma\log n$
+for infinitely many $n$ from a finite certificate, and obtained $\gamma=6.14316$ with a search to
+depth $60$. Amano~\cite{Ama21} extended the computation to $\gamma_0$ itself (ratio $1/2$, depth
+$74$).
+
+Such results rest on large computations whose programs are not verified. This report describes a
+formalization in which the computation is part of the proof and is checked by the Lean kernel.
+The headline theorem is \lean{Collatz.LSA.long_stopping_AL_14_29} (Section~\ref{sec:thm}). The
+same pipeline also proved the ratios $4/9$ and $28/59$; a tree for $15/31$, beyond the
+Applegate--Lagarias value, is committed but not yet checked.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item A Mathlib-free Boolean checker \lean{Collatz.LSA.chunk} (\code{Collatz/LSA/Basic.lean})
+  that re-runs the Applegate--Lagarias search for one residue class, with a soundness proof
+  (\code{Collatz/LongStopAL.lean}) that holds for \emph{all} values of its hint arguments.
+\item A second checker \lean{Collatz.LSA.V2.chunk} (\code{Collatz/LSA/V2.lean}, soundness in
+  \code{Collatz/LongStopAL2.lean}) that runs the same search in the same order, encoded for the
+  kernel's evaluator, $2.6$--$3.0$ times faster.
+\item A third checker \lean{Collatz.LSA.V3.chunkN} (\code{Collatz/LSA/V3.lean}, soundness in
+  \code{Collatz/LongStopAL3.lean}) that only extends the frontier entries selected by an
+  untrusted certificate (\code{scripts/al_cert.c}), about $7$ times faster than version~2.
+\item Untrusted search programs (\code{scripts/al_vec.c}, \code{scripts/al_gpu.cu}) that
+  produce the prefix tree and the hints; the CPU and GPU versions give byte-identical outputs.
+\item A deterministic generator (\code{scripts/gen_al.py}) and a sharded, cached, multi-run kernel
+  check on GitHub Actions (\code{.github/workflows/al.yml}), with the run ids recorded in
+  \code{data/al/PROVENANCE.md}.
+\end{enumerate}
+
+%=====================================================================
+\section{Background}
+
+\subsection{Notation}
+The repository uses the accelerated map \lean{kstepT} (\code{Collatz/Defs.lean}):
+\lean{kstepT n} $=n/2$ for even $n$ and $(3n+1)/2$ for odd $n$; this is the map $T$
+of~\cite{AL03,Ama21}. \lean{oddCount k n} is the number of odd values among
+$n, T(n),\dots,T^{k-1}(n)$. For a ratio $P/Q$ put
+\[
+  \gamma(P/Q) = \frac{1}{\log 2 - (P/Q)\log 3}.
+\]
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+$P/Q$ & $\gamma$ & role \\
+\midrule
+$2/5$ & $3.94163$ & small example in the library (\lean{long_stopping_AL_25}) \\
+$4/9$ & $4.88102$ & pipeline test \\
+$28/59$ & $5.82168$ & first large instance \\
+$14/29$ & $6.14316$ ($6.1431616869\ldots$) & the value of~\cite{AL03} \\
+$15/31$ & $6.18963$ & tree committed, \textbf{not checked} \\
+$1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The values were computed from the formula. The repository gives them as $\approx 4.881$,
+$\approx 5.8217$, $\approx 6.14316$ and $\approx 6.18963$ (\code{data/al/PROVENANCE.md}).
+
+\subsection{The Applegate--Lagarias method}
+Applegate and Lagarias~\cite{AL03} work in the backward $3x+1$ tree. Suppose every $3$-adic unit
+$a$ ($3\nmid a$) is the end of a backward path of some length $k\ge1$ that starts at a unit and
+has at least a fraction $P/Q$ of odd steps. Then these paths can be concatenated backwards from
+$4$ indefinitely. Since $3^s n\le 2^k T^k(n)$ along a path with $s$ odd steps, the starting
+points $n$ of long concatenations satisfy $\sigma_\infty(n)\ge\gamma(P/Q)\log n - c$. The
+condition on all units reduces to finitely many residue classes. A class $a\equiv r\pmod{3^m}$
+is \emph{closed} once one path of ratio $\ge P/Q$ works for the whole class; otherwise it is
+split into its three children modulo $3^{m+1}$. A finite prefix code of closed classes is a
+certificate. For $14/29$ the certificate of~\cite{AL03} came from a search of $3x+1$ trees to
+depth $60$; Amano~\cite{Ama21} reports that it consists of $350\,688\,758$ critical paths.
+
+\subsection{Amano 2021}
+Amano~\cite{Ama21} (a preprint dated October 2021, on the author's web page) extended the
+computation to ratio $1/2$: $\sigma_\infty(n)\ge(\tfrac12\ln\tfrac43)^{-1}\ln n\approx 6.9521\ln n$
+for infinitely many $n$. His certificate consists of $19\,065\,883\,794$ critical paths with
+maximal depth $74$. The computation took about two weeks on three PCs with up to about $40$
+threads, about one CPU-year in total. He reports that pruning tables made the search roughly
+$10$ times faster~\cite[Section~3]{Ama21}.
+
+\subsection{Formal work}
+A web search (November 2026) found no machine-checked proof of an Applegate--Lagarias-type
+bound in Lean, Coq/Rocq, Isabelle or any other proof assistant, and no Collatz development in
+Mathlib~\cite{Mathlib20} or in the Isabelle Archive of Formal Proofs. This only shows that the
+search found nothing; it does not prove that no such work exists. The closest formal work we
+found is on a different quantity: a 2026 preprint of Mazur~\cite{Maz26}, not refereed and
+published as a web page without an arXiv identifier, states a lower bound $x^{0.90}$ for the
+number of predecessors below $x$ of a fixed target, from a feasible point of the level-$18$
+Krasikov--Lagarias linear program, and reports a formalization in Lean. We have not checked that
+formalization. A further search (November 2026) for a 2026 preprint by Palmqvist on the
+Krasikov--Lagarias exponent found nothing, so none is cited. \TODO{a more careful check
+(AFP index, Rocq/Coq packages, Lean Zulip, Lagarias' annotated bibliography~\cite{Lag06}) before
+submission.}
+
+Large kernel-checked computations have precedents, such as the four-colour theorem in
+Coq~\cite{Gon08} and the Flyspeck proof of the Kepler conjecture~\cite{Hal17}. The present work
+is a much smaller instance of the same idea. All evaluation is done by the Lean kernel; no
+compiled code is trusted.
+
+%=====================================================================
+\section{The theorem}\label{sec:thm}
+
+\code{scripts/gen_al.py} generates the theorem into the module \code{Final.lean}
+(Section~\ref{sec:gen}). For $P/Q=14/29$ its statement is
+\begin{lstlisting}
+theorem Collatz.LSA.long_stopping_AL_14_29 (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧
+    kstepT^[L + 2] n = 1 ∧ (∀ i < L + 2, kstepT^[i] n ≠ 1) ∧
+    (29 : ℕ) * Real.log n - 2 * (14 : ℕ) * Real.log 3 ≤
+      ((29 : ℕ) * Real.log 2 - (14 : ℕ) * Real.log 3) * (L + 2 : ℕ)
+\end{lstlisting}
+The same module then runs
+\begin{lstlisting}
+/--
+info: 'Collatz.LSA.long_stopping_AL_14_29' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.long_stopping_AL_14_29
+\end{lstlisting}
+(template in \code{scripts/gen_al.py}). Run 46217598205 printed ``AL assembly for T14\_29 passed
+(axiom audit included)'' (\code{data/al/PROVENANCE.md}).
+
+\paragraph{Meaning.} For every $N$ there is a positive integer $n$ whose total stopping time is
+exactly $\sigma_\infty(n)=L+2\ge N+2$: the orbit reaches $1$ at step $L+2$ and not before. For
+this $n$,
+\[
+  29\log n - 28\log 3 \le (29\log 2 - 14\log 3)\,\sigma_\infty(n),
+  \quad\text{i.e.}\quad
+  \sigma_\infty(n)\ge\gamma\log n - c,
+\]
+with $\gamma=\tfrac{29}{29\log2-14\log3}\approx 6.14316$ and
+$c=\tfrac{28\log3}{29}\gamma\approx 6.516$.
+Since $\sigma_\infty(n)$ is unbounded along these $n$, infinitely many distinct $n$ occur. Because
+$\gamma=6.1431616869\ldots>6.14316$, the additive constant is absorbed for large $n$. This gives
+the form stated in~\cite{AL03}: $\sigma_\infty(n)>6.14316\log n$ for infinitely many $n$. That last
+step takes two lines on paper but is \textbf{not} formalized. \TODO{state and prove the corollary
+in the form of~\cite{AL03}; it needs $n\to\infty$ along the sequence.}
+
+The theorem is the instance $P=14$, $Q=29$ of the generic
+\begin{lstlisting}
+theorem long_stopping_AL {P Q : ℕ}
+    (hc : ∀ a, a % 3 ≠ 0 → ∃ n k, 0 < k ∧ kstepT^[k] n = a ∧ n % 3 ≠ 0 ∧ P * k ≤ Q * oddCount k n)
+    (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧ kstepT^[L + 2] n = 1 ∧ (∀ i < L + 2, kstepT^[i] n ≠ 1) ∧
+      Q * Real.log n - 2 * P * Real.log 3 ≤ (Q * Real.log 2 - P * Real.log 3) * (L + 2 : ℕ)
+\end{lstlisting}
+(\code{Collatz/LongStopAL.lean}). Its proof term is
+\lean{long_stopping_AL (units_of_covered c_1_1 c_1_2) N}, where
+\lean{c_1_1 : Covered 14 29 1 3} and \lean{c_1_2 : Covered 14 29 2 3} are assembled from the
+leaves.
+
+%=====================================================================
+\section{Method}
+
+\subsection{From coverings to long trajectories}
+\begin{lstlisting}
+def Covered (P Q r M : ℕ) : Prop :=
+  ∀ a, a % M = r → ∃ n k, 0 < k ∧ kstepT^[k] n = a ∧ n % 3 ≠ 0 ∧ P * k ≤ Q * oddCount k n
+\end{lstlisting}
+\lean{Covered P Q r M} states that every $a\equiv r\pmod M$ ends a backward path of length
+$k\ge1$ from a unit $n$ with at least $Pk/Q$ odd steps (\code{Collatz/LongStopAL.lean}).
+\begin{itemize}
+\item \lean{units_of_covered} turns \lean{Covered P Q 1 3} and \lean{Covered P Q 2 3} into the
+  hypothesis \lean{hc} of \lean{long_stopping_AL}.
+\item \lean{backward_AL} iterates \lean{hc} backwards from $4$. For every $N$ it gives $n$ and
+  $L\ge N$ with $3\nmid n$, $T^L(n)=4$ and $PL\le Q\cdot$\lean{oddCount L n}; the concatenation
+  uses \lean{oddCount_add}.
+\item \lean{long_stopping_AL} adds the steps $4\to2\to1$. It shows that $1$ is not reached
+  earlier (the orbit of $1$ is $\{1,2\}$) and turns $3^s n\le 2^{L+2}$ (from
+  \lean{iterate_lower}) into the logarithmic inequality with \code{nlinarith}.
+\end{itemize}
+
+\subsection{Residue classes and splitting}
+A class is given by a root digit $r_0\in\{1,2\}$ (modulo $3$) and further $3$-adic digits
+\lean{js}; \lean{cls r0 3 js} is the pair $(r,3^m)$. The tree is assembled with
+\begin{lstlisting}
+lemma covered_split {P Q r M : ℕ} (h0 : Covered P Q r (3 * M)) (h1 : Covered P Q (r + M) (3 * M))
+    (h2 : Covered P Q (r + 2 * M) (3 * M)) : Covered P Q r M
+\end{lstlisting}
+Each leaf of the prefix tree contributes a theorem \lean{Covered P Q r} $3^m$, and each inner
+node one application of \lean{covered_split}. Together they give \lean{Covered P Q 1 3} and
+\lean{Covered P Q 2 3}.
+
+\subsection{The kernel checker}
+\code{Collatz/LSA/Basic.lean} imports nothing from Mathlib. It defines
+\lean{chunk P Q F r0 js Ts : Bool}. For a class $a\equiv r\pmod{3^m}$ the checker maintains a
+\emph{frontier}, a list of entries $(x,p,d)$. Each entry is a node $x$ of the backward tree of
+the representative, reached by a path of length $k$ with $w=m-1$ odd moves, with $p=2^k$ and
+deficit $d=Pk-Qw>0$. The element $r+3^m t$ of the class has the node $x+3pt$ on the same path,
+so the frontier describes the whole class at once.
+
+For the child class $r+j3^m$ an entry becomes $x+3jp$. Along its even chain $2^i y$, every node
+$\equiv 2,8\pmod 9$ has an odd backward move $(2y-1)/3$, which gives a child entry with deficit
+$d+(i+1)P-Q$. The child class is \emph{closed} as soon as some odd move reaches
+$d+(i+1)P\le Q$, i.e.\ ratio $\ge P/Q$. The search is split into the functions \lean{chain},
+\lean{node}, \lean{ext} (the frontier of child $j$, or \lean{none} if the child is closed),
+\lean{child}, \lean{cover} (all three children closed or recursively covered) and \lean{desc}
+(descend from the root along \lean{js}, then \lean{cover}).
+
+Two arguments are \emph{hints}. \lean{Ts} is a list of per-level bands: entries whose deficit
+exceeds the band are dropped. \lean{F} is the chain fuel, $64$ in all generated modules
+(\code{scripts/gen_al.py}). All arithmetic uses the bare \lean{Nat.*} functions, which the
+kernel evaluates with GMP, and every loop is an explicit recursor. As a result,
+\lean{decide +kernel} decides \lean{chunk ... = true} by kernel reduction.
+
+\subsection{Soundness, and why the hints are untrusted}
+\begin{lstlisting}
+theorem chunk_sound' {P Q F r0 : ℕ} {js Ts : List ℕ} (hr0 : r0 = 1 ∨ r0 = 2)
+    (hjs : js.all (fun j => Nat.blt j 3) = true) (h : chunk P Q F r0 js Ts = true) :
+    Covered P Q (cls r0 3 js).1 (cls r0 3 js).2
+\end{lstlisting}
+The proof in \code{Collatz/LongStopAL.lean} (\lean{chain_sound}, \lean{node_sound},
+\lean{ext_sound}, \lean{cover_sound}, \lean{desc_sound}, \lean{chunk_sound}) carries the
+invariant \lean{EntOK}. It says that every frontier entry is a genuine path with the stated
+deficit: \lean{Good r M x (3p) k w}, i.e.\ $T^k(x+3pt)=r+Mt$ with $w$ odd steps for all $t$.
+A \lean{none} result means \lean{Covered}. Dropping entries (the bands) and stopping chains early
+(the fuel) can only shrink the set of paths the checker may use to close a class.
+
+The theorem therefore holds for \emph{every} \lean{F} and \lean{Ts}. A wrong or missing hint can
+make \lean{chunk} return \lean{false}, and then the \lean{decide +kernel} proof is rejected. It can
+never make a false \lean{Covered} statement provable. The shape of the tree is safe in the same
+way: a leaf that is not closed fails, and a missing child leaves \lean{covered_split} without one
+of its hypotheses. Consequently none of the programs of Sections~\ref{sec:search}
+and~\ref{sec:gen} belongs to the trusted base.
+
+\subsection{Checker version 2}
+\code{Collatz/LSA/V2.lean}, also Mathlib-free, runs exactly the same search in the same entry
+order, so the same trees and hints serve both versions. Only the encoding differs (file header):
+\begin{itemize}
+\item it uses only raw recursors (\lean{Nat.rec}, \lean{Bool.rec}, \lean{Option.rec},
+  \lean{EL.rec}, \lean{List.rec}). It avoids the \lean{cond}, \lean{&&}, \lean{||} and
+  \lean{match} auxiliaries, whose unfolding dominated the kernel time;
+\item a dedicated frontier type \lean{EL} (\lean{nil | cons x p d t}) replaces
+  a \lean{List} of triples;
+\item the alternation $2,8,2,\dots$ of residues modulo $9$ along an even chain is carried as a
+  \lean{Bool} instead of being recomputed;
+\item the closure test is made only at the first node of a chain. Deficits grow along the chain,
+  so a later node cannot close when the first does not. Skipping tests can only make the check
+  fail.
+\end{itemize}
+\code{Collatz/LongStopAL2.lean} proves \lean{V2.chunk_sound} and \lean{V2.chunk_sound'} with the
+same \lean{Covered} conclusion, so the assembly is shared.
+
+Measured with \code{lean -o} on the same modules, version~2 is $2.6$--$3.0$ times faster and uses
+about $35\%$ less peak memory. One $14/29$ shard of $330$ went from $4715$\,s to $1657$\,s. The
+$4/9$ chunk modules took $23.7$\,s instead of $78.8$\,s. The full $28/59$ check with version~2
+($2903$ chunk modules, assembly and axiom audit) passed in $5885$\,s on $16$ processes of one
+local machine (\code{data/al/PROVENANCE.md}; \code{docs/overview.md}, \S7.1 and \S7.3). All
+GitHub Actions runs for $14/29$ and the first runs for $4/9$ and $28/59$
+(Section~\ref{sec:results}) used version~1, and \code{gen_al.py --checker 1} regenerates those
+modules byte for byte.
+
+\subsection{Checker version 3: certificates}\label{sec:v3}
+Version~2 re-runs the whole search: at every edge (a class and one of its child digits) every
+frontier entry is extended, although about $93\%$ of this work is spent on entries that never
+lead to the closure of a class (header of \code{Collatz/LSA/V3.lean}). Version~3
+(\code{Collatz/LSA/V3.lean}, Mathlib-free, importing \code{Collatz/LSA/V2.lean}) is given a
+\emph{certificate} that says which entries to extend.
+
+\paragraph{Certificate.} At every edge the certificate is a bit mask over the current frontier,
+bit $i$ selecting the $i$-th entry in list order; \lean{sel f m} is the selected sublist. On a
+closed child the mask selects one closing entry, on an open child the entries whose descendants
+are used below. A leaf's certificate is one mask per descent digit (from the root class down to
+the leaf class) and a cover tree
+\begin{lstlisting}
+inductive CT where
+  | leaf : CT
+  | node (m0 m1 m2 : Nat) (c0 c1 c2 : CT) : CT
+\end{lstlisting}
+below it. \lean{V3.cover} and \lean{V3.desc} follow the certificate and call version~2's
+\lean{V2.child} on \lean{sel f m}, so the extension itself is version~2's code. The masks are
+computed by the untrusted program \code{scripts/al_cert.c} (C with OpenMP), which mirrors the
+version~2 search with full frontiers and records, at every edge, the entries that are needed. It
+checks that its mirror reproduces the \code{work} of every leaf of the tree (exit status~1
+otherwise), and its output depends only on the input lines, $P$, $Q$ and a closer-selection rule
+$H\in\{1,2\}$ ($H=2$ in \code{al.yml}), not on the number of threads. Besides the masks it prints,
+per leaf, \code{v2steps} (the mirrored version~2 work), \code{v3steps} (the work of the
+version~3 search on the selected entries) and \code{scan} (the number of mask bits read).
+
+\paragraph{Soundness.} Every frontier entry is a valid fact on its own (\lean{V2.EntOK}), so
+any sublist of a valid frontier is valid (\lean{sel_ok}); the coverage argument is unchanged.
+\code{Collatz/LongStopAL3.lean} proves
+\begin{lstlisting}
+theorem chunk_sound' {P Q F r0 : ℕ} {js Ts ms : List ℕ} {c : CT} (hr0 : r0 = 1 ∨ r0 = 2)
+    (hjs : js.all (fun j => Nat.blt j 3) = true) (h : chunk P Q F r0 js Ts ms c = true) :
+    Covered P Q (cls r0 3 js).1 (cls r0 3 js).2
+\end{lstlisting}
+in the namespace \lean{Collatz.LSA.V3}, for \emph{all} masks \lean{ms} and certificate trees
+\lean{c}, with the same \lean{Covered} conclusion as versions 1 and 2, so the assembly is shared.
+A wrong mask can only make a child fail to close (its frontier then runs out of entries or of
+bands). The same file contains small checks for ratio $2/5$: correct certificates
+(\lean{ex25_1}, \lean{ex25_2}, and \lean{long_stopping_AL3_25}) and wrong ones that the kernel
+must reject (\lean{ex25_2_bad}, \lean{ex25_2_bad'}).
+
+\paragraph{The number encoding.} As a \lean{CT} term with a list of masks, a certificate takes
+about $14$\,kB per leaf in an \code{.olean}, mostly expression nodes. The generated modules
+therefore use
+\begin{lstlisting}
+def chunkN (P Q F r0 : Nat) (js Ts : List Nat) (n : Nat) : Bool :=
+  chunk P Q F r0 js Ts (dms js (fr n)) (dct 64 (fv n))
+\end{lstlisting}
+which takes the certificate as a single natural-number literal $n$, stored compactly as a bignum.
+$n$ is a bit string (least significant bit first) of \emph{fields}: a field holding $v$ is $b$
+($5$ bits), then $w$ ($b$ bits), then $v$ ($w$ bits), where $w$ is the bit length of $v$ and $b$
+that of $w$. A tree is encoded as the bit $0$ for \lean{leaf}, and as the bit $1$ followed by the
+fields $m_0,m_1,m_2,[\![c_0]\!],[\![c_1]\!],[\![c_2]\!]$ for a node; the certificate is the field of
+the tree followed by one field per descent mask. The decoders \lean{lo}, \lean{fw}, \lean{fo},
+\lean{fv}, \lean{fr}, \lean{dct} (tree, depth fuel $64$) and \lean{dms} (masks) are written with
+recursors and the GMP-accelerated \lean{Nat.mod}, \lean{Nat.pow}, \lean{Nat.shiftRight},
+\lean{Nat.land}. Reading past the end of $n$ gives zero fields, so \emph{every} $n$ decodes to
+some certificate, and \lean{chunkN_sound'} follows from \lean{chunk_sound'} in one line. The
+encoder is \code{cert_number} in \code{scripts/gen_al.py}; \lean{exN25_2_flip} checks that the
+kernel rejects the number of \lean{exN25_2} with bit $100$ flipped. With this encoding a
+certificate takes about $3$\,kB per leaf in an \code{.olean} (commit \code{34bd37d};
+\code{docs/overview.md}, \S7.1).
+
+\paragraph{Speed.} With \lean{CT} certificates version~3 was $7.4$ times faster than version~2 on
+one $15/31$ shard (of $350$) and $7.25$ times on sampled $28/59$ modules; the number encoding adds
+about $10\%$ (on $72$ sampled $15/31$ modules: $1178$\,s $\to$ $1302$\,s). On these $72$ modules
+\code{lean -o} takes about
+\[
+  t \approx 0.4\,\mathrm{s} + 1.4\cdot10^{-5}\,\mathrm{s}\cdot(\mathtt{v3steps} + 2\cdot\mathtt{scan})
+\]
+per module on a Ryzen~9 9950X with $12$ parallel processes (\code{docs/overview.md}, \S7.1;
+\code{scripts/gen_al.py}, constants \code{SCAN3}, \code{LEAF3}). The total costs of the
+committed trees (\code{data/al/PROVENANCE.md}, $H=2$):
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+tree & \code{v2steps} & \code{v3steps} & \code{scan} & chunk modules (budget $2\cdot10^6$)\\
+\midrule
+$4/9$ & $4\,636\,128$ & $418\,072$ & $366\,676$ & 1\\
+$28/59$ & $4\,275\,524\,136$ & $311\,201\,020$ & $247\,475\,960$ & 538\\
+$15/31$ & $104\,514\,276\,878$ & $6\,770\,744\,939$ & $4\,848\,495\,457$ & 11\,105\\
+\bottomrule
+\end{tabular}
+\end{center}
+The budget is in units of \code{v3steps}${}+2\cdot{}$\code{scan}. \TODO{the version~3 costs of the
+$14/29$ tree are not recorded in the repository.}
+
+%=====================================================================
+\section{Finding the tree (untrusted)}\label{sec:search}
+
+\subsection{\texttt{al\_vec}}
+\code{scripts/al_vec.c} (C with OpenMP) is invoked in \code{TREE} mode as
+\code{TREE="W0 mmax" [OFFSET=o] ./al_vec P Q D split Lmax Tbig sample} and runs the search
+outside the kernel (\code{docs/overview.md}, \S7.2).
+
+\begin{itemize}
+\item \emph{Tasks.} The parallel tasks are the classes at level \code{split} that are not yet
+  closed; \code{OFFSET} and \code{sample} select every \code{sample}-th task from \code{OFFSET}.
+\item \emph{Stage 1} searches a task fully with band \code{Tbig}. For each closed class it picks
+  the closing path with the least maximal deficit and records the path's deficits per level.
+  These become the hints $T_w$.
+\item \emph{Stage 2} is a C mirror of the kernel check that uses these hints and counts its
+  steps. A class whose stage-2 work exceeds \code{W0} is split, down to level \code{mmax}.
+\item \emph{Depth.} \code{D} bounds the depth of the backward paths; \code{useful()} prunes
+  entries that cannot close within depth \code{D}.
+\end{itemize}
+
+The output has \code{S r m} lines for split classes, \code{L r m ok work T_1,...} lines for
+leaves, and a \texttt{\# done} line with totals and the number of failures. The format is described
+in \code{data/al/PROVENANCE.md}.
+
+\subsection{\texttt{al\_gpu}}
+\code{scripts/al_gpu.cu} is built together with \code{scripts/al_gpu_host.c}, which includes
+\code{al_vec.c} verbatim, using \code{scripts/al_gpu.mk}. It takes the same arguments and prints
+the same lines. Unlike \code{al_vec}, which searches each task again at every split depth,
+\code{al_gpu} searches the subtree of each task once, with one CUDA block per task. The host then
+replays \code{al_vec}'s \code{tree()} decisions on the resulting summaries. Stage~2 and the leaf
+output are \code{al_vec}'s own code, and tasks that fail or exceed the GPU resources are rerun on
+the CPU.
+
+The outputs of the two programs (sorted lines, and the \texttt{\# done} line apart from
+\code{time=}) were byte-identical for $4/9$ and $28/59$ (full and sampled) and for $14/29$
+samples. The full $28/59$ tree took about $105$\,s on an RTX~3080 with $4$ CPU threads, against
+$7610$\,s for \code{al_vec} on $28$ threads. Most of the gain is algorithmic: compared with the
+CPU-only build of the same algorithm, the GPU contributes a factor of $1.1$--$11$
+(\code{docs/overview.md}, \S7.4). Commit \code{5f363c7} keeps $x\bmod 3^{37}$, which allows
+$D\le64$; earlier versions needed $D\le60$. The bound $64$ is the width of the per-entry bit
+masks of the GPU search: \code{scripts/al_gpu_host.c} stops with ``needs $1\le D\le64$ (the mask
+width)'', and \code{scripts/al_gpu.h} notes that $16\cdot3^{37}<2^{64}$, so every residue fits a
+64-bit word for any $D\le64$.
+
+\subsection{Towards larger ratios (in progress)}\label{sec:ladder}
+\noindent\fbox{\parbox{0.95\textwidth}{\textbf{In progress.} The findings of this subsection
+were reported by search runs that are still going on; unlike the rest of this report, they are
+not yet recorded in any file of the repository (\code{data/al/PROVENANCE.md}). \TODO{commit the logs and headers of these searches
+and cite them here.}}}
+
+\medskip
+To see how far the method reaches with the present programs, \code{al_gpu} was run on sampled
+tasks of a ladder of ratios between $15/31$ and $1/2$. The findings so far:
+\begin{itemize}
+\item The depth limit of \code{al_gpu} matters. $31/64$ ($\gamma\approx6.21092$) needs $D=64$,
+  the largest depth \code{al_gpu} allows, together with $T_{\rm big}=420$. For the ratios from
+  $16/33$ ($\gamma\approx6.23105$) to $24/49$ ($\gamma\approx6.44948$) the samples need $D=65$,
+  beyond the present limit, so these ratios cannot be searched with \code{al_gpu} without
+  widening its masks.
+\item The stage-1 band has to grow with the ratio: $T_{\rm big}$ must scale roughly like $6.6\,Q$.
+\item A sample that passes (every sampled task closed) does not imply that the full tree passes;
+  only a full search is evidence.
+\item The kernel cost per task, estimated from samples, is flat up to $20/41$ and then grows:
+  relative to the flat level, about $1.4$ times for $22/45$, $2.2$ times for $24/49$ and $7$ times
+  for $27/55$.
+\end{itemize}
+The full searches for $31/64$ and $20/41$ are in progress. \TODO{record their outcome (tree
+files, hashes, \texttt{\# done} lines), and the parameters ($D$, $T_{\rm big}$, sample) of each
+ladder point.}
+
+\subsection{The trees}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lllrrr}
+\toprule
+$P/Q$ & $D$, split, $L_{\max}$, $T_{\rm big}$, $W_0$, $m_{\max}$ & search & leaves & split cl. & est.\ kernel steps\\
+\midrule
+$4/9$ & 60, 6, 40, 200, $10^5$, 34 & \code{al_vec}, 467\,s & 188 & 93 & 4\,636\,128\\
+$28/59$ & 60, 11, 40, 420, $10^5$, 34 & \code{al_vec}, 28 thr., 7610\,s & 132\,636 & 66\,317 & 4\,275\,524\,136\\
+$14/29$ & 60, 12, 40, 200, $10^5$, 40 & 10 parts (see text) & 3\,016\,916 & 1\,508\,457 & 99\,614\,855\,878\\
+$15/31$ & 62, 12, 40, 200, $10^5$, 40 & \code{al_gpu}, RTX 3080, 850\,s & 3\,204\,682 & 1\,602\,340 & 104\,514\,276\,878\\
+\bottomrule
+\end{tabular}
+\end{center}
+Source: the header lines (\texttt{\# TREE}, \texttt{\# done}) and the checks recorded in
+\code{data/al/PROVENANCE.md}, which also lists the SHA-256 hash of each file.
+
+The $14/29$ tree was searched in ten parts (\code{sample} $=10$): offsets $0$--$3$ and $8$--$9$
+with \code{al_vec}, offsets $4$--$7$ with \code{al_gpu}. The committed file is the merge of the ten
+parts, sorted in C-locale order. No class occurs twice, every leaf has \code{ok} $=1$, and the
+deepest leaf is at level $23$.
+
+The search depth for $14/29$ is $D=60$, the depth used in~\cite{AL03}. The $3\,016\,916$ leaves of
+our tree are residue classes, and the kernel closes each of them by re-deriving many paths. They
+therefore cannot be compared one to one with the $350\,688\,758$ critical paths of the certificate
+of~\cite{AL03} reported in~\cite{Ama21}.
+
+%=====================================================================
+\section{Generation}\label{sec:gen}
+The generator is invoked as
+\code{scripts/gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]}
+(for checker~3 see the end of this section). It reads the tree and rejects it if any leaf has \code{ok} $\ne1$ or if the \texttt{\# done} line
+reports failures. It checks that the tree is a complete ternary prefix tree over $1,2\bmod 3$.
+It then writes the following files under \code{OUT/ALGen/TAG/}, deterministically:
+\begin{itemize}
+\item \emph{chunk modules} \code{K<i>.lean}. They import only the checker
+  (\lean{Collatz.LSA.Basic}, \lean{Collatz.LSA.V2} or \lean{Collatz.LSA.V3}, no Mathlib) and contain one theorem
+  \lean{k_m_r : chunk P Q 64 r0 [js] [Ts] = true := by decide +kernel} per leaf. Consecutive
+  subtrees in DFS order are packed into one module up to \code{BUDGET} estimated steps (default
+  $2\cdot10^6$);
+\item \emph{assembly modules} \code{A<i>.lean}. In them \lean{chunk_sound'} turns each leaf
+  theorem into \lean{Covered P Q r} $3^m$ and \lean{covered_split} combines the inner nodes, with
+  at most \code{FANIN} imports per module ($1000$ in the workflow);
+\item \code{Final.lean} (Section~\ref{sec:thm}) and \code{modules.txt}, which lists the estimated
+  work and the imports of every module in dependency order.
+\end{itemize}
+For $14/29$ (budget $2\cdot10^6$, fan-in $1000$) the generator produced $3\,016\,916$ leaves,
+$1\,508\,457$ inner nodes, $99\,617\,872\,794$ estimated steps (kernel steps plus one per leaf),
+$67\,094$ chunk modules and $230$ assembly modules (\code{data/al/PROVENANCE.md}). The generated
+modules are not committed and are not part of the Lake build. They are regenerated from
+\code{data/al/tree-P-Q.txt.xz} wherever they are checked.
+
+\paragraph{Checker 3.} With \code{--checker 3} the chunk theorems are
+\lean{V3.chunkN P Q 64 r0 [js] [Ts] n = true}, the assembly imports \code{Collatz.LongStopAL3}
+and uses \lean{V3.chunkN_sound'}. Blocks and modules are packed by the version~3 cost
+\code{v3steps}${}+2\cdot{}$\code{scan} of each leaf, read from the output of
+\code{al_cert P Q H cost} (\code{--costs}), so \code{BUDGET} is in these units; an assembly module
+holds at most $25\,000$ classes (\code{NODES3}; a $15/31$ assembly module of $36\,697$ classes took
+$133$\,s and $9.8$\,GB of memory in \code{lean -o}). The packing depends only on the tree, the
+costs, \code{BUDGET} and \code{FANIN}. Hence the assembly and \code{modules.txt} can be written
+from the costs alone, \code{--leaves LIST} prints the tree lines of the leaves of the chunk
+modules in \code{LIST} (the input of \code{al_cert} for these modules), and
+\code{--only LIST --cert CERT} writes just these chunk modules (\code{scripts/gen_al.py}, header).
+
+%=====================================================================
+\section{The distributed check}
+
+\subsection{Workflow}
+\code{.github/workflows/al.yml} is started by manual dispatch with the inputs \code{p q shards
+first count assemble runs budget checker}. It has three jobs.
+\begin{enumerate}
+\item \textbf{generate} runs \code{gen_al.py} on the committed tree and uploads the generated
+  sources as an artifact.
+\item \textbf{chunks} is a matrix over the shards \code{first}\dots\code{first+count-1}, with
+  \code{fail-fast: false} and a 350-minute timeout. Each job compiles only the checker module,
+  selects its shard's \code{K} modules and runs \code{scripts/al_build.sh} (\code{lean -o}, four
+  processes per runner). The shard's \code{.olean} files are uploaded as artifact
+  \code{al-<shard>} and kept for 30 days.
+\item \textbf{assemble} runs \code{lake exe cache get} and
+  \code{lake build Collatz.LongStopAL Collatz.LongStopAL2} (and \code{Collatz.LongStopAL3} for
+  checker~3), then downloads the shard oleans of
+  this run and of the runs listed in \code{runs}. It compiles the \code{A} modules and
+  \code{Final} level by level and runs the \texttt{\#guard\_msgs} axiom audit.
+\end{enumerate}
+
+\paragraph{Sharding.} Modules are assigned to shards by a deterministic
+longest-processing-time rule on the estimated steps plus $10^6$ per module; \code{al.yml} and
+\code{al_build.sh} contain the same \code{awk} program. Every run and rerun with the same
+\code{shards} therefore computes the same partition.
+
+\paragraph{Caching.} The oleans of each shard are cached under the key
+\code{al-<checker>-<tag>-<hash>}, where the hash is the SHA-256 of the toolchain file, the checker
+source and the shard's module sources. Rerunning a shard that has already passed is a cache hit
+and skips the compilation.
+
+\paragraph{Multi-run assembly.} A run is limited to 256 jobs, so a large check is split over
+several runs with the same \code{shards}. The last run sets \code{assemble} and lists the earlier
+run ids in \code{runs}; it downloads their \code{al-*} artifacts with \code{gh run download}.
+
+\paragraph{Checker 3 in the workflow.} The certificates of a whole tree are too large to pass
+between jobs (about $3.6$\,GB of module text for $15/31$; \code{docs/overview.md}, \S7.2). With
+input \code{checker} $=3$ the \textbf{generate} job therefore builds \code{al_cert}, runs it over
+the tree in cost mode only (\code{gen/costs.txt}) and writes the assembly and \code{modules.txt}
+from the costs. Each \textbf{chunks} job selects its modules (the same longest-processing-time
+rule, with a fixed cost of $3\cdot10^4$ units per module, \code{AL3_MODCOST}), builds
+\code{al_cert} again, computes the certificates of the leaves of its own modules
+(\code{gen_al.py --leaves}, then \code{al_cert P Q 2}) and writes these modules
+(\code{gen_al.py --only --cert}) before it computes its cache key \code{al-v3-...}, which hashes
+\code{lean-toolchain}, \code{V2.lean}, \code{V3.lean} and the module sources. Since everything is
+deterministic, all runs of a split check see the same modules.
+
+\paragraph{Checker markers.} Lean does not re-check theorems in imported \code{.olean} files, so
+a chunk olean checked against another version of the checker would be accepted by the assembly.
+Every shard artifact therefore carries a file \code{checker-<shard>.txt} with the checker version
+and the SHA-256 of \code{lean-toolchain} and the checker sources. Before compiling, the assembly
+recomputes this line from its own checkout and stops unless every shard $0,\dots,$\,\code{shards}${}-1$
+has a marker equal to it. It also checks that the free disk space is at least $2.5$\,kB per class
+of the tree plus $1$\,GiB (the \code{A} oleans take about $1.9$\,kB per class); for checker~3 it
+first removes unused runner software and, if the runner has a separate disk \code{/mnt} with more
+room, puts the oleans there (\code{.github/workflows/al.yml}).
+
+\subsection{The $14/29$ runs and the 24-hour queue}
+The $14/29$ check used \code{shards} $=330$, commit \code{b336bab} and checker version~1
+(\code{data/al/PROVENANCE.md}):
+\begin{center}
+\small
+\begin{tabular}{lL{0.28\textwidth}L{0.42\textwidth}}
+\toprule
+run & content & outcome\\
+\midrule
+46083436083 (A) & shards 0--164 & all successful\\
+46083447454 (B) & shards 165--329 & 16 queued jobs were cancelled by GitHub after waiting 24\,h for a runner (not a check failure); the other shards succeeded\\
+46203061226 & shards 294--329 again & all successful (cache hits for the shards already checked)\\
+46217598205 & assembly from the 67\,094 shard oleans of the three runs, with the axiom audit & ``AL assembly for T14\_29 passed (axiom audit included)''\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Lesson.} Run~B was launched together with run~A, each with 165 jobs, and some of its
+jobs waited more than 24 hours for a runner; GitHub cancels jobs after that long in the queue.
+The design made this harmless:
+\begin{itemize}
+\item the jobs are independent (\code{fail-fast: false});
+\item the partition is deterministic, so a rerun checks exactly the same modules;
+\item the cache made the rerun cheap for the shards in the range that had already passed;
+\item the assembly can collect oleans from any number of earlier runs.
+\end{itemize}
+For future checks, a run should contain no more jobs than can start within 24 hours.
+\TODO{state the concurrency limit of the account if it can be documented from the run logs; it is
+not recorded in the repository.}
+
+\subsection{The first checker-3 runs}\label{sec:v3runs}
+Two runs dispatched on 2026-11-29 from commit \code{ef31bec} (the merge of checker~3) checked
+$4/9$ and $28/59$ end to end with \code{checker} $=3$, budget $2\cdot10^6$ and
+\code{AL_CERT_H} $=2$. Durations are from \code{gh run view} (job start to completion).
+\begin{center}
+\small
+\begin{tabular}{lL{0.30\textwidth}L{0.42\textwidth}}
+\toprule
+run & content & outcome and job durations\\
+\midrule
+46251022619 & $4/9$, \code{shards} $=1$: 1 chunk module, 281 classes & ``AL assembly for T4\_9 passed (axiom audit included)''; generate 10\,s, chunks 36\,s, assemble 319\,s; 365\,s of runner time, 6\,min\,11\,s wall clock\\
+46251033930 & $28/59$, \code{shards} $=4$: 538 chunk modules (134--135 per shard), 198\,953 classes & ``AL assembly for T28\_59 passed (axiom audit included)''; generate 50\,s, chunks 1020--1497\,s (sum 5376\,s), assemble 935\,s; 6361\,s $\approx1.77$ runner-hours, 41.5\,min wall clock\\
+\bottomrule
+\end{tabular}
+\end{center}
+In both runs the assembly printed ``all $n$ shards were checked with this checker'' for the
+marker \code{v3 6b8172a8...}. The SHA-256 of the generated sources \code{gen.tar.xz} was
+\code{d1170ad3...0a4} ($4/9$) and \code{dbf2613e...ac9} ($28/59$).
+
+Observations. (i) For $28/59$ the compilation steps of the four shards took $963$--$1439$\,s, so
+the longest-processing-time partition by estimated cost is uneven by a factor $1.5$ at this
+size. (ii) Of the $935$\,s of the $28/59$ assembly job, the disk cleanup took $137$\,s,
+\code{lake exe cache get} and the library build $145$\,s, and the compilation of the \code{A}
+modules and \code{Final} with the axiom audit $637$\,s; checkout, downloads and the marker check
+took the rest. For $4/9$ the compilation of the assembly took $7$\,s of the $319$\,s. (iii) The runners of these two
+runs had a $145$\,GB root file system with $87$\,GB free before the cleanup, $124$\,GB right after it and
+$112$--$113$\,GB at the marker check after the downloads and the library build, and no separate \code{/mnt} disk; the $14$\,GB of free space assumed in \code{al.yml} and
+\code{docs/overview.md} (\S7.2) for the $15/31$ assembly was therefore not the binding limit on
+these runners. \TODO{the runner image may change; recheck in the $15/31$ run.} (iv) Compared
+with the version~1 check of $28/59$ ($101$ jobs, $22.8$ runner-hours), the version~3 check took
+$6$ jobs and $1.77$ runner-hours, a factor of about $13$; the two checks used different shard
+counts, so part of the factor is fixed per-job overhead.
+
+\subsection{Resources}
+\begin{center}
+\small
+\begin{tabular}{lL{0.38\textwidth}L{0.14\textwidth}L{0.24\textwidth}}
+\toprule
+$P/Q$ & GitHub runs & jobs & runner time\\
+\midrule
+$4/9$ (v1) & 46017604665 (one run); 46027927934 + 46028063910 (split-run test) & 5; 3 (+1 skipped) + 3 & 429\,s; 49\,s + 186\,s\\
+$28/59$ (v1) & 46032421992 + 46032440828 (chunks, 50 shards each); 46043134239 (assembly) & 101 & 22.8 runner-hours\\
+$14/29$ (v1) & 46083436083 + 46083447454 + 46203061226 (chunks); 46217598205 (assembly) & 353 successful chunk jobs & $\approx$529 runner-hours (chunks); assembly 3\,h\,20\,min\\
+$4/9$ (v3) & 46251022619 & 3 & 365\,s\\
+$28/59$ (v3) & 46251033930 & 6 & 6361\,s $\approx$ 1.77 runner-hours\\
+\bottomrule
+\end{tabular}
+\end{center}
+The job counts and times of the $4/9$ rows and of the version~3 rows are sums of the job
+durations reported by \code{gh run view} (they are not recorded in the repository); the other
+rows are from \code{data/al/PROVENANCE.md}.
+On GitHub-hosted runners the measured rate with checker version~1 was about $1.9\cdot10^8$ kernel
+steps per runner-hour (\code{docs/overview.md}, \S7.2). For comparison, Amano~\cite{Ama21}
+reports about one CPU-year for the much larger search for ratio $1/2$. That figure, like the tree
+searches of Section~\ref{sec:search}, measures a search rather than a kernel check, so the
+numbers cannot be compared directly.
+
+%=====================================================================
+\section{Results}\label{sec:results}
+\begin{center}
+\small
+\begin{tabular}{llrL{0.12\textwidth}lL{0.30\textwidth}}
+\toprule
+ratio & $\gamma$ & leaves & chunk modules & kernel steps & theorem\\
+\midrule
+$2/5$ & 3.94 & -- & 3 theorems in the library & small & \lean{long_stopping_AL_25}, \lean{V2.long_stopping_AL2_25}, \lean{V3.long_stopping_AL3N_25}\\
+$4/9$ & 4.88 & 188 & 3 & $4.6\cdot10^6$ & pipeline test\\
+$28/59$ & 5.82 & 132\,636 & 2903 & $4.28\cdot10^9$ & \lean{Collatz.LSA.long_stopping_AL_28_59}\\
+$14/29$ & 6.14316 & 3\,016\,916 & 67\,094 & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}\\
+\bottomrule
+\end{tabular}
+\end{center}
+The CI checks behind this table used checker version~1. The $4/9$ and $28/59$ instances were
+also checked end to end with version~3 on GitHub Actions (Section~\ref{sec:v3runs}), and $28/59$
+locally with version~2. Sources: \code{docs/overview.md}, \S7.3, and
+\code{data/al/PROVENANCE.md}.
+
+%=====================================================================
+\section{Beyond Applegate--Lagarias: the ratio $15/31$}\label{sec:1531}
+
+\noindent\fbox{\parbox{0.95\textwidth}{\textbf{TODO --- NOT YET CHECKED.}
+\lean{long_stopping_AL_15_31} is \emph{not} proved. This section is a placeholder.}}
+
+\medskip
+The tree \code{data/al/tree-15-31.txt.xz} ($\gamma\approx6.18963$) is committed
+(Section~\ref{sec:search}). Its search depth matters. With $D=60$, a sample
+(\code{sample} $=2000$, \code{offset} $=0$) has 151 failed classes, all with an empty frontier at
+weight 29. $D=61$ leaves 8 failed classes and $D=62$ none. \code{gen_al.py} produces $70\,337$
+chunk modules, $233$ assembly modules and $104\,517\,481\,560$ estimated steps. Four chunk
+modules (\code{K00100}, \code{K20000}, \code{K50000}, \code{K69000}) were checked by hand with
+\code{lake env lean}, taking 37--84\,s each (\code{data/al/PROVENANCE.md}).
+
+\TODO{record the runs, the job and runner-hour counts, the checker version, and the assembly and
+axiom audit. Until these exist, the title, the abstract and the conclusions must not claim
+$15/31$.}
+
+%=====================================================================
+\section{Other results in the repository}
+The same library (\code{Collatz/}, \code{CollatzBig/}) formalizes many other partial results on
+the $3x+1$ problem, under the same axiom discipline. They include:
+\begin{itemize}
+\item kernel-checked verifications that every $2\le n<7\,281\,311\,744$ drops below itself, and
+  the resulting lower bound $492\,531$ on the length of a nontrivial cycle;
+\item bounded forms of Steiner's and Simons--de Weger's cycle theorems, proved without Baker's
+  theorem;
+\item the density theorems of Terras, Everett and Korec, and Lagarias' tail bound;
+\item a Krasikov-type count of the integers that reach $1$, with exponent $0.4848$;
+\item one-step-potential versions of the long-trajectory bound, with constants up to $5.789$;
+\item the $2$-adic theory of the map (conjugacy, Haar measure, mixing, Bernoulli property, CLT);
+\item parts of several recent papers.
+\end{itemize}
+Four results from the literature were added recently (module headers in \code{Collatz/}):
+\begin{itemize}
+\item \code{Collatz/ConjugacyOrder.lean}: Bernstein and Lagarias~\cite{BL96}, Corollary~3.1a.
+  The $3x+1$ conjugacy map induces a permutation of $\mathbb{Z}/2^k$ of order exactly $2^{k-4}$
+  for $k\ge6$ (\lean{orderOf_qPerm}), with the three long odd cycles of length $2^{k-4}$ through
+  $5$, $9$ and $41$, and Lemmas~3.1 and 5.1, Theorems~3.1 and 5.1 on the way.
+\item \code{Collatz/OptimalCycleMin.lean}: Halbeisen and Hungerb\"uhler~\cite{HH97}. With
+  $M_{l,k}=\sum_{i<k}3^{k-1-i}2^{\lfloor il/k\rfloor}$, every $0/1$ word of length $l$ with $k$
+  ones has a rotation $t$ with $\varphi(t)\le M_{l,k}$, and the Christoffel word attains it
+  (\lean{isGreatest_min_rotate}). Their Theorem~4 follows for cycles of positive integers: some
+  element $x$ of a cycle of length $l$ with $k$ odd steps satisfies $(2^l-3^k)x\le M_{l,k}$
+  (\lean{exists_le_hhM}). (We note that this formalizes the known bound and gives no new
+  numerical one.)
+\item \code{Collatz/MonksArithProg.lean}: Monks~\cite{Mon06}. The conjecture holds if and only if
+  it holds for the positive members of one arithmetic progression $\{a+dn\}$, $d\ge1$
+  (\lean{conjecture_iff_arith_prog}), with orbit-merging analogues for divergent orbits and
+  cycles; the proof follows the sketch in~\cite{MMMM12}.
+\item \code{Collatz/ApplegateLagariasSemigroup.lean}: Applegate and Lagarias~\cite{AL06},
+  Theorem~1.1. The multiplicative semigroup of $\mathbb{Q}$ generated by $2$ and the fractions
+  $(2k+1)/(3k+2)$ is exactly the set of positive rationals whose reduced denominator is prime
+  to~$3$ (\lean{mem_S3_iff}); hence Farkas' weak $3x+1$ conjecture (\lean{weak_conjecture}) and
+  Lagarias' wild numbers conjecture (\lean{wild_numbers}).
+\end{itemize}
+See \code{README.md} (``Results at a glance'') and \code{docs/overview.md} for the statements and
+references; this report does not discuss them further.
+
+%=====================================================================
+\section{Trust base}
+The following have to be trusted for \lean{long_stopping_AL_14_29}.
+\begin{enumerate}
+\item \textbf{The Lean~4 kernel} (v4.36.0), including the GMP-accelerated \lean{Nat} operations
+  used by \lean{decide +kernel}. No \code{native_decide} is used anywhere, so neither the compiler
+  nor the axiom behind \code{native_decide} is trusted.
+\item \textbf{The statement}: \lean{kstepT} (\code{Collatz/Defs.lean}), \lean{Real.log}
+  (Mathlib), and the text of the theorem in \code{Final.lean}. That text is generated from a
+  template by \code{gen_al.py} (Section~\ref{sec:thm}), so a reader has to check that the
+  generated statement says what is claimed. \TODO{add the $14/29$ statement to a hand-written
+  file that the assembly compares with \code{Final}, so that the statement does not exist only in
+  generated code.}
+\item \textbf{The axioms} \code{propext}, \code{Classical.choice} and \code{Quot.sound}. The
+  assembly's \texttt{\#guard\_msgs} audit fails unless \texttt{\#print axioms} prints exactly these
+  three for the final theorem. The library itself is audited by \code{lake test}
+  (\code{CollatzTest/Axioms.lean}, every \lean{Collatz.*} declaration), which runs in CI
+  (\code{.github/workflows/lean_action_ci.yml}).
+\item \textbf{The integrity of the CI artifacts.} The assembly imports \code{.olean} files that
+  were produced by the chunk jobs of earlier runs or restored from the Actions cache, and Lean
+  does not re-check imported \code{.olean} files (Section~\ref{sec:olean}).
+\end{enumerate}
+Not trusted are \code{al_vec}, \code{al_gpu}, \code{al_cert}, the hints, the certificates, the
+tree file, \code{gen_al.py} (apart from the generated statement, item~2), the sharding and the
+build scripts. An error in any of them can only make a check fail.
+
+\subsection{What is and is not re-checked}\label{sec:olean}
+\code{lean -o M.lean} elaborates the module \code{M} and sends every new declaration of \code{M}
+to the kernel; declarations of imported modules are loaded from their \code{.olean} files
+\emph{without} being checked again. In the workflow (\code{.github/workflows/al.yml},
+\code{scripts/al_build.sh}) this means:
+\begin{itemize}
+\item \emph{Checked by the kernel in the assembly job:} every \code{A} module and \code{Final},
+  i.e.\ every application of \lean{chunk_sound'} (or \lean{V3.chunkN_sound'}) and
+  \lean{covered_split}, the final theorem and its axiom audit. These declarations are
+  type-checked against the \emph{statements} of the imported chunk theorems.
+\item \emph{Not checked in the assembly job:} the chunk theorems themselves, which come from the
+  \code{K} oleans in the \code{al-<shard>} artifacts of this and earlier runs; and Mathlib, whose
+  oleans are downloaded by \code{lake exe cache get}. The library modules
+  (\code{Collatz.LongStopAL}, \code{LongStopAL2}, \code{LongStopAL3} and their \code{Collatz}
+  imports) are compiled from source by \code{lake build} on top of these Mathlib oleans.
+\item \emph{Checked once, in another job:} each \code{K} olean was produced by \code{lean -o} in
+  a chunk job, which checked its \lean{decide +kernel} proofs. If the shard was restored from the
+  Actions cache, it was checked by the chunk job of an earlier run with the same cache key. The
+  chunk jobs compile the checker modules (\code{Basic.lean}, \code{V2.lean}, \code{V3.lean}) from
+  source; these import nothing from Mathlib.
+\item \emph{Consistency checks, not proofs:} the per-shard checker markers
+  (Section~\ref{sec:v3runs}) make the assembly stop if a shard olean was produced with another
+  toolchain or checker source, and the cache key ties a cached shard to the hash of its sources.
+  The $14/29$ runs predate the markers. None of this guards against a modified artifact.
+\end{itemize}
+The evidence that every chunk theorem was checked is therefore the successful chunk jobs on
+GitHub-hosted runners, plus the integrity of GitHub's artifact store and cache. The $28/59$
+instance has, in addition, been checked end to end on one local machine with checker version~2.
+
+\paragraph{Plan for an end-to-end recheck (not yet run).}\label{sec:trustplan} Either of the following would remove
+item~4 for one instance. Neither has been done for $14/29$.
+\begin{enumerate}
+\item \emph{Replay with \code{lean4checker}.} Build the assembly as in \code{al.yml}, then run
+  \code{lean4checker} (the tool that replays the declarations of \code{.olean} files through the
+  kernel), built for the toolchain in \code{lean-toolchain}, on the environment of
+  \code{ALGen.T14_29.Final}, which contains all \code{K}, \code{A}, library and Mathlib oleans.
+  Every declaration that the final theorem depends on, including all chunk theorems, is then
+  re-sent to the kernel. The replay of the $67\,094$ chunk modules costs about as much as
+  checking them (about $10^{11}$ kernel steps with version~1), so it has to be sharded too: replay
+  the \code{K} modules of each shard in a job of its own, then the \code{A} modules and
+  \code{Final}. \TODO{check that \code{lean4checker} for v4.36.0 can replay single modules, and
+  its memory use per module.}
+\item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
+  the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
+  \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
+  \code{scripts/al_build.sh GEN TAG OUT JOBS ALL}, so that every olean that the final theorem
+  depends on was produced in this environment. With checker~3 the chunk work should be roughly
+  $1/20$ of that with version~1 (factors $2.6$--$3.0$ and about $7$), which makes this feasible
+  on one machine. \TODO{measure the $14/29$ checker-3 cost with \code{al_cert 14 29 2 cost}.}
+\end{enumerate}
+A recheck with checker~3 proves the same theorem from different chunk theorems; to recheck the
+recorded version~1 runs themselves, use \code{--checker 1}.
+
+%=====================================================================
+\section{Limitations}
+\begin{itemize}
+\item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
+  The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
+\item Imported \code{.olean} files are trusted (item~4 of the trust base), and $14/29$ has not
+  been rechecked end to end locally.
+\item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
+  formalized (Section~\ref{sec:thm}).
+\item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached
+  in~\cite{Ama21}. The $14/29$ check needed about 529 runner-hours with checker version~1. We have
+  not measured how this cost grows towards ratio $1/2$ (depth 74 in~\cite{Ama21}).
+\item $15/31$ is not checked (Section~\ref{sec:1531}). Checker version~3 has been used on
+  GitHub Actions for $4/9$ and $28/59$ only (Section~\ref{sec:v3runs}), not for $14/29$.
+\item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
+  that we sampled need $D=65$ (Section~\ref{sec:ladder}).
+\item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
+  30 days: those of runs 46083436083, 46083447454 and 46203061226 expire between 2026-12-28 and 2026-12-29 (GitHub API, checked on 2026-11-29; none
+  had expired).
+  Until then the recheck plan of Section~\ref{sec:trustplan} can be run on the actual
+  artifacts; after that a later audit has to rerun the check.
+\end{itemize}
+
+%=====================================================================
+\section{Reproducibility}
+The library and the small instances:
+\begin{lstlisting}[language=bash]
+lake exe cache get
+lake build   # includes Collatz.LongStopAL and Collatz.LongStopAL2 (the 2/5 examples)
+lake test    # axiom audit of every Collatz.* declaration
+\end{lstlisting}
+A tree, here $28/59$ on the CPU (for \code{al_gpu} see \code{data/al/PROVENANCE.md}):
+\begin{lstlisting}[language=bash]
+gcc -O2 -fopenmp -o al_vec scripts/al_vec.c
+TREE="100000 34" ./al_vec 28 59 60 11 40 420 1 > tree-28-59.txt
+# compare with data/al/tree-28-59.txt.xz: sorted lines, and the '# done' line apart from time=
+\end{lstlisting}
+A local kernel check with checker version~2 (\code{JOBS} processes of up to about 4\,GB each):
+\begin{lstlisting}[language=bash]
+lake build Collatz.LongStopAL2
+python3 scripts/gen_al.py --checker 2 data/al/tree-28-59.txt.xz 28 59 gen T28_59 2000000 1000
+scripts/al_build.sh gen T28_59 out 16 ALL   # chunks, assembly, axiom audit
+\end{lstlisting}
+The same with checker version~3 (certificates from \code{al_cert}, as in the \code{al.yml} jobs):
+\begin{lstlisting}[language=bash]
+lake build Collatz.LongStopAL3
+gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
+xz -dc data/al/tree-28-59.txt.xz | ./al_cert 28 59 2 > cert.txt
+python3 scripts/gen_al.py --checker 3 --cert cert.txt data/al/tree-28-59.txt.xz 28 59 gen T28_59 2000000 1000
+AL_MODCOST=30000 scripts/al_build.sh gen T28_59 out 16 ALL
+\end{lstlisting}
+To reproduce the recorded CI runs exactly, use \code{--checker 1} (input \code{checker} $=1$ in
+\code{al.yml}), which regenerates the version~1 modules byte for byte. To check on GitHub Actions,
+dispatch \code{al.yml} with \code{p}, \code{q} and \code{shards}, and with ranges \code{first},
+\code{count} of at most 256 shards per run. The last run sets \code{assemble = true} and lists the
+earlier run ids in \code{runs}. The exact inputs for each instance are in
+\code{data/al/PROVENANCE.md}.
+
+%=====================================================================
+\appendix
+\section{Where to find each claim}
+\begin{center}
+\small
+\begin{tabular}{L{0.5\textwidth}L{0.42\textwidth}}
+\toprule
+claim & file\\
+\midrule
+\lean{Covered}, \lean{covered_split}, \lean{units_of_covered}, \lean{chunk_sound'}, \lean{long_stopping_AL} & \code{Collatz/LongStopAL.lean}\\
+checker version~1 & \code{Collatz/LSA/Basic.lean}\\
+checker version~2 and its soundness & \code{Collatz/LSA/V2.lean}, \code{Collatz/LongStopAL2.lean}\\
+checker version~3, \lean{chunkN}, \lean{chunkN_sound'} & \code{Collatz/LSA/V3.lean}, \code{Collatz/LongStopAL3.lean}\\
+certificates, version~3 costs & \code{scripts/al_cert.c}; \code{data/al/PROVENANCE.md}\\
+checker-3 packing, \code{cert_number} & \code{scripts/gen_al.py}\\
+checker-3 runs 46251022619, 46251033930 & \code{gh run view} (not in the repository)\\
+\code{Final.lean} template and axiom audit & \code{scripts/gen_al.py}\\
+tree search & \code{scripts/al_vec.c}, \code{scripts/al_gpu.cu}, \code{scripts/al_gpu_host.c}, \code{scripts/al_gpu.mk}\\
+sharded check & \code{.github/workflows/al.yml}, \code{scripts/al_build.sh}\\
+tree hashes, commands, run ids, jobs, runner-hours & \code{data/al/PROVENANCE.md}\\
+overview of the method, version~2 timings, GPU speedups & \code{docs/overview.md}, \S7\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\begin{thebibliography}{Mathlib20}
+
+\bibitem[AL03]{AL03}
+D.~Applegate and J.~C. Lagarias,
+\emph{Lower bounds for the total stopping time of $3X+1$ iterates},
+Math.\ Comp.\ \textbf{72} (2003), no.~242, 1035--1049.
+doi:10.1090/S0025-5718-02-01425-4; arXiv:math/0103054.
+
+\bibitem[AL06]{AL06}
+D.~Applegate and J.~C. Lagarias,
+\emph{The $3x+1$ semigroup},
+J.\ Number Theory \textbf{117} (2006), 146--159. arXiv:math/0411140.
+
+\bibitem[Ama21]{Ama21}
+K.~Amano,
+\emph{Lower bounds for the total stopping time of $3x+1$ iterates revisited},
+preprint, October 2021,
+\url{https://ama.inf.gunma-u.ac.jp/~amano/paper/3x+1_Oct21.pdf}.
+
+\bibitem[BL96]{BL96}
+D.~J. Bernstein and J.~C. Lagarias,
+\emph{The $3x+1$ conjugacy map},
+Canad.\ J.\ Math.\ \textbf{48} (1996), 1154--1169.
+
+\bibitem[Gon08]{Gon08}
+G.~Gonthier,
+\emph{Formal proof---the four-color theorem},
+Notices Amer.\ Math.\ Soc.\ \textbf{55} (2008), no.~11, 1382\,ff.
+
+\bibitem[Hal17]{Hal17}
+T.~Hales et al.,
+\emph{A formal proof of the Kepler conjecture},
+Forum Math.\ Pi \textbf{5} (2017), e2. doi:10.1017/fmp.2017.1.
+
+\bibitem[HH97]{HH97}
+L.~Halbeisen and N.~Hungerb\"uhler,
+\emph{Optimal bounds for the length of rational Collatz cycles},
+Acta Arith.\ \textbf{78} (1997), no.~3, 227--239.
+
+\bibitem[Lag06]{Lag06}
+J.~C. Lagarias,
+\emph{The $3x+1$ problem: an annotated bibliography, II (2000--2009)},
+arXiv:math/0608208.
+
+\bibitem[LW92]{LW92}
+J.~C. Lagarias and A.~Weiss,
+\emph{The $3x+1$ problem: two stochastic models},
+Ann.\ Appl.\ Probab.\ \textbf{2} (1992), no.~1, 229--261.
+
+\bibitem[Mathlib20]{Mathlib20}
+The mathlib Community,
+\emph{The Lean mathematical library},
+in: Proc.\ 9th ACM SIGPLAN Int.\ Conf.\ on Certified Programs and Proofs (CPP 2020), ACM, 2020,
+367--381. doi:10.1145/3372885.3373824; arXiv:1910.09336.
+
+\bibitem[Maz26]{Maz26}
+L.~Mazur,
+\emph{Certified $x^{0.90}$ lower bounds for Collatz predecessor sets},
+preprint (not refereed), July 2026,
+\url{https://www.proofatlas.ai/collatz-predecessor-090/}.
+
+\bibitem[MMMM12]{MMMM12}
+Keenan Monks, K.~G. Monks, K.~M. Monks and M.~Monks,
+\emph{Strongly sufficient sets and the distribution of arithmetic sequences in the $3x+1$ graph},
+arXiv:1204.3904.
+
+\bibitem[Mon06]{Mon06}
+K.~M. Monks,
+\emph{The sufficiency of arithmetic progressions for the $3x+1$ conjecture},
+Proc.\ Amer.\ Math.\ Soc.\ \textbf{134} (2006), no.~10, 2861--2872.
+
+\bibitem[MU21]{MU21}
+L.~de~Moura and S.~Ullrich,
+\emph{The Lean~4 theorem prover and programming language},
+in: Automated Deduction -- CADE~28, Lecture Notes in Computer Science (LNAI) 12699, Springer,
+2021, 625--635. doi:10.1007/978-3-030-79876-5\_37.
+
+\end{thebibliography}
+
+\end{document}
