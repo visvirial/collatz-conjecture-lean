@@ -206,30 +206,59 @@ scan=4608987205 fail=0 work_mismatch=0`, 129 s), `gen_al.py --checker 3 --costs`
 | 16 | 0.997·10^9 | ≤ 658 | 75 / 97 min |
 | 20 | 0.798·10^9 | ≤ 527 | 60 / 78 min |
 
-(scaled from `15/31` with 16 shards, max load 1.050·10^9, 65–68 min per shard locally, times 1.16
-for the median and 1.5 for the slowest GitHub runner; plus about 2 min of setup per job.) We use
-`shards = 16`: 16 concurrent jobs, each far below the 350 min limit.
+(scaled from `15/31` with 16 shards, max load 1.050·10^9, 65–68 min per shard locally on chen;
+the median factor 1.16 is a rough guess, and the slowest-runner factor should be taken as about 2:
+in the `28/59` run 46251033930, four shards of almost equal load (2.054–2.058·10^8) took 963–1439 s
+in "Check the chunk modules", i.e. 1.25–1.98 times the local rate of 3.5–3.8 s per 10^6 cost; plus
+about 2 min of setup per job.) So the slowest 16-shard job may take about 66 · 2 ≈ 130 min, still
+far below the 350 min limit. We use `shards = 16`: 16 concurrent jobs.
 
-Assembly estimate: one 24 733-class `A` module took 83–102 s and 8.7 GB peak RSS (6.8 GB of it
-the shared Mathlib import) locally, 47 MB of olean (1.9 kB per class); 4 copies in parallel in a
-15 GB cgroup took 83 s each. That is 0.84–1.0 ms of wall time per class with 4 processes, the
-same as the local `28/59` assembly (195 s for 198 953 classes), which took 637 s on GitHub
-(3.2 ms per class). For 4 525 373 classes the `Assemble and audit` step should take about
-210–255 min on GitHub, the whole job about 225–270 min (download of about 8.3 GB of shard
-oleans included), within the 350 min limit but with a margin of only 1.3–1.6. Disk: the early
-check needs `4525373·2.5 + 1048576 = 12 362 008` KiB for the `A` oleans next to about 8.3 GB of
-`K` oleans; the `28/59` assembly runner had 112 GB free after the cleanup. If the assembly times
-out, only the assembly run has to be repeated (the shard artifacts are kept for 30 days).
+Assembly estimate (rough): one 24 733-class `A` module took 102 s alone and 80–83 s as one of 4
+parallel copies (the difference is load noise on chen), 8.5–8.7 GB peak RSS (6.8 GB of it the shared
+Mathlib import), 47 MB of olean (1.9 kB per class). That is about 0.8–1.0 ms of wall time per class
+with 4 processes, the same as the local `28/59` assembly (195 s for 198 953 classes), which took
+637 s on GitHub (3.2 ms per class). Scaling linearly, the `Assemble and audit` step for 4 525 373
+classes takes about 241 min, the whole job about 225–270 min. This extrapolation is uncertain in
+both directions: `28/59` has only about 8 leaf-level `A` modules, so fixed costs weigh more there,
+but runners differ by up to about 1.6x within one run, so a slow runner could take more than 300 min,
+close to the 350 min limit. Disk: the early check needs `4525373·2.5 + 1048576 = 12 362 008` KiB
+for the `A` oleans next to about 8.3 GB of `K` oleans; the `28/59` assembly runner had 112 GB free
+on `/` after the cleanup (other runner images may differ; the early check stops the job if not).
+If the assembly times out, only the assembly run has to be repeated (the shard artifacts are kept
+for 30 days). A structural fix, not implemented: the 398 leaf-level `A` modules import only `K`
+modules and `Collatz.LongStopAL3` and hold 4 525 175 of the classes, so they could be compiled in
+a separate sharded stage, leaving only the 198 upper modules and `Final` to the last job.
+
+**Recalibrate before dispatch.** The running `15/31` V3 check, run 46254585172 at `b5e6f9b`
+(16 shards, max shard load 1.050·10^9, 4 807 022 classes), is the same configuration at about
+1.05 times the chunk load and 1.06 times the classes. Before dispatching 14/29, replace the chunk estimate by its measured
+"Check the chunk modules" times (times 0.95), and the assembly estimate by its measured assembly
+time; if that `15/31` assembly fits within 350 min with a clear margin, so does `14/29`, otherwise
+implement the split above first.
 
 Dispatch (both runs from the same commit, after no other `al.yml` run is active):
 
 1. chunks: `p=14 q=29 checker=3 shards=16 first=0 count=16 assemble=false runs="" budget=2000000`;
-2. assembly: `p=14 q=29 checker=3 shards=16 first=0 count=0 assemble=true runs="<id of run 1>"
-   budget=2000000`.
+2. assembly, dispatched after run 1 has finished: `p=14 q=29 checker=3 shards=16 first=0 count=0
+   assemble=true runs="<id of run 1>" budget=2000000`.
 
 Before run 1, `gh cache list` must show no `al-v3-T14_29-` entry, and in run 1 the step "Check
 the chunk modules of this shard" must have run (not been skipped by a cache hit) in all 16 jobs;
 then every `K` olean was compiled, and its `decide +kernel` proofs checked, in run 1.
+
+What this closes compared with the proof above: all `K` oleans come from one chunk run at one
+commit, with no cancelled or restored shards; the assembly refuses to run unless all 16 checker
+markers equal its own checker (`v3` and the sha256 of `lean-toolchain`, `V2.lean`, `V3.lean`); the
+assembly job uses no `actions/cache`, builds `Collatz` up to `LongStopAL3` from source, compiles
+all 596 `A` modules and `Final` itself and runs the `#guard_msgs` axiom audit, which also walks the
+constants of the imported `K` proofs; and the checker is the independent V3 with certificates
+(`V3.chunkN_sound'`) instead of v1. What stays trusted: the Lean toolchain and kernel, the Mathlib
+oleans from `lake exe cache get`, that each chunk job really produced its `K` oleans with `lean -o`
+(Lean does not re-check imported oleans; the `A` modules only check the types of the `K`
+theorems), and GitHub's runners and artifact storage. The markers are not attestations: the job
+writes them itself, also on a cache hit, and they bind the checker version, not the commit (nor
+does the cache key); this is why the cache precondition above is needed. "Check this shard's
+oleans" only tests that the olean files are non-empty.
 
 ## Ratio 15/31 (`γ = 1/(log 2 - (15/31) log 3) ≈ 6.18963`, beyond the value of Applegate and Lagarias)
 
