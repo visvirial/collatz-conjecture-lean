@@ -46,3 +46,4 @@ import Collatz.BernsteinFormula
 import Collatz.AutoconjugacyOmega
 import Collatz.MonksArithProg
 import Collatz.ApplegateLagariasSemigroup
+import Collatz.OptimalCycleMin
