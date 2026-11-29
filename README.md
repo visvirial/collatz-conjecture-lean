@@ -301,6 +301,13 @@ theorem ALSemigroup.mem_S3_iff (q : ℚ) : q ∈ S3 ↔ 0 < q ∧ ¬ 3 ∣ q.den
   increasing), Theorem 4 for cycles of `kstepT` in `ℕ` (also with `k` replaced by
   `⌊l log_3 2⌋ = Nat.log 3 (2^l)`) and Lemma 9 (gcd of `φ` over the rotations). This is a
   structural (optimal) criterion; no new numeric cycle-length bound is derived from it.
+- `Collatz/ConjugacyOrder.lean` (D. J. Bernstein, J. C. Lagarias, *The 3x+1
+  conjugacy map*, Canad. J. Math. 48 (1996)): `Q mod 2^k` (`qPerm k`, a permutation of
+  `Fin (2^k)`) has order exactly `2^(k-4)` for `k ≥ 6` (Corollary 3.1a, `orderOf_qPerm`), also in
+  2-adic form for `Φ = Q⁻¹` (`conj_iterate_dvd`, `conj_iterate_five`). Also Lemma 3.1, Lemma 5.1,
+  Theorem 5.1, Corollary 5.1(ii) and Theorem 3.1 (stability of inert cycles, for `Φ` on `ℤ₂` and
+  for `σ_n = Φ mod 2^n`), and the three long odd cycles (those of 5, 9, 41). Lemma 5.1 is proved
+  through the `Q`-side congruence instead of Bernstein's formula.
 
 ### The 2-adic map
 
@@ -382,7 +389,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`) |
-| `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean` | The 2-adic map |
+| `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean`, `ConjugacyOrder.lean` | The 2-adic map |
 | `Collatz/RozierTerracolParadox.lean`, `TaoSyracuseValuation.lean`, `MonksArithProg.lean`, `ApplegateLagariasSemigroup.lean`, `OptimalCycleMin.lean` | Results from recent papers |
 | `CollatzTest/` | Axiom audit and headline statements (`lake test`) |
 | `CollatzBig/` | Generated chunk modules, assembly, audits, `PROVENANCE.md` |

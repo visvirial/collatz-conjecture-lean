@@ -48,3 +48,4 @@ import Collatz.AutoconjugacyOmega
 import Collatz.MonksArithProg
 import Collatz.ApplegateLagariasSemigroup
 import Collatz.OptimalCycleMin
+import Collatz.ConjugacyOrder
