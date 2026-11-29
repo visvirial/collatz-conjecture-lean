@@ -13,7 +13,9 @@ Each `tree-P-Q.txt.xz` is the output of the search in `TREE` mode of `scripts/al
 The trees are only hints for the kernel: `scripts/gen_al.py` turns a tree into Lean modules, and
 each leaf becomes a `decide +kernel` theorem about `Collatz.LSA.chunk`, whose soundness
 (`Collatz.LSA.chunk_sound`) holds for any hints. A wrong or missing entry makes the Lean check fail;
-it cannot make it succeed wrongly. The programs that produced the trees are therefore not part of
+it cannot make it succeed wrongly. The same holds for the faster checker version 2,
+`Collatz.LSA.V2.chunk` (`Collatz/LSA/V2.lean`, soundness `Collatz.LSA.V2.chunk_sound` in
+`Collatz/LongStopAL2.lean`): it runs the same search in the same order, so the trees serve both. The programs that produced the trees are therefore not part of
 the trusted base. `docs/overview.md`, Section 7, describes the method and the pipeline.
 
 Build of the search programs:
@@ -26,6 +28,16 @@ make -f al_gpu.mk -j4          # builds al_gpu and the CPU-only reference al_s1r
 
 The argument order is `P Q D split Lmax Tbig sample`; `TREE="W0 mmax"` selects the tree mode and
 `OFFSET=o` starts at task `o` (with `sample = s`, the tasks `o, o + s, o + 2s, ...` are processed).
+
+## Checker versions
+
+`gen_al.py --checker 2` (the default, and `checker: "2"` in `al.yml`) emits modules for version 2;
+`--checker 1` emits the version 1 modules (`Collatz/LSA/Basic.lean`), byte-identical to the output
+of `gen_al.py` before version 2 existed, so the runs below remain reproducible with it. On the same
+modules the kernel checks version 2 2.6–3.0 times faster (measured with `lean -o` on sampled `14/29`
+and `28/59` modules and on one `14/29` shard: 4715 s → 1657 s), with about 35% less peak memory.
+All GitHub Actions runs listed below used version 1 (`--checker 1`); an assembly must use the
+checker of the chunk runs whose oleans it downloads.
 
 ## Files
 

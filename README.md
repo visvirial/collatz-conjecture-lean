@@ -221,6 +221,11 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   `Collatz.LSA.long_stopping_AL_14_29`: a tree with 3 016 916 leaves, 67 094 chunk modules and about
   `10^11` kernel steps, checked in 353 jobs (about 529 runner-hours; runs 46083436083,
   46083447454 and 46203061226 for the chunks, 46217598205 for the assembly and axiom audit).
+  `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
+  only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
+  it about 2.8 times faster with about 35% less memory. `gen_al.py` and `al.yml` use it by
+  default (`--checker 2`); `--checker 1` regenerates the version 1 modules byte for byte (the
+  28/59 and 14/29 checks above used version 1).
 
 ### Results from recent papers
 
@@ -355,7 +360,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
-| `Collatz/LongStopAL.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`) |
+| `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`) |
 | `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean` | The 2-adic map |
 | `Collatz/RozierTerracolParadox.lean`, `TaoSyracuseValuation.lean`, `MonksArithProg.lean`, `ApplegateLagariasSemigroup.lean` | Results from recent papers |
 | `CollatzTest/` | Axiom audit and headline statements (`lake test`) |

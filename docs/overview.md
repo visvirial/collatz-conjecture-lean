@@ -261,6 +261,18 @@ theorem Collatz.LSA.long_stopping_AL_28_59 (N : ℕ) : ∃ n L, N ≤ L ∧ 1 �
 with `γ = 1/(log 2 - (28/59) log 3) ≈ 5.8217`, by `long_stopping_AL (units_of_covered c_1_1 c_1_2)`,
 followed by a `#guard_msgs` audit showing only `propext`, `Classical.choice` and `Quot.sound`.
 
+**Checker version 2.** `Collatz/LSA/V2.lean` (also Mathlib-free) runs exactly the same search, in
+the same entry order, so the same trees and hints work unchanged. It is written for the kernel's
+evaluator: only raw recursors (no `cond`, `&&`, `||` or `match` auxiliaries), a dedicated frontier
+list type `EL` instead of lists of triples, the `2`/`8 mod 9` alternation of the even chain carried
+as a `Bool` instead of recomputed residues, and the closure test only at the first node of a chain
+(deficits grow along it). `Collatz/LongStopAL2.lean` proves `V2.chunk_sound` and `V2.chunk_sound'`
+with the same `Covered` conclusion as version 1, so the assembly (`covered_split`,
+`units_of_covered`, `long_stopping_AL`) is shared. On the same modules (`lean -o`) the kernel checks
+version 2 2.6–3.0 times faster (e.g. one `14/29` shard of 330: 4715 s → 1657 s) with about 35% less
+peak memory. `gen_al.py` and `al.yml` use version 2 by default; the `28/59` check of 7.3 and the
+`14/29` chunk runs used version 1, which `--checker 1` still regenerates byte for byte.
+
 ### 7.2 Pipeline
 
 1. **Search.** `scripts/al_vec.c` in `TREE` mode
@@ -272,25 +284,28 @@ followed by a `#guard_msgs` audit showing only `propext`, `Classical.choice` and
    children, down to level `mmax`. The output is the prefix tree: `S r m` for a split class and
    `L r m ok work T_1,…` for a leaf, followed by a `# done` line with the totals and the number of
    failures.
-2. **Generation.** `scripts/gen_al.py TREE P Q OUT TAG [BUDGET] [FANIN]` checks that the tree is a
+2. **Generation.** `scripts/gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]` checks that the tree is a
    complete ternary prefix tree over `1, 2 mod 3` with no failed leaf and writes, deterministically,
    Mathlib-free chunk modules `K<i>` (one `decide +kernel` theorem per leaf, consecutive subtrees
    packed up to `BUDGET` estimated kernel steps per module, default `2·10^6`), assembly modules
    `A<i>` (leaves converted by `chunk_sound'`, inner nodes combined by `covered_split`, at most
    `FANIN` imports per module, 1000 in the workflow), `Final.lean`, and `modules.txt` with the
-   estimated work of every module.
+   estimated work of every module. With `--checker 2` (default) the chunk theorems are about
+   `V2.chunk` and the assembly imports `Collatz.LongStopAL2`; `--checker 1` emits the version 1
+   modules (`chunk`, `Collatz.LongStopAL`).
 3. **Sharded check.** `.github/workflows/al.yml` (inputs `p q shards first count assemble runs
-   budget`) regenerates the modules from the committed tree `data/al/tree-P-Q.txt.xz` and checks
+   budget checker`, `checker` default `2`) regenerates the modules from the committed tree `data/al/tree-P-Q.txt.xz` and checks
    the `K` modules on parallel runners with `scripts/al_build.sh` (`lean -o`, four processes per
    runner). Modules are assigned to shards by a deterministic longest-processing-time rule on the
    estimated steps plus `10^6` per module. A run checks shards `first … first+count-1` of a fixed
    partition (at most 256 jobs per run), so a large check is split over several runs; the shard
    oleans are kept as artifacts for 30 days.
-4. **Assembly.** The last run (`assemble` on, `runs` = the ids of the earlier runs) builds the
-   library up to `Collatz.LongStopAL`, downloads the shard oleans, compiles the `A` modules and
+4. **Assembly.** The last run (`assemble` on, `runs` = the ids of the earlier runs, the same
+   `checker` as theirs) builds the library up to `Collatz.LongStopAL` and `Collatz.LongStopAL2`, downloads the shard oleans, compiles the `A` modules and
    `Final` in dependency order and runs the axiom audit.
 
-The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour.
+The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
+checker version 1; version 2 is about 2.8 times faster.
 
 ### 7.3 Results
 
@@ -299,6 +314,10 @@ The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per
 | `4/9` | 4.88 | 188 | 3 | `4.6·10^6` | 46017604665; split-run test 46027927934 + 46028063910 |
 | `28/59` | 5.82 | 132 636 | 2903 | `4.28·10^9` | 46032421992 + 46032440828 (chunks), 46043134239 (assembly) |
 | `14/29` | 6.14316 | 3 016 916 | 67 094 | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly) |
+
+All GitHub runs in this table used checker version 1. With version 2, the `4/9` chunk modules took
+23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
+passed in 5885 s on 16 processes of one local machine.
 
 The 28/59 check took 101 jobs and 22.8 runner-hours. The commands, hashes and run details are
 in `data/al/PROVENANCE.md`. The paper's ratio `14/29` (`γ ≈ 6.14316`, Applegate and Lagarias'

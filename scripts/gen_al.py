@@ -19,7 +19,12 @@ Output (under OUT/ALGen/<tag>/, module prefix ALGen.<tag>):
 The generation is deterministic. Hints only steer the kernel search: a wrong hint makes a
 `decide +kernel` fail, never succeed (Collatz.LSA.chunk_sound holds for all hints).
 
-usage: gen_al.py TREE P Q OUT TAG [BUDGET] [FANIN]
+usage: gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
+
+--checker 2 (the default) emits `V2.chunk` theorems (Collatz/LSA/V2.lean, soundness in
+Collatz/LongStopAL2.lean): the same search, about 2.8 times faster in the kernel. --checker 1 emits
+the original `chunk` (Collatz/LSA/Basic.lean); its output is byte-identical to that of earlier
+versions of this script, so modules and caches of checks made with it stay valid.
 """
 import lzma
 import os
@@ -51,9 +56,19 @@ def read_tree(path):
 
 
 def main():
-    tree, P, Q, out, tag = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
-    budget = int(sys.argv[6]) if len(sys.argv) > 6 else 2_000_000
-    fanin = int(sys.argv[7]) if len(sys.argv) > 7 else 1000
+    argv = sys.argv[1:]
+    checker = 2
+    if argv[:1] == ["--checker"]:
+        checker = int(argv[1])
+        argv = argv[2:]
+    if checker not in (1, 2):
+        sys.exit("--checker must be 1 or 2")
+    tree, P, Q, out, tag = argv[0], int(argv[1]), int(argv[2]), argv[3], argv[4]
+    budget = int(argv[5]) if len(argv) > 5 else 2_000_000
+    fanin = int(argv[6]) if len(argv) > 6 else 1000
+    # the kernel checker: module of the definitions, its prefix in the statements, soundness
+    kmod, kpre, smod = (("Collatz.LSA.Basic", "", "Collatz.LongStopAL") if checker == 1 else
+                        ("Collatz.LSA.V2", "V2.", "Collatz.LongStopAL2"))
     S, L = read_tree(tree)
     P3 = [3 ** i for i in range(64)]
 
@@ -135,7 +150,7 @@ def main():
     for i, mod in enumerate(kmods):
         mn = f"K{i:05d}"
         with open(os.path.join(d, mn + ".lean"), "w") as f:
-            f.write("import Collatz.LSA.Basic\n\n" + head)
+            f.write(f"import {kmod}\n\n" + head)
             for b in mod:
                 stack = [b]
                 while stack:
@@ -147,17 +162,17 @@ def main():
                     ds = digits(r, m)
                     js = ",".join(map(str, ds[1:]))
                     ts = ",".join(map(str, L[v][1]))
-                    f.write(f"theorem k_{m}_{r} : chunk {P} {Q} {F} {ds[0]} [{js}] [{ts}] = true := by\n"
+                    f.write(f"theorem k_{m}_{r} : {kpre}chunk {P} {Q} {F} {ds[0]} [{js}] [{ts}] = true := by\n"
                             f"  decide +kernel\n")
                 kof[b] = f"{pre}.{mn}"
             f.write("end Collatz.LSA\n")
-        listing.append((f"{pre}.{mn}", sum(work[b] for b in mod), ["Collatz.LSA.Basic"]))
+        listing.append((f"{pre}.{mn}", sum(work[b] for b in mod), [kmod]))
 
     def emit_leaf(f, v):
         r, m = v
         ds = digits(r, m)
         f.write(f"theorem {name(v)} : Covered {P} {Q} {r} {P3[m]} :=\n"
-                f"  chunk_sound' (Or.{'inl' if ds[0] == 1 else 'inr'} rfl) rfl k_{m}_{r}\n\n")
+                f"  {kpre}chunk_sound' (Or.{'inl' if ds[0] == 1 else 'inr'} rfl) rfl k_{m}_{r}\n\n")
 
     # assembly modules: a subtree of the inner nodes above the blocks, together with the blocks
     # below it (leaf conversions and the splits inside the blocks), importing at most `fanin`
@@ -204,13 +219,13 @@ def main():
                 stack.append((x, True))
                 stack.extend((c, False) for c in reversed(children(*x)))
         with open(os.path.join(d, mn + ".lean"), "w") as f:
-            f.write("import Collatz.LongStopAL\n" + "".join(f"import {x}\n" for x in imports) + "\n" + head)
+            f.write(f"import {smod}\n" + "".join(f"import {x}\n" for x in imports) + "\n" + head)
             for x in nodes:
                 (emit_leaf if x in L else emit_split)(f, x)
             f.write("end Collatz.LSA\n")
         for x in nodes:
             home[x] = f"{pre}.{mn}"
-        amods.append((f"{pre}.{mn}", len(nodes), ["Collatz.LongStopAL"] + imports))
+        amods.append((f"{pre}.{mn}", len(nodes), [smod] + imports))
 
     for v in roots:
         assemble(v)
