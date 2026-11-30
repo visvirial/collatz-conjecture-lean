@@ -71,3 +71,51 @@
 ## ./16-33-D65-T220-s2000-o0.txt
 # TREE P=16 Q=33 D=65 split=12 Lmax=40 Tbig=220 W0=100000 mmax=40 sample=2000 offset=0
 # done tasks=49877 stage1=58841824531 kernel=192769260 leaves=14882 overW0=0 fail=0 time=26s
+
+# The following runs were made on rented RTX 3090 GPUs (vast.ai) on 2026-12-01, with scripts/al_gpu of
+# commit b59be9a built for sm_86, S2CAP=1 TREE="100000 40" OMP_NUM_THREADS=24. The same build re-ran the full
+# 15/31 tree first: its lines (sorted) and its '# done' statistics equal data/al/tree-15-31.txt.xz.
+
+## s-22-45-D65-T300-o0.txt
+# TREE P=22 Q=45 D=65 split=12 Lmax=40 Tbig=300 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=126011526444 kernel=267071940 leaves=16596 overW0=0 fail=0 time=37s
+
+## s-22-45-D65-T300-o1.txt
+# TREE P=22 Q=45 D=65 split=12 Lmax=40 Tbig=300 W0=100000 mmax=40 sample=2000 offset=1
+# done tasks=49877 stage1=134293110925 kernel=166921601 leaves=4599 overW0=0 fail=0 time=23s
+
+## s-22-45-D65-T300-o2.txt
+# TREE P=22 Q=45 D=65 split=12 Lmax=40 Tbig=300 W0=100000 mmax=40 sample=2000 offset=2
+# done tasks=49877 stage1=139368157350 kernel=205089918 leaves=5457 overW0=0 fail=0 time=30s
+
+## s-22-45-D66-T330-o0.txt
+# TREE P=22 Q=45 D=66 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=144408890204 kernel=268179847 leaves=16558 overW0=0 fail=0 time=58s
+
+## s-22-45-D66-T330-o1.txt
+# TREE P=22 Q=45 D=66 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=2000 offset=1
+# done tasks=49877 stage1=156207049978 kernel=167522165 leaves=4609 overW0=0 fail=0 time=43s
+
+## s-22-45-D66-T330-o2.txt
+# TREE P=22 Q=45 D=66 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=2000 offset=2
+# done tasks=49877 stage1=161065917782 kernel=206167636 leaves=5467 overW0=0 fail=0 time=50s
+
+## s-22-45-D67-T330-o0.txt
+# TREE P=22 Q=45 D=67 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=240381352652 kernel=268179847 leaves=16558 overW0=0 fail=0 time=70s
+
+## s-22-45-D67-T330-o1.txt
+# TREE P=22 Q=45 D=67 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=2000 offset=1
+# done tasks=49877 stage1=248658885208 kernel=167522165 leaves=4609 overW0=0 fail=0 time=49s
+
+## s-22-45-D67-T330-o2.txt
+# TREE P=22 Q=45 D=67 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=2000 offset=2
+# done tasks=49877 stage1=260032233393 kernel=206167636 leaves=5467 overW0=0 fail=0 time=59s
+
+## s-27-55-D65-T360.txt
+# TREE P=27 Q=55 D=65 split=12 Lmax=40 Tbig=360 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=607922946732 kernel=1354035611 leaves=42290 overW0=0 fail=0 time=558s
+
+## s-27-55-D67-T360.txt
+# TREE P=27 Q=55 D=67 split=12 Lmax=40 Tbig=360 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=1098390222528 kernel=1354035611 leaves=42290 overW0=0 fail=0 time=935s
