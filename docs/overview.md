@@ -326,6 +326,16 @@ where `v3steps` is the work on the selected entries and `scan` the number of mas
 `CT` certificates version 3 was 7.4 times faster than version 2 on a `15/31` shard (1/350) and 7.25
 times on `28/59` samples; the number encoding adds about 10% (same 72 modules: 1178 s → 1302 s).
 
+The statements of the generated theorems come from a template in `gen_al.py`. To avoid having to
+read generated code, `Collatz/LSA/Claims.lean` states the numeric paper forms by hand, with only
+`kstepT`, `step`, `Real.log` and `Set.Infinite`: `Claims.PaperNum a b` says that infinitely many
+`n` have total stopping time `> a log n` in `T`-steps and infinitely many have `> b log n` in
+standard steps, and `Claims.paperNum_<P>_<Q>` fixes the constants of each ratio (28/59, 14/29,
+15/31, 31/64, 20/41). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
+template, `theorem claim_check : Claims.paperNum_P_Q := long_stopping_AL_P_Q_paper_num`, with its
+own axiom audit; `Collatz/LongStopALCor.lean` checks the same for `al_paper_<P>_<Q>`. The check
+was tested to reject a wrong constant and a `sorry`.
+
 ### 7.2 Pipeline
 
 1. **Search.** `scripts/al_vec.c` in `TREE` mode

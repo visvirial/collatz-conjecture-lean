@@ -247,9 +247,15 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   whenever `2P ≤ Q` (`al_paper`). With `γ(14/29) ≥ 6.14316`, `γ_C(14/29) ≥ 9.10882` proved from
   Mathlib's 9-digit bounds on `log 2` and `log 3`, `al_paper_14_29` states Theorem 1.1 as written
   for a `14/29` covering; `scripts/gen_al.py` now also emits `long_stopping_AL_<P>_<Q>_paper`
-  (and `_paper_num` for 14/29, 15/31, 28/59) in `Final` when `2P ≤ Q`, with its own audit. The 14/29 and 28/59
-  assemblies above predate this, so the paper form for them is proved once `Final` is re-assembled
-  (the chunks are unchanged).
+  (and `_paper_num` for 28/59, 14/29, 15/31, 31/64, 20/41) in `Final` when `2P ≤ Q`, with its own
+  audit. The first 14/29 and 28/59 assemblies predate this; the checker 4 runs below prove the
+  paper forms of 14/29, 31/64 and 20/41.
+  The numeric paper forms are also stated by hand in `Collatz/LSA/Claims.lean`, using only
+  `kstepT`, `step`, `Real.log` and `Set.Infinite`. After `Final`, `scripts/al_build.sh` compiles a
+  check file from a fixed template, `theorem claim_check : Claims.paperNum_P_Q :=
+  long_stopping_AL_P_Q_paper_num`, with its own axiom audit, so the kernel confirms that the
+  generated theorem proves the hand-written statement and a reader does not have to read generated
+  code.
   The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3
   (below): `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and
   `long_stopping_AL_15_31_paper_num` (infinitely many `n` with `σ_T(n) > 6.18962 log n` and
