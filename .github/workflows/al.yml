@@ -18,6 +18,11 @@ name: Applegate-Lagarias kernel search
 # these modules (scripts/gen_al.py --leaves / --only). Everything is deterministic, so all runs of a
 # split check see the same modules.
 #
+# Checker 4 (Collatz/LSA/V4.lean, on top of V3) runs exactly the checker 3 jobs (same costs,
+# certificates, chunk modules and shards) but states one compact theorem per block
+# (`∃ x, V4.blk ...`, every leaf checked by `V3.chunkN` as in checker 3), so the K and A oleans that
+# the final assembly imports are several times smaller (no per-leaf declarations or lists).
+#
 # All runs of a split check must be dispatched from the same commit: Lean does not re-check imported
 # theorems, so a chunk olean checked against another version of the checker would be trusted under
 # this one. Every shard artifact therefore carries checker-<shard>.txt (the checker version and a
@@ -62,9 +67,13 @@ on:
         required: true
         default: "2000000"
       checker:
-        description: "kernel checker: 3 = Collatz/LSA/V3.lean (certificates), 2 = V2.lean, 1 = Basic.lean"
+        description: "kernel checker: 4 = Collatz/LSA/V4.lean (V3, compact), 3 = V3.lean (certificates), 2 = V2.lean, 1 = Basic.lean"
         required: true
         default: "2"
+      asm_shards:
+        description: "checker 3, 4: number of jobs for the bottom assembly modules (at most 256)"
+        required: true
+        default: "12"
 
 env:
   P: ${{ inputs.p }}
@@ -73,7 +82,7 @@ env:
   SHARDS: ${{ inputs.shards }}
   BUDGET: ${{ inputs.budget }}
   CHECKER: ${{ inputs.checker }}
-  # checker 3: the closer selection rule of scripts/al_cert.c (the same in all runs of a check) and
+  # checkers 3, 4: the closer selection rule of scripts/al_cert.c (the same in all runs of a check) and
   # the fixed cost of a chunk module in the shard assignment (version 3 cost units)
   AL_CERT_H: "2"
   AL3_MODCOST: "30000"
@@ -87,16 +96,17 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       shards: ${{ steps.s.outputs.shards }}
+      ashards: ${{ steps.s.outputs.ashards }}
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Lean modules
         run: |
-          if [ "$CHECKER" = 3 ]; then
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then
             # the version 3 costs of all leaves (no certificates), the assembly and modules.txt
             gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
             mkdir -p gen
             xz -dc data/al/tree-$P-$Q.txt.xz | ./al_cert $P $Q $AL_CERT_H cost > gen/costs.txt
-            python3 scripts/gen_al.py --checker 3 --costs gen/costs.txt \
+            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt \
               data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
           else
             python3 scripts/gen_al.py --checker $CHECKER data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
@@ -112,9 +122,11 @@ jobs:
         env:
           FIRST: ${{ inputs.first }}
           COUNT: ${{ inputs.count }}
+          ASHARDS: ${{ inputs.asm_shards }}
         run: |
           echo "shards=$(jq -nc --argjson f "$FIRST" --argjson c "$COUNT" --argjson n "$SHARDS" \
             '[range($f; [$f + $c, $n] | min)]')" >> "$GITHUB_OUTPUT"
+          echo "ashards=$(jq -nc --argjson a "$ASHARDS" '[range($a)]')" >> "$GITHUB_OUTPUT"
 
   chunks:
     needs: generate
@@ -140,11 +152,15 @@ jobs:
         run: |
           tar xJf gen.tar.xz
           mkdir -p core/Collatz/LSA out
-          if [ "$CHECKER" = 3 ]; then
-            # the Mathlib-free kernel checker (V3 imports V2)
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then
+            # the Mathlib-free kernel checker (V3 imports V2, V4 imports V3)
             CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean"; V=v3
+            if [ "$CHECKER" = 4 ]; then CK="$CK Collatz/LSA/V4.lean"; V=v4; fi
             lean -o core/Collatz/LSA/V2.olean Collatz/LSA/V2.lean
             LEAN_PATH=$PWD/core lean -o core/Collatz/LSA/V3.olean Collatz/LSA/V3.lean
+            if [ "$CHECKER" = 4 ]; then
+              LEAN_PATH=$PWD/core lean -o core/Collatz/LSA/V4.olean Collatz/LSA/V4.lean
+            fi
             # the same deterministic assignment as scripts/al_build.sh with AL_MODCOST=$AL3_MODCOST
             grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | sort -k2,2nr -k1,1 \
               | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" -v mc="$AL3_MODCOST" '
@@ -152,10 +168,10 @@ jobs:
                   load[best] += $2 + mc; if (best == s) print $1 }' > mine.txt
             # the certificates of the leaves of this shard's modules, and these modules
             gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
-            python3 scripts/gen_al.py --checker 3 --costs gen/costs.txt --leaves mine.txt \
+            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt --leaves mine.txt \
               data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000 > leaves.txt
             ./al_cert $P $Q $AL_CERT_H < leaves.txt > cert.txt
-            python3 scripts/gen_al.py --checker 3 --costs gen/costs.txt --cert cert.txt --only mine.txt \
+            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt --cert cert.txt --only mine.txt \
               data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
             rm leaves.txt cert.txt
           else
@@ -181,7 +197,7 @@ jobs:
       - name: Check the chunk modules of this shard
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          if [ "$CHECKER" = 3 ]; then export AL_MODCOST=$AL3_MODCOST; fi
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then export AL_MODCOST=$AL3_MODCOST; fi
           AL_LEAN_PATH=$PWD/core scripts/al_build.sh gen $TAG out 4 K ${{ matrix.shard }} $SHARDS
       - uses: actions/cache/save@v4
         if: steps.cache.outputs.cache-hit != 'true'
@@ -200,11 +216,70 @@ jobs:
             out/ALGen/${{ env.TAG }}/checker-${{ matrix.shard }}.txt
           retention-days: 30
 
-  assemble:
+  # Checkers 3, 4: the bottom assembly modules (almost all classes; 15/31: 424 modules, 4.8 M classes,
+  # about 6 hours on one runner) are compiled by asm_shards jobs first; the assembly job builds the
+  # rest on top of their oleans. Both kinds of job check the chunk markers of every shard.
+  assemble1:
     needs: [generate, chunks]
     if: >-
-      always() && inputs.assemble && needs.generate.result == 'success' &&
+      always() && inputs.assemble && (inputs.checker == '3' || inputs.checker == '4') &&
+      needs.generate.result == 'success' &&
       (needs.chunks.result == 'success' || needs.chunks.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: true
+      matrix:
+        ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gen
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Free disk space for the checker 3, 4 oleans
+        run: scripts/al_free_disk.sh
+      - name: Build the library up to Collatz.LongStopAL3 (LongStopAL4 for checker 4)
+        run: |
+          lake exe cache get
+          if [ "$CHECKER" = 4 ]; then lake build Collatz.LongStopAL4; else lake build Collatz.LongStopAL3; fi
+      - uses: actions/download-artifact@v4
+        if: needs.chunks.result == 'success'
+        with:
+          pattern: al-*
+          merge-multiple: true
+          path: out/ALGen/${{ env.TAG }}
+      - name: Fetch the shard oleans of the earlier runs, check their checker and the free disk space
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          tar xJf gen.tar.xz
+          scripts/al_asm_check.sh
+      - name: Compile this job's bottom assembly modules
+        run: |
+          # each lean process of an assembly module takes 6-10 GB (the imported library and K
+          # oleans); a runner has 16 GB, so 2 at a time
+          scripts/al_build.sh gen $TAG out 2 A1 ${{ matrix.ashard }} ${{ inputs.asm_shards }}
+          cut -d' ' -f1 "out/mineA-$TAG.txt" | sed 's|\.|/|g; s|^|out/|; s|$|.olean|' > asm-files.txt
+          mkdir -p asm-out && xargs -a asm-files.txt cp -t asm-out
+          ls asm-out | wc -l; du -sh asm-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asm-${{ matrix.ashard }}
+          path: asm-out/*.olean
+          retention-days: 7
+
+  assemble:
+    needs: [generate, chunks, assemble1]
+    if: >-
+      always() && inputs.assemble && needs.generate.result == 'success' &&
+      (needs.chunks.result == 'success' || needs.chunks.result == 'skipped') &&
+      (needs.assemble1.result == 'success' || needs.assemble1.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -217,31 +292,15 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Free disk space for the checker 3 oleans
-        if: env.CHECKER == '3'
-        run: |
-          # The assembly keeps all K oleans and all A oleans until Final (15/31: about 9.1 GB + 9.2 GB,
-          # 1.9 kB per class) next to the toolchain (3.1 GB), Mathlib (8.0 GB in .lake, 0.9 GB in
-          # ~/.cache/mathlib) and the generated sources (0.7 GB). / has about 14 GB free, so remove
-          # software this job does not use, and put out/ on the runner's second disk /mnt if it has
-          # more room than /.
-          df -h / /mnt || true
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
-            /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache /usr/local/share/powershell \
-            /usr/local/share/chromium /usr/local/lib/node_modules /opt/microsoft /opt/google || true
-          sudo docker image prune -af > /dev/null 2>&1 || true
-          ra=$(df -Pk / | awk 'NR==2 {print $4}')
-          if [ -d /mnt ] && [ "$(stat -c %d /mnt)" != "$(stat -c %d /)" ] && \
-             [ "$(df -Pk /mnt | awk 'NR==2 {print $4}')" -gt "$ra" ]; then
-            sudo mkdir -p /mnt/al && sudo chown "$(id -u):$(id -g)" /mnt/al
-            ln -s /mnt/al out
-            echo "out -> /mnt/al"
-          fi
-          df -h / /mnt || true
-      - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3 for checker 3) and LongStopALCor
+      - name: Free disk space for the checker 3, 4 oleans
+        if: env.CHECKER == '3' || env.CHECKER == '4'
+        run: scripts/al_free_disk.sh
+      - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3, 4 for checkers 3, 4) and LongStopALCor
         run: |
           lake exe cache get
-          if [ "$CHECKER" = 3 ]; then
+          if [ "$CHECKER" = 4 ]; then
+            lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopAL3 Collatz.LongStopAL4 Collatz.LongStopALCor
+          elif [ "$CHECKER" = 3 ]; then
             lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopAL3 Collatz.LongStopALCor
           else
             lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopALCor
@@ -252,41 +311,27 @@ jobs:
           pattern: al-*
           merge-multiple: true
           path: out/ALGen/${{ env.TAG }}
-      - name: Download the shard oleans of the earlier runs
-        if: inputs.runs != ''
+      - name: Fetch the shard oleans of the earlier runs, check their checker and the free disk space
         env:
           GH_TOKEN: ${{ github.token }}
           RUNS: ${{ inputs.runs }}
         run: |
-          mkdir -p "out/ALGen/$TAG"
-          # out/dl: on the same disk as out/ALGen (out may be a link to /mnt)
-          for id in $RUNS; do
-            gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'al-*' -D "out/dl/$id"
-          done
-          find out/dl \( -name '*.olean' -o -name 'checker-*.txt' \) -exec mv -n -t "out/ALGen/$TAG" {} +
-          rm -rf out/dl
-          ls "out/ALGen/$TAG" | wc -l
-      - name: Check the checker of every shard and the free disk space
-        run: |
           tar xJf gen.tar.xz
-          if [ "$CHECKER" = 3 ]; then CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean"; V=v3
-          elif [ "$CHECKER" = 1 ]; then CK=Collatz/LSA/Basic.lean; V=v1
-          else CK=Collatz/LSA/V2.lean; V=v2; fi
-          ck="$V $(cat lean-toolchain $CK | sha256sum | cut -c1-64)"
-          echo "checker of this run: $ck"
-          for s in $(seq 0 $((SHARDS - 1))); do
-            f="out/ALGen/$TAG/checker-$s.txt"
-            test -s "$f" || { echo "shard $s: no $f (shard missing, or checked before markers)"; exit 1; }
-            [ "$(cat "$f")" = "$ck" ] || { echo "shard $s was checked with '$(cat "$f")'"; exit 1; }
-          done
-          echo "all $SHARDS shards were checked with this checker"
-          # the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB
-          n=$(xz -dc data/al/tree-$P-$Q.txt.xz | grep -c '^[SL] ')
-          need=$((n * 25 / 10 + 1048576)); avail=$(df -Pk "out/ALGen/$TAG/" | awk 'NR==2 {print $4}')
-          df -h / "out/ALGen/$TAG/"; du -sh "out/ALGen/$TAG/"
-          echo "$n classes: need about $need KiB for the A oleans, $avail KiB available"
-          [ "$avail" -ge "$need" ] || { echo "not enough disk space for the assembly"; exit 1; }
+          scripts/al_asm_check.sh
+      # the bottom assembly oleans of this run's assemble1 jobs (same commit, same checker)
+      - uses: actions/download-artifact@v4
+        if: needs.assemble1.result == 'success'
+        with:
+          pattern: asm-*
+          merge-multiple: true
+          path: out/ALGen/${{ env.TAG }}
       - name: Assemble and audit
         run: |
-          scripts/al_build.sh gen $TAG out 4 A
+          if [ "${{ needs.assemble1.result }}" = success ]; then
+            # every bottom assembly module must come from assemble1 (else it would be rebuilt here)
+            grep -vE '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt \
+              | awk '{ for (i = 3; i <= NF; i++) if ($i ~ /^ALGen\..*\.(A[0-9]+|Final)$/) next; print $1 }' \
+              | while read -r m; do test -s "out/$(echo "$m" | tr . /).olean" || { echo "missing $m"; exit 1; }; done
+          fi
+          scripts/al_build.sh gen $TAG out 2 A
           df -h / "out/ALGen/$TAG/"; du -sh "out/ALGen/$TAG/"

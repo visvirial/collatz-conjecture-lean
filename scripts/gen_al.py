@@ -22,8 +22,8 @@ The generation is deterministic. Hints only steer the kernel search: a wrong hin
 `decide +kernel` fail, never succeed (Collatz.LSA.chunk_sound holds for all hints).
 
 usage: gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
-       gen_al.py --checker 3 [--costs COSTS] [--cert CERT] [--only LIST | --leaves LIST] [--partial]
-                 TREE P Q OUT TAG [BUDGET] [FANIN]
+       gen_al.py --checker 3|4 [--group N] [--costs COSTS] [--cert CERT]
+                 [--only LIST | --leaves LIST] [--partial] TREE P Q OUT TAG [BUDGET] [FANIN]
 
 --checker 2 (the default) emits `V2.chunk` theorems (Collatz/LSA/V2.lean, soundness in
 Collatz/LongStopAL2.lean): the same search, about 2.8 times faster in the kernel. --checker 1 emits
@@ -49,7 +49,18 @@ chunk job the chunk modules of its own shard:
                  only), no assembly and no modules.txt.
 Without --only, leaves without a certificate are an error, unless --partial: then only the chunk
 modules all of whose leaves have one are written (for benchmarks; no assembly).
+
+--checker 4 is checker 3 (the same costs, certificates, packing into chunk modules and shards, the
+same options) with compact theorems (Collatz/LSA/V4.lean, soundness in Collatz/LongStopAL4.lean).
+Every block is cut into its maximal subtrees ("units") with at most N leaves (--group, default
+GROUP4); a unit `r mod 3^m` gets one chunk theorem `V4.Ok P Q r m`, proved by
+`V4.ok_intro x (by decide +kernel)`, where `x` (`block_number`) describes the unit: its shape and,
+for every leaf, its bands (`pack_bands`) and checker 3 certificate. `V4.blk` checks each leaf with
+`V4.chunkR`, i.e. `V3.chunkN` with the arguments of checker 3. The statement holds no list and no
+certificate, so the assembly does not repeat them: a unit is `V4.ok_sound k_m_r`, and an assembly
+module states only its root and every NAME4-th level of splits as theorems (the rest inline).
 """
+import io
 import lzma
 import os
 import sys
@@ -60,6 +71,13 @@ F = 64  # chain fuel, as in Collatz/LongStopAL.lean
 # units per module, which al.yml adds as AL3_MODCOST)
 SCAN3 = 2
 LEAF3 = 0
+FUEL4 = 64  # checker 4: the fuel (maximal depth) of `V4.blk` (fixed in `V4.Ok`, as F = 64)
+# checker 4: at most GROUP4 leaves per chunk theorem (default; option --group). A theorem with more
+# leaves takes less .olean space, but more kernel time: the kernel's caches grow within one
+# declaration (28/59 sample, `lean -o` time relative to one leaf per theorem: 4 leaves +12%,
+# 8 leaves +22%, 16 leaves +33%, whole blocks +70% and up to 6 GB RSS)
+GROUP4 = 8
+NAME4 = 4  # checker 4: assembly declarations at every NAME4-th level of a region
 NODES3 = 25000  # checker 3: at most this many classes (leaves and splits) per assembly module
 # (a 15/31 assembly module of 36697 classes took 133 s and 9.8 GB RSS in `lean -o`, of which about
 # 7 GB is also used by one of 2893 classes: mostly the imported library)
@@ -152,6 +170,17 @@ def cert_number(pm, tok):
     return b.v
 
 
+def pack_bands(ts):
+    """The bands `T_0, T_1, ...` -> `V4.chunkR`'s `T`: the 12-bit digits `T_i + 1`, least
+    significant first (`V4.tl` stops at the first digit 0, with fuel 1024)."""
+    assert len(ts) <= 1024
+    v = 0
+    for i, t in enumerate(ts):
+        assert 0 <= t < 4095, t
+        v |= (t + 1) << (12 * i)
+    return v
+
+
 def read_costs(path):
     """`C r m v2 v3 scan ...` heads (al_cert, with or without `cost`) -> {(r, m): (v2, cost)}."""
     op = lzma.open if path.endswith(".xz") else open
@@ -173,8 +202,9 @@ def read_list(path):
 def main():
     argv = sys.argv[1:]
     checker, certf, partial, costf, onlyf, leavesf = 2, None, False, None, None, None
+    group = GROUP4
     while argv[:1] in (["--checker"], ["--cert"], ["--partial"], ["--costs"], ["--only"],
-                       ["--leaves"]):
+                       ["--leaves"], ["--group"]):
         if argv[0] == "--partial":
             partial = True
             argv = argv[1:]
@@ -187,15 +217,20 @@ def main():
             costf = argv[1]
         elif argv[0] == "--only":
             onlyf = argv[1]
+        elif argv[0] == "--group":
+            group = int(argv[1])
         else:
             leavesf = argv[1]
         argv = argv[2:]
-    if checker not in (1, 2, 3):
-        sys.exit("--checker must be 1, 2 or 3")
-    if checker != 3 and (certf or costf or onlyf or leavesf or partial):
-        sys.exit("--cert, --costs, --only, --leaves and --partial are only used with --checker 3")
-    if checker == 3 and not (certf or costf):
-        sys.exit("--checker 3 needs --costs or --cert")
+    if checker not in (1, 2, 3, 4):
+        sys.exit("--checker must be 1, 2, 3 or 4")
+    c3 = checker in (3, 4)  # certificate checkers (4: checker 3 with compact statements)
+    if not c3 and (certf or costf or onlyf or leavesf or partial):
+        sys.exit("--cert, --costs, --only, --leaves and --partial are only used with --checker 3, 4")
+    if group != GROUP4 and checker != 4:
+        sys.exit("--group is only used with --checker 4")
+    if c3 and not (certf or costf):
+        sys.exit(f"--checker {checker} needs --costs or --cert")
     if (onlyf and leavesf) or ((onlyf or partial) and not certf) or (leavesf and partial):
         sys.exit("--only needs --cert; --leaves excludes --only and --partial")
     tree, P, Q, out, tag = argv[0], int(argv[1]), int(argv[2]), argv[3], argv[4]
@@ -204,10 +239,13 @@ def main():
     # the kernel checker: module of the definitions, its prefix in the statements, soundness
     kmod, kpre, smod = {1: ("Collatz.LSA.Basic", "", "Collatz.LongStopAL"),
                         2: ("Collatz.LSA.V2", "V2.", "Collatz.LongStopAL2"),
-                        3: ("Collatz.LSA.V3", "V3.", "Collatz.LongStopAL3")}[checker]
+                        3: ("Collatz.LSA.V3", "V3.", "Collatz.LongStopAL3"),
+                        4: ("Collatz.LSA.V4", "V4.", "Collatz.LongStopAL4")}[checker]
+    if checker == 4 and F != 64:
+        sys.exit("checker 4: V4.Ok fixes the chain fuel 64")
     S, L = read_tree(tree)
     cert = read_cert(certf) if certf and not leavesf else None
-    if checker == 3:
+    if c3:
         costs = read_costs(costf or certf)
         for v, (w, _) in L.items():
             if v not in costs:
@@ -220,21 +258,23 @@ def main():
         return [(r + j * P3[m], m + 1) for j in range(3)]
 
     # check that the tree is a complete ternary prefix tree over the roots 1, 2 mod 3
-    work, size = {}, {}  # size: number of classes in the subtree
+    work, size, nleaf = {}, {}, {}  # size: number of classes in the subtree, nleaf: of leaves
 
     def walk(node):  # post-order, iterative
         stack = [(node, False)]
         while stack:
             v, done = stack.pop()
             if v in L:
-                work[v] = L[v][0] + 1 if checker != 3 else costs[v][1]
+                work[v] = L[v][0] + 1 if not c3 else costs[v][1]
                 size[v] = 1
+                nleaf[v] = 1
                 continue
             if v not in S:
                 sys.exit(f"class {v} is neither split nor a leaf")
             if done:
                 work[v] = sum(work[c] for c in children(*v))
                 size[v] = 1 + sum(size[c] for c in children(*v))
+                nleaf[v] = sum(nleaf[c] for c in children(*v))
             else:
                 stack.append((v, True))
                 stack.extend((c, False) for c in reversed(children(*v)))
@@ -302,6 +342,49 @@ def main():
                 out.append(v)
         return out
 
+    def units(b):
+        """Checker 4: the roots of the chunk theorems of the block `b` (DFS order): its maximal
+        subtrees with at most `group` leaves."""
+        if checker != 4:
+            return [b]
+        out, stack = [], [b]
+        while stack:
+            v = stack.pop()
+            if nleaf[v] <= group:
+                out.append(v)
+            else:
+                stack.extend(reversed(children(*v)))
+        return out
+
+    def witness(x):
+        """`x` as a Lean term: a numeral, or `V4.join` of 32768-bit digits when it is long."""
+        if x < 1 << 32768:
+            return hex(x)
+        cs = []
+        while x:
+            cs.append(hex(x & ((1 << 32768) - 1)))
+            x >>= 32768
+        return "(V4.join [" + ", ".join(cs) + "])"
+
+    def block_number(b):
+        """The subtree below the block root `b` -> `V4.blk`'s number: a leaf is the bit 0 and the
+        fields of its bands (`pack_bands`) and certificate, a split the bit 1 and the fields of the
+        numbers of its three children."""
+        def rec(v, depth):
+            if depth >= FUEL4:
+                sys.exit(f"block {b}: deeper than the fuel {FUEL4}")
+            x = Bits()
+            if v in S:
+                x.put(1, 1)
+                for c in children(*v):
+                    x.field(rec(c, depth + 1))
+            else:
+                x.put(0, 1)
+                x.field(pack_bands(L[v][1]))
+                x.field(cert[v])
+            return x.v
+        return rec(b, 0)
+
     kof = {}  # block root -> chunk module holding its leaves
     if leavesf:  # the leaf lines of the named chunk modules, in module and DFS order
         want = set(read_list(leavesf))
@@ -319,20 +402,21 @@ def main():
     want = set(read_list(onlyf)) if onlyf else None
     if want is not None and not want <= {f"{pre}.K{i:05d}" for i in range(len(kmods))}:
         sys.exit("--only names a module that is not a chunk module")
-    if checker == 3 and cert is None:  # assembly only: the chunk modules come from --only runs
+    if c3 and cert is None:  # assembly only: the chunk modules come from --only runs
         for i, mod in enumerate(kmods):
             for b in mod:
-                kof[b] = f"{pre}.K{i:05d}"
+                for u in units(b):
+                    kof[u] = f"{pre}.K{i:05d}"
             listing.append((f"{pre}.K{i:05d}", sum(work[b] for b in mod), [kmod]))
     skipped = 0
-    for i, mod in enumerate(kmods if checker != 3 or cert is not None else []):
+    for i, mod in enumerate(kmods if not c3 or cert is not None else []):
         mn = f"K{i:05d}"
         if want is not None:
             if f"{pre}.{mn}" not in want:
                 continue
             if any(v not in cert for b in mod for v in leaves_below(b)):
                 sys.exit(f"chunk module {mn}: a leaf has no certificate")
-        elif checker == 3 and any(v not in cert for b in mod for v in leaves_below(b)):
+        elif c3 and any(v not in cert for b in mod for v in leaves_below(b)):
             if not partial:
                 sys.exit(f"chunk module {mn}: a leaf has no certificate")
             skipped += 1
@@ -340,6 +424,13 @@ def main():
         with open(os.path.join(d, mn + ".lean"), "w") as f:
             f.write(f"import {kmod}\n\n" + head)
             for b in mod:
+                if checker == 4:  # one theorem per unit (subtree) of the block
+                    for u in units(b):
+                        r, m = u
+                        f.write(f"theorem k_{m}_{r} : V4.Ok {P} {Q} {r} {m} :=\n"
+                                f"  V4.ok_intro {witness(block_number(u))} (by decide +kernel)\n")
+                        kof[u] = f"{pre}.{mn}"
+                    continue
                 stack = [b]
                 while stack:
                     v = stack.pop()
@@ -396,16 +487,59 @@ def main():
         return bl, done
 
     amods = []
+    # the classes of the assembly modules: checker 4 has one per block (its root), not the leaves
+    # and splits inside it
+    aleaf = blockset if checker == 4 else L
+    if checker == 4:
+        size = {}
+        stack = [(v, False) for v in roots]
+        while stack:
+            x, exp = stack.pop()
+            if x in blockset:
+                size[x] = 1
+            elif exp:
+                size[x] = 1 + sum(size[c] for c in children(*x))
+            else:
+                stack.append((x, True))
+                stack.extend((c, False) for c in children(*x))
+
+    def emit_region4(f, v, nodes):
+        """Checker 4: the classes `nodes` (post-order) of the region of `v` as few declarations:
+        a theorem for `v` and for the splits at depths divisible by NAME4 below it; the other
+        classes are proved inline (each declaration costs about 470 bytes of .olean)."""
+        depth, named = {v: 0}, set()
+        for x in reversed(nodes):  # parents before children
+            if x == v or (x not in aleaf and depth[x] % NAME4 == 0):
+                named.add(x)
+            if x not in aleaf:
+                for c in children(*x):
+                    depth[c] = depth[x] + 1
+
+        def term(x, top):
+            if x in home or (x in named and not top):
+                return name(x)
+            r, m = x
+            if x in aleaf:
+                return f"V4.ok_sound k_{m}_{r}"
+            a, b, c = (term(y, False) for y in children(r, m))
+            return (f"covered_split (P := {P}) (Q := {Q}) (r := {r}) (M := {P3[m]})\n    ({a})\n"
+                    f"    ({b})\n    ({c})")
+
+        for x in nodes:
+            if x in named:
+                f.write(f"theorem {name(x)} : Covered {P} {Q} {x[0]} {P3[x[1]]} :=\n  {term(x, True)}\n\n")
 
     def assemble(v):
         if v in home:
             return
         bl, done = frontier(v)
-        big = checker == 3 and size[v] - sum(size[x] for x in done) > NODES3
+        big = c3 and size[v] - sum(size[x] for x in done) > NODES3
         if (len({kof[b] for b in bl}) + len({home[x] for x in done}) > fanin or big) \
                 and v not in blockset:
             for c in children(*v):
                 assemble(c)
+            if c3:  # the inner nodes above the bottom modules go into Final
+                return
             bl, done = frontier(v)
         mn = f"A{len(amods):05d}"
         imports = sorted({kof[b] for b in bl} | {home[x] for x in done})
@@ -415,7 +549,7 @@ def main():
             x, exp = stack.pop()
             if x in home:
                 continue
-            if x in L:
+            if x in aleaf:
                 nodes.append(x)
                 continue
             if exp:
@@ -425,8 +559,11 @@ def main():
                 stack.extend((c, False) for c in reversed(children(*x)))
         with open(os.path.join(d, mn + ".lean"), "w") as f:
             f.write(f"import {smod}\n" + "".join(f"import {x}\n" for x in imports) + "\n" + head)
-            for x in nodes:
-                (emit_leaf if x in L else emit_split)(f, x)
+            if checker == 4:
+                emit_region4(f, v, nodes)
+            else:
+                for x in nodes:
+                    (emit_leaf if x in aleaf else emit_split)(f, x)
             f.write("end Collatz.LSA\n")
         for x in nodes:
             home[x] = f"{pre}.{mn}"
@@ -435,7 +572,27 @@ def main():
     for v in roots:
         assemble(v)
     listing.extend(amods)
-    fin = sorted({home[v] for v in roots})
+    # checkers 3, 4: the inner nodes not in an assembly module (few, above the bottom modules) are
+    # proved in Final itself, so only one module imports all K and A oleans (each such import reads
+    # all of them: 15/31 has about 18 GB of K and A oleans, more than a runner's memory)
+    top = []
+    if c3:
+        stack = [(v, False) for v in reversed(roots)]
+        while stack:
+            x, exp = stack.pop()
+            if x in home:
+                continue
+            if exp:
+                top.append(x)
+            else:
+                stack.append((x, True))
+                stack.extend((c, False) for c in reversed(children(*x)))
+        if any(x in L for x in top):
+            sys.exit("a leaf outside the assembly modules")
+        fin = sorted({home[c] for x in top for c in children(*x) if c in home}
+                     | {home[v] for v in roots if v in home}) + [smod]
+    else:
+        fin = sorted({home[v] for v in roots})
     # the paper-form corollaries (Collatz/LongStopALCor.lean): no additive constant, T-steps and
     # standard steps; `al_paper` needs `0 < Q` and `2P <= Q` (true for every ratio run so far; for
     # P/Q > 1/2 nothing is emitted, `al_paper_T` would need its `γ log 31 < 67` side condition),
@@ -472,11 +629,17 @@ info: 'Collatz.LSA.{x}' depends on axioms: [propext, Classical.choice, Quot.soun
 #guard_msgs in
 #print axioms Collatz.LSA.{x}
 """
+    buf = io.StringIO()
+    if top:
+        buf.write("\nset_option maxRecDepth 100000\nset_option maxHeartbeats 0\n\n")
+        for x in top:
+            emit_split(buf, x)
+    top_src = buf.getvalue()
     with open(os.path.join(d, "Final.lean"), "w") as f:
         f.write("".join(f"import {x}\n" for x in fin + ["Collatz.LongStopALCor"]))
         f.write(f"""
 namespace Collatz.LSA
-
+{top_src}
 /-- Infinitely many `n` need `σ(n) ≥ γ log n - c` steps with `γ = {Q}/({Q} log 2 - {P} log 3)`:
 the kernel-run Applegate–Lagarias search with ratio `{P}/{Q}` covers all `3`-adic units. -/
 theorem long_stopping_AL_{P}_{Q} (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧ kstepT^[L + 2] n = 1 ∧
