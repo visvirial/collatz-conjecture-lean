@@ -236,7 +236,9 @@ Run 46343478655 (commit `8759f6a15ec5d05f2fb62fe43ef8e748b3d529e9`, `p = 14`, `q
 `checker = 4`, `shards = 16`, `first = 0`, `count = 16`, `assemble = true`, `asm_shards = 4`, budget
 `2000000`): chunks and assembly in one run from one commit, with no shard oleans of earlier runs.
 
-- generate: 14 min; `leaves=3016916 inner=1508457 chunk_modules=10526 assembly_modules=124`,
+- generate: 14 min; `leaves=3016916 v2=99614855878 v3=6423811558 scan=4608987205 fail=0
+  work_mismatch=0` (the version 3 costs of the tree, from `al_cert 14 29 2 cost`),
+  `leaves=3016916 inner=1508457 chunk_modules=10526 assembly_modules=124`,
   `gen.tar.xz` sha256 `bd3024f4dcb6442d270237e8861478e6091a92fba97ed64910b0d9d449734cbc`;
 - 16 chunk jobs, 78–116 min each, 26.0 runner-hours in total;
 - 4 `assemble1` jobs (the bottom `A` modules), 9–10 min each;

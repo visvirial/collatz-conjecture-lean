@@ -1,0 +1,73 @@
+# Headers of the sampled al_gpu searches of the ratio ladder (Section 'Towards larger ratios' of
+# docs/report/report.tex), run on kanon (RTX 3080) on 2026-11-29 with S2CAP=1 TREE="100000 40"
+# unless noted. One block per output file: file name, '# TREE' and '# done' lines, as written by
+# scripts/al_gpu. 'sample=2000 offset=k' runs every 2000th task starting at k; fail = failed classes.
+# Full trees are not listed here (see PROVENANCE.md).
+
+## ./20-41-D65-noS2CAP.txt
+# TREE P=20 Q=41 D=65 split=12 Lmax=40 Tbig=270 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=73407731710 kernel=213678427 leaves=15346 overW0=0 fail=0 time=82s
+
+## ./16-33-D65-o1-GPU0.txt
+# TREE P=16 Q=33 D=65 split=12 Lmax=40 Tbig=220 W0=100000 mmax=40 sample=2000 offset=1
+# done tasks=49877 stage1=38071714170 kernel=85967639 leaves=2657 overW0=0 fail=0 time=19s
+
+## ./15-31-D62-T200-s200-o0.txt
+# TREE P=15 Q=31 D=62 split=12 Lmax=40 Tbig=200 W0=100000 mmax=40 sample=200 offset=0
+# done tasks=49877 stage1=182097762786 kernel=736681756 leaves=31371 overW0=0 fail=0 time=23s
+
+## ./20-41-D64-T270-s2000-o0.txt
+# TREE P=20 Q=41 D=64 split=12 Lmax=40 Tbig=270 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=35678540766 kernel=211247038 leaves=15274 overW0=0 fail=11 time=282s
+
+## ./31-64-D64-T420-s2000-o0.txt
+# TREE P=31 Q=64 D=64 split=12 Lmax=40 Tbig=420 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=58458803382 kernel=192862709 leaves=14914 overW0=0 fail=0 time=26s
+
+## ./35-72-D65-T480-s2000-o0.txt
+# TREE P=35 Q=72 D=65 split=12 Lmax=40 Tbig=480 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=61533863247 kernel=197719186 leaves=14976 overW0=0 fail=0 time=26s
+
+## ./33-68-D65-T450-s2000-o0.txt
+# TREE P=33 Q=68 D=65 split=12 Lmax=40 Tbig=450 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=59542736574 kernel=194451908 leaves=14920 overW0=0 fail=0 time=25s
+
+## ./24-49-D65-T320-s2000-o0.txt
+# TREE P=24 Q=49 D=65 split=12 Lmax=40 Tbig=320 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=242427947141 kernel=424268776 leaves=20428 overW0=0 fail=0 time=44s
+
+## ./22-45-D65-T300-s2000-o0.txt
+# TREE P=22 Q=45 D=65 split=12 Lmax=40 Tbig=300 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=126011526444 kernel=267071940 leaves=16596 overW0=0 fail=0 time=32s
+
+## ./20-41-D65-T270-s2000-o0.txt
+# TREE P=20 Q=41 D=65 split=12 Lmax=40 Tbig=270 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=73407731710 kernel=213678427 leaves=15346 overW0=0 fail=0 time=27s
+
+## ./19-39-D65-T260-s2000-o0.txt
+# TREE P=19 Q=39 D=65 split=12 Lmax=40 Tbig=260 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=65456457033 kernel=202907146 leaves=15094 overW0=0 fail=0 time=26s
+
+## ./18-37-D65-T250-s2000-o0.txt
+# TREE P=18 Q=37 D=65 split=12 Lmax=40 Tbig=250 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=61617191792 kernel=197033429 leaves=14930 overW0=0 fail=0 time=26s
+
+## ./17-35-D65-T240-s2000-o0.txt
+# TREE P=17 Q=35 D=65 split=12 Lmax=40 Tbig=240 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=62522911035 kernel=193787109 leaves=14872 overW0=0 fail=0 time=26s
+
+## ./16-33-D66-T220-s2000-o0.txt
+# TREE P=16 Q=33 D=66 split=12 Lmax=40 Tbig=220 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=100784920548 kernel=192778257 leaves=14882 overW0=0 fail=0 time=33s
+
+## ./16-33-D65-T220-s2000-o2.txt
+# TREE P=16 Q=33 D=65 split=12 Lmax=40 Tbig=220 W0=100000 mmax=40 sample=2000 offset=2
+# done tasks=49877 stage1=47024232386 kernel=121292148 leaves=3539 overW0=0 fail=0 time=20s
+
+## ./16-33-D65-T220-s2000-o1.txt
+# TREE P=16 Q=33 D=65 split=12 Lmax=40 Tbig=220 W0=100000 mmax=40 sample=2000 offset=1
+# done tasks=49877 stage1=38071714170 kernel=85967639 leaves=2657 overW0=0 fail=0 time=16s
+
+## ./16-33-D65-T220-s2000-o0.txt
+# TREE P=16 Q=33 D=65 split=12 Lmax=40 Tbig=220 W0=100000 mmax=40 sample=2000 offset=0
+# done tasks=49877 stage1=58841824531 kernel=192769260 leaves=14882 overW0=0 fail=0 time=26s

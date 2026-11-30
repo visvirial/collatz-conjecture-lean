@@ -1,7 +1,7 @@
 % A kernel-checked proof of the Applegate--Lagarias lower bound for 3x+1 total stopping times.
 % Technical report, DRAFT. Every number is taken from a file of the repository (cited inline).
-% Items marked \TODO{...} are open. Compiled with Tectonic 0.17.0 (XeTeX engine, user-space
-% binary outside the repository): `tectonic report.tex`. pdflatex/lualatex should also work.
+% Items marked \TODO{...} are open. The committed PDF is compiled with pdflatex (run it three
+% times); Tectonic (`tectonic report.tex`) and lualatex also work.
 \documentclass[11pt]{article}
 
 \usepackage{iftex}
@@ -258,9 +258,11 @@ with $\gamma=\tfrac{29}{29\log2-14\log3}\approx 6.14316$ and
 $c=\tfrac{28\log3}{29}\gamma\approx 6.516$.
 Since $\sigma_\infty(n)$ is unbounded along these $n$, infinitely many distinct $n$ occur. Because
 $\gamma=6.1431616869\ldots>6.14316$, the additive constant is absorbed for large $n$. This gives
-the form stated in~\cite{AL03}: $\sigma_\infty(n)>6.14316\log n$ for infinitely many $n$. That last
-step takes two lines on paper but is \textbf{not} formalized. \TODO{state and prove the corollary
-in the form of~\cite{AL03}; it needs $n\to\infty$ along the sequence.}
+the form stated in~\cite{AL03}: $\sigma_\infty(n)>6.14316\log n$ for infinitely many $n$. This last
+step is formalized too (\code{Collatz/LongStopALCor.lean}): \lean{al_paper} removes the additive
+constant by starting the backward chain at $31$, whose own trajectory is long, and
+\lean{long_stopping_AL_14_29_paper_num} states the bound in the form of~\cite{AL03}, with its
+hand-written counterpart \lean{Claims.paperNum_14_29} (Section~\ref{sec:trust}).
 
 The theorem is the instance $P=14$, $Q=29$ of the generic
 \begin{lstlisting}
@@ -473,12 +475,15 @@ tree & \code{v2steps} & \code{v3steps} & \code{scan} & chunk modules (budget $2\
 \midrule
 $4/9$ & $4\,636\,128$ & $418\,072$ & $366\,676$ & 1\\
 $28/59$ & $4\,275\,524\,136$ & $311\,201\,020$ & $247\,475\,960$ & 538\\
+$14/29$ & $99\,614\,855\,878$ & $6\,423\,811\,558$ & $4\,608\,987\,205$ & 10\,526\\
 $15/31$ & $104\,514\,276\,878$ & $6\,770\,744\,939$ & $4\,848\,495\,457$ & 11\,105\\
+$31/64$ & $107\,560\,039\,093$ & $6\,938\,626\,414$ & $4\,978\,823\,543$ & 11\,383\\
+$20/41$ & $153\,339\,248\,085$ & $9\,923\,948\,518$ & $7\,306\,405\,527$ & 16\,545\\
 \bottomrule
 \end{tabular}
 \end{center}
-The budget is in units of \code{v3steps}${}+2\cdot{}$\code{scan}. \TODO{the version~3 costs of the
-$14/29$ tree are not recorded in the repository.}
+The budget is in units of \code{v3steps}${}+2\cdot{}$\code{scan}. The $14/29$ row is from the
+generate job of run 46343478655 (recorded in \code{data/al/PROVENANCE.md}).
 
 %=====================================================================
 \section{Finding the tree (untrusted)}\label{sec:search}
@@ -524,36 +529,48 @@ masks of the GPU search: \code{scripts/al_gpu_host.c} stops with ``needs $1\le D
 width)'', and \code{scripts/al_gpu.h} notes that $16\cdot3^{37}<2^{64}$, so every residue fits a
 64-bit word for any $D\le64$.
 
-\subsection{Towards larger ratios (in progress)}\label{sec:ladder}
-\noindent\fbox{\parbox{0.95\textwidth}{\textbf{In progress.} The findings of this subsection
-were reported by search runs that are still going on; unlike the rest of this report, they are
-not yet recorded in any file of the repository (\code{data/al/PROVENANCE.md}). \TODO{commit the logs and headers of these searches
-and cite them here.}}}
-
-\medskip
+\subsection{Towards larger ratios}\label{sec:ladder}
 To see how far the method reaches with the present programs, \code{al_gpu} was run on sampled
-tasks of a ladder of ratios between $15/31$ and $1/2$. The findings so far:
+tasks (every $2000$th of the $49\,877$ tasks, offset $0$ unless noted) of a ladder of ratios
+between $15/31$ and $1/2$. The headers of these runs are in \code{data/al/ladder-samples.txt}:
+\begin{center}
+\small
+\begin{tabular}{llrrrrr}
+\toprule
+$P/Q$ & $\gamma$ & $D$ & $T_{\rm big}$ & leaves & kernel steps & failed\\
+\midrule
+$16/33$ & 6.23105 & 65 & 220 & 14\,882 & 192\,769\,260 & 0\\
+$17/35$ & 6.26820 & 65 & 240 & 14\,872 & 193\,787\,109 & 0\\
+$18/37$ & 6.30171 & 65 & 250 & 14\,930 & 197\,033\,429 & 0\\
+$19/39$ & 6.33209 & 65 & 260 & 15\,094 & 202\,907\,146 & 0\\
+$20/41$ & 6.35976 & 64 & 270 & 15\,274 & 211\,247\,038 & 11\\
+$20/41$ & 6.35976 & 65 & 270 & 15\,346 & 213\,678\,427 & 0\\
+$22/45$ & 6.40829 & 65 & 300 & 16\,596 & 267\,071\,940 & 0\\
+$24/49$ & 6.44948 & 65 & 320 & 20\,428 & 424\,268\,776 & 0\\
+$31/64$ & 6.21092 & 64 & 420 & 14\,914 & 192\,862\,709 & 0\\
+$33/68$ & 6.25011 & 65 & 450 & 14\,920 & 194\,451\,908 & 0\\
+$35/72$ & 6.28537 & 65 & 480 & 14\,976 & 197\,719\,186 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+The findings:
 \begin{itemize}
-\item The depth limit of \code{al_gpu} matters. $31/64$ ($\gamma\approx6.21092$) needs $D=64$,
-  the largest depth \code{al_gpu} allows, together with $T_{\rm big}=420$. For the ratios from
-  $16/33$ ($\gamma\approx6.23105$) to $24/49$ ($\gamma\approx6.44948$) the samples need $D=65$,
-  beyond the present limit, so these ratios cannot be searched with \code{al_gpu} without
-  widening its masks.
+\item Depth: $31/64$ needs $D=64$ together with $T_{\rm big}=420$; the ratios from $16/33$ upwards
+  need $D\ge65$ on these samples, which needs the two-word masks of a later \code{al_gpu}
+  (\code{data/al/PROVENANCE.md}, ratio $20/41$).
 \item The stage-1 band has to grow with the ratio: $T_{\rm big}$ must scale roughly like $6.6\,Q$.
-\item A sample that passes (every sampled task closed) does not imply that the full tree passes;
-  only a full search is evidence.
-\item The kernel cost per task, estimated from samples, is flat up to $20/41$ and then grows:
-  relative to the flat level, about $1.4$ times for $22/45$, $2.2$ times for $24/49$ and $7$ times
-  for $27/55$.
+\item A sample that passes does not imply that the full tree passes: the $20/41$ sample passes at
+  $D=65$, $T_{\rm big}=270$, but the full tree needed $D=67$, $T_{\rm big}=300$.
+\item The kernel cost of the sample is flat (about $1.9$--$2.0\cdot10^8$ steps) up to $19/39$ and
+  then grows: about $1.1$ times the flat level for $20/41$, $1.35$ times for $22/45$ and $2.15$
+  times for $24/49$. \TODO{the factor of about $7$ for $27/55$ quoted in an earlier draft is not
+  backed by a file of the repository.}
 \end{itemize}
-The full trees of $31/64$ ($D=64$, $T_{\rm big}=420$) and $20/41$ ($D=67$, $T_{\rm big}=300$, with
-the two-word masks of a later \code{al_gpu}) are committed with their headers and hashes in
-\code{data/al/PROVENANCE.md}. $31/64$ was checked with version~4 entirely on GitHub Actions
-(runs 46359274933 and 46379224610): \lean{long_stopping_AL_31_64_paper_num} gives infinitely
-many $n$ with $\sigma_T(n)>6.21091\log n$ and $\sigma(n)>9.21932\log n$. $20/41$ was checked the same way in one
-run (46384851014): \lean{long_stopping_AL_20_41_paper_num} gives infinitely many $n$ with
-$\sigma_T(n)>6.35975\log n$ and $\sigma(n)>9.46207\log n$. \TODO{record the parameters ($D$,
-$T_{\rm big}$, sample) of each sampled ladder point.}
+The full trees of $31/64$ ($D=64$, $T_{\rm big}=420$) and $20/41$ ($D=67$, $T_{\rm big}=300$)
+are committed with their headers and hashes in \code{data/al/PROVENANCE.md}. Both were checked
+with version~4 entirely on GitHub Actions: $31/64$ in runs 46359274933 and 46379224610, giving
+infinitely many $n$ with $\sigma_T(n)>6.21091\log n$ and $\sigma(n)>9.21932\log n$; $20/41$ in
+run 46384851014, giving $\sigma_T(n)>6.35975\log n$ and $\sigma(n)>9.46207\log n$.
 
 \subsection{The trees}
 \begin{center}
@@ -704,8 +721,9 @@ The design made this harmless:
 \item the assembly can collect oleans from any number of earlier runs.
 \end{itemize}
 For future checks, a run should contain no more jobs than can start within 24 hours.
-\TODO{state the concurrency limit of the account if it can be documented from the run logs; it is
-not recorded in the repository.}
+The concurrency limit of the account is not documented in the repository; from the job start
+and end times (\code{gh run view}), up to $36$ jobs of runs A and B ran at the same time, and
+all $20$ chunk jobs of the $20/41$ run 46384851014 started in the same second.
 
 \subsection{The first checker-3 runs}\label{sec:v3runs}
 Two runs dispatched on 2026-11-29 from commit \code{ef31bec} (the merge of checker~3) checked
@@ -889,7 +907,7 @@ See \code{README.md} (``Results at a glance'') and \code{docs/overview.md} for t
 references; this report does not discuss them further.
 
 %=====================================================================
-\section{Trust base}
+\section{Trust base}\label{sec:trust}
 The following have to be trusted for \lean{long_stopping_AL_14_29}.
 \begin{enumerate}
 \item \textbf{The Lean~4 kernel} (v4.36.0), including the GMP-accelerated \lean{Nat} operations
@@ -898,9 +916,16 @@ The following have to be trusted for \lean{long_stopping_AL_14_29}.
 \item \textbf{The statement}: \lean{kstepT} (\code{Collatz/Defs.lean}), \lean{Real.log}
   (Mathlib), and the text of the theorem in \code{Final.lean}. That text is generated from a
   template by \code{gen_al.py} (Section~\ref{sec:thm}), so a reader has to check that the
-  generated statement says what is claimed. \TODO{add the $14/29$ statement to a hand-written
-  file that the assembly compares with \code{Final}, so that the statement does not exist only in
-  generated code.}
+  generated statement says what is claimed. To make this unnecessary for the numeric paper
+  forms, \code{Collatz/LSA/Claims.lean} states them by hand, using only \lean{kstepT},
+  \lean{step}, \lean{Real.log} and \lean{Set.Infinite} (for example \lean{Claims.paperNum_14_29}
+  says that infinitely many $n$ have $\sigma_T(n)>6.14316\log n$ and infinitely many have
+  $\sigma(n)>9.10882\log n$). After \code{Final}, \code{scripts/al_build.sh} compiles a check file
+  from a fixed template, \lean{theorem claim_check : Claims.paperNum_P_Q :=
+  long_stopping_AL_P_Q_paper_num}, with its own axiom audit, so the kernel confirms that the
+  generated theorem proves the hand-written statement. A reader then has to check
+  \code{Claims.lean}, \code{Defs.lean}/\code{Basic.lean} and the template in \code{al_build.sh},
+  not the generated code. The check was tested to reject a wrong constant and a \code{sorry}.
 \item \textbf{The axioms} \code{propext}, \code{Classical.choice} and \code{Quot.sound}. The
   assembly's \texttt{\#guard\_msgs} audit fails unless \texttt{\#print axioms} prints exactly these
   three for the final theorem. The library itself is audited by \code{lake test}
@@ -962,7 +987,8 @@ item~4 for one instance. Neither has been done for $14/29$.
   \code{scripts/al_build.sh GEN TAG OUT JOBS ALL}, so that every olean that the final theorem
   depends on was produced in this environment. With checker~3 the chunk work should be roughly
   $1/20$ of that with version~1 (factors $2.6$--$3.0$ and about $7$), which makes this feasible
-  on one machine. \TODO{measure the $14/29$ checker-3 cost with \code{al_cert 14 29 2 cost}.}
+  on one machine: the $14/29$ tree costs $6.42\cdot10^9$ \code{v3steps} and $4.61\cdot10^9$
+  \code{scan} (Section~\ref{sec:v3}), and its version~4 chunks took $26$ runner-hours on GitHub.
 \end{enumerate}
 A recheck with checker~3 proves the same theorem from different chunk theorems; to recheck the
 recorded version~1 runs themselves, use \code{--checker 1}.
