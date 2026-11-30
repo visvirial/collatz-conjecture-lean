@@ -67,4 +67,27 @@ if [ "$WHAT" = A ] || [ "$WHAT" = ALL ]; then
   done
   cat "$(obj ALGen.$TAG.Final).log"
   echo "AL assembly for $TAG passed (axiom audit included)"
+  # the generated numeric paper form must prove the hand-written claim of Collatz/LSA/Claims.lean;
+  # the check file comes from this fixed template, not from gen_al.py
+  P=${TAG#T}; Q=${P#*_}; P=${P%_*}
+  if grep -q "^def paperNum_${P}_${Q} " Collatz/LSA/Claims.lean; then
+    C=$OUT/ClaimCheck_$TAG.lean
+    cat > "$C" <<EOF
+import ALGen.$TAG.Final
+import Collatz.LSA.Claims
+
+theorem claim_check : Collatz.LSA.Claims.paperNum_${P}_${Q} :=
+  Collatz.LSA.long_stopping_AL_${P}_${Q}_paper_num
+
+/--
+info: 'claim_check' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms claim_check
+EOF
+    lean "$C" > "$C.log" 2>&1 || { cat "$C.log"; echo "claim check for $TAG FAILED"; exit 1; }
+    echo "claim check for $TAG passed: long_stopping_AL_${P}_${Q}_paper_num proves Claims.paperNum_${P}_${Q} (axiom audit included)"
+  else
+    echo "no hand-written claim for $TAG in Collatz/LSA/Claims.lean"
+  fi
 fi

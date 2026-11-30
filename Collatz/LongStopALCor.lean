@@ -1,4 +1,5 @@
 import Collatz.LongStopAL
+import Collatz.LSA.Claims
 
 /-!
 # The Applegate–Lagarias lower bound in the paper's form
@@ -366,6 +367,14 @@ theorem al_paper_25 :
       {n : ℕ | ∃ t, IsTotalStop n t ∧ alGammaC 2 5 * Real.log n < t}.Infinite :=
   al_paper (units_of_covered (chunk_sound (Or.inl rfl) (by simp) ex25_1)
     (chunk_sound (Or.inr rfl) (by simp) ex25_2)) (by norm_num) (by norm_num)
+
+/-! The numeric paper forms are the hand-written claims of `Collatz/LSA/Claims.lean`; the
+assembly checks the same for the generated `long_stopping_AL_<P>_<Q>_paper_num`. -/
+example (hc : ALCover 28 59) : Claims.paperNum_28_59 := al_paper_28_59 hc
+example (hc : ALCover 14 29) : Claims.paperNum_14_29 := al_paper_14_29 hc
+example (hc : ALCover 15 31) : Claims.paperNum_15_31 := al_paper_15_31 hc
+example (hc : ALCover 31 64) : Claims.paperNum_31_64 := al_paper_31_64 hc
+example (hc : ALCover 20 41) : Claims.paperNum_20_41 := al_paper_20_41 hc
 
 end Collatz.LSA
 

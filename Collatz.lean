@@ -25,6 +25,7 @@ import Collatz.LongStopAL2
 import Collatz.LongStopAL3
 import Collatz.LongStopAL4
 import Collatz.LongStopALCor
+import Collatz.LSA.Claims
 import Collatz.Haar
 import Collatz.Ergodic
 import Collatz.Bernoulli
