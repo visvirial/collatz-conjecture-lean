@@ -393,7 +393,11 @@ times on `28/59` samples; the number encoding adds about 10% (same 72 modules: 1
    bottom level, and the assembly was run locally instead (`data/al/PROVENANCE.md`). Only about
    450 B per leaf of the `K` oleans is the certificate; most of the rest is the elaborated
    `List ℕ` literals in the chunk theorem statements, duplicated in the `A` proof terms. A more
-   compact chunk statement (checker 4) is being developed so that assemblies fit a runner.
+   compact chunk statement (checker 4, `Collatz/LSA/V4.lean`) computes the digit lists from a
+   class and packs the bands into one number, so the `A` modules contain only `ok_sound` applied
+   to the chunk theorems; on `28/59` the `K` oleans shrank from 390 MB to 166 MB and the `A`
+   oleans from 374 MB to 18 MB, at about 19% more kernel time. With it the `14/29` assembly runs
+   on a runner (run 46343478655).
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.
@@ -404,7 +408,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | --- | --- | --- | --- | --- | --- |
 | `4/9` | 4.88 | 188 | 3 | `4.6·10^6` | 46017604665; split-run test 46027927934 + 46028063910 |
 | `28/59` | 5.82 | 132 636 | 2903 | `4.28·10^9` | 46032421992 + 46032440828 (chunks), 46043134239 (assembly) |
-| `14/29` | 6.14316 | 3 016 916 | 67 094 | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly) |
+| `14/29` | 6.14316 | 3 016 916 | 67 094 (checker 1); 10 526 (checker 4) | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly); checker 4: 46343478655 (one run) |
 | `15/31` | 6.18963 | 3 204 682 | 11 105 (checker 3) | `1.05·10^11` (v2 estimate) | 46254585172 (chunks); assembly on a local machine |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
@@ -413,9 +417,10 @@ passed in 5885 s on 16 processes of one local machine.
 
 The 28/59 check took 101 jobs and 22.8 runner-hours. The commands, hashes and run details are
 in `data/al/PROVENANCE.md`. The paper's ratio `14/29` (`γ ≈ 6.14316`, Applegate and Lagarias'
-Theorem 1.1) took 353 jobs and about 529 runner-hours; `long_stopping_AL_14_29` is proved. These
-assemblies predate the paper-form corollary of 7.1, so `long_stopping_AL_14_29_paper(_num)` is
-proved once `Final` is re-assembled from the same chunk oleans.
+Theorem 1.1) took 353 jobs and about 529 runner-hours with checker 1; `long_stopping_AL_14_29` is
+proved. That assembly predates the paper-form corollary of 7.1. The re-check with checker 4 (run
+46343478655: 16 chunk jobs, 4 bottom-assembly jobs and the assembly, 2 h 27 min and 26
+runner-hours, all from one commit) proves `long_stopping_AL_14_29`, `_paper` and `_paper_num`.
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -598,7 +603,7 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 - Not formalized: Tao's theorem that almost all orbits attain almost bounded values (only the
   elementary layer of 9.2 is), the Krasikov–Lagarias exponent 0.84, and the full
   Steiner and Simons–de Weger theorems.
-- `long_stopping_AL_28_59` and `long_stopping_AL_14_29` are proved in generated modules that are checked on GitHub Actions; they
+- `long_stopping_AL_28_59` and `long_stopping_AL_14_29(_paper, _paper_num)` are proved in generated modules that are checked on GitHub Actions; they
   are not part of `lake build` or `lake test`. The evidence is the workflow runs listed in 7.3.
   `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
   machine (too little memory on a runner); its evidence is the chunk run and the local assembly
@@ -648,4 +653,4 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 | Generated chunks `CollatzBig/` | 10 267 chunk modules (about 2 MB of source), assemblies of 24 077 and 17 124 lines |
 | Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules |
 | Kernel certificates | numerals of up to 630 million bits (circuit), 270 million (m-cycles) |
-| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 |
+| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check |

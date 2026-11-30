@@ -230,11 +230,27 @@ assembly; `lean-toolchain`, `Collatz/LSA/`, `Collatz/LongStopAL.lean`, `gen_al.p
 and `al.yml` are identical in both), predate the per-shard checker markers, and the rerun
 46203061226 restored the shards already checked from `actions/cache` instead of recompiling them.
 
-### Planned V3 re-check of 14/29 (superseded by a checker 4 re-check)
+### Re-check of 14/29 with checker 4 (GitHub Actions, one run)
 
-**Re-check with checker 4:** run 46343478655 (commit `8759f6a`, `p = 14`, `q = 29`, `checker = 4`,
-`shards = 16`, `first = 0`, `count = 16`, `assemble = true`, `asm_shards = 4`, budget `2000000`), chunks
-and assembly in one run from one commit; in progress.
+Run 46343478655 (commit `8759f6a15ec5d05f2fb62fe43ef8e748b3d529e9`, `p = 14`, `q = 29`,
+`checker = 4`, `shards = 16`, `first = 0`, `count = 16`, `assemble = true`, `asm_shards = 4`, budget
+`2000000`): chunks and assembly in one run from one commit, with no shard oleans of earlier runs.
+
+- generate: 14 min; `leaves=3016916 inner=1508457 chunk_modules=10526 assembly_modules=124`,
+  `gen.tar.xz` sha256 `bd3024f4dcb6442d270237e8861478e6091a92fba97ed64910b0d9d449734cbc`;
+- 16 chunk jobs, 78–116 min each, 26.0 runner-hours in total;
+- 4 `assemble1` jobs (the bottom `A` modules), 9–10 min each;
+- assembly job 7 min (`Final` itself compiled in about 6 s), checker marker
+  `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`:
+  "AL assembly for T14_29 passed (axiom audit included)".
+
+From dispatch to the end 2 h 27 min. This run proves `Collatz.LSA.long_stopping_AL_14_29`,
+`long_stopping_AL_14_29_paper` and `long_stopping_AL_14_29_paper_num` (infinitely many `n` with
+`σ_T(n) > 6.14316 log n`), each with the `#guard_msgs` axiom audit, from one commit on GitHub
+Actions alone. It supersedes the checker 1 combination above as the evidence for `14/29` (that
+record is kept as written).
+
+### Planned V3 re-check of 14/29 (superseded by the checker 4 re-check above)
 
 **Original plan, on hold pending checker 4 (kept as written).** The `15/31` assembly with checker 3 did not fit a GitHub runner
 (peak memory about 25 GB against 16 GB of RAM; see "Assembly of 15/31 (local)" below), and the

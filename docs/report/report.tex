@@ -106,7 +106,9 @@ search programs, the distributed check and its failure modes, and what remains t
 \paragraph{Status of this draft.} Every number below is taken from a file of the repository or
 from a GitHub Actions run whose id is given; the source is given next to it. Items marked
 \TODO{} are open. Checker version~3 (Section~\ref{sec:v3}) is merged and has passed full checks
-of $4/9$ and $28/59$ on GitHub Actions, but the $14/29$ theorem was checked with version~1 only.
+of $4/9$ and $28/59$ on GitHub Actions. The $14/29$ theorem was first checked with version~1 and
+then re-checked end to end in one GitHub Actions run with version~4 (Section~\ref{sec:v4}), which
+also proves its paper form.
 The ratio $15/31$ (Section~\ref{sec:1531}), beyond the Applegate--Lagarias value, is proved with
 version~3; its chunks were checked on GitHub Actions, but its assembly was run on a local machine,
 because it does not fit the memory of a GitHub runner.
@@ -367,6 +369,22 @@ local machine (\code{data/al/PROVENANCE.md}; \code{docs/overview.md}, \S7.1 and 
 GitHub Actions runs for $14/29$ and the first runs for $4/9$ and $28/59$
 (Section~\ref{sec:results}) used version~1, and \code{gen_al.py --checker 1} regenerates those
 modules byte for byte.
+
+\subsection{Checker version 4: compact statements}\label{sec:v4}
+Version~4 (\code{Collatz/LSA/V4.lean}, soundness \code{Collatz/LongStopAL4.lean}) keeps the
+version~3 search but changes the statements. A chunk theorem states \lean{V4.Ok P Q r m}, which
+says that some packed witness passes \lean{V4.blk}; the digit lists are recomputed from the
+class $(r,m)$ and the bands are packed as 12-bit digits of one number, so no \lean{List} literal
+is elaborated. \code{ok_sound} turns \lean{V4.Ok} into the covering of the class, and the
+assembly modules contain only \code{ok_sound} applied to the chunk theorems. On $28/59$ the chunk
+oleans shrank from $390$\,MB to $166$\,MB and the assembly oleans from $374$\,MB to $18$\,MB, at
+about $19\%$ more kernel time. With it the $14/29$ assembly fits a GitHub runner: run
+46343478655 (commit \code{8759f6a}) checked the $10\,526$ chunk modules in 16 jobs of
+78--116\,min ($26.0$ runner-hours), the bottom assembly modules in 4 jobs and \code{Final} with
+the axiom audit, $2$\,h\,$27$\,min from dispatch to the end (\code{data/al/PROVENANCE.md}). It
+proves \lean{long_stopping_AL_14_29}, \lean{long_stopping_AL_14_29_paper} and
+\lean{long_stopping_AL_14_29_paper_num}. Version~4 is described here, before version~3 in the
+text, only because it is the format of the latest $14/29$ check; it builds on version~3 below.
 
 \subsection{Checker version 3: certificates}\label{sec:v3}
 Version~2 re-runs the whole search: at every edge (a class and one of its child digits) every
@@ -726,6 +744,7 @@ $28/59$ (v1) & 46032421992 + 46032440828 (chunks, 50 shards each); 46043134239 (
 $14/29$ (v1) & 46083436083 + 46083447454 + 46203061226 (chunks); 46217598205 (assembly) & 353 successful chunk jobs & $\approx$529 runner-hours (chunks); assembly 3\,h\,20\,min\\
 $4/9$ (v3) & 46251022619 & 3 & 365\,s\\
 $28/59$ (v3) & 46251033930 & 6 & 6361\,s $\approx$ 1.77 runner-hours\\
+$14/29$ (v4) & 46343478655 (one run) & 16 chunk + 4 + 1 & 26.0 runner-hours (chunks); 2\,h\,27\,min wall\\
 $15/31$ (v3) & 46254585172 (chunks); assembly on a local machine & 16 chunk jobs & 66--140\,min per job; local assembly $16\,503$\,s of \code{lean -o} time\\
 \bottomrule
 \end{tabular}
@@ -750,12 +769,13 @@ ratio & $\gamma$ & leaves & chunk modules & kernel steps & theorem\\
 $2/5$ & 3.94 & -- & 3 theorems in the library & small & \lean{long_stopping_AL_25}, \lean{V2.long_stopping_AL2_25}, \lean{V3.long_stopping_AL3N_25}\\
 $4/9$ & 4.88 & 188 & 3 & $4.6\cdot10^6$ & pipeline test\\
 $28/59$ & 5.82 & 132\,636 & 2903 & $4.28\cdot10^9$ & \lean{Collatz.LSA.long_stopping_AL_28_59}\\
-$14/29$ & 6.14316 & 3\,016\,916 & 67\,094 & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}\\
+$14/29$ & 6.14316 & 3\,016\,916 & 67\,094 (v1); 10\,526 (v4) & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}, \lean{..._paper_num}\\
 $15/31$ & 6.18963 & 3\,204\,682 & 11\,105 (v3) & $1.05\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_15_31}\\
 \bottomrule
 \end{tabular}
 \end{center}
-The CI checks behind the rows up to $14/29$ used checker version~1; $15/31$ used version~3 and a
+The CI checks behind the rows up to $14/29$ used checker version~1, and $14/29$ was re-checked
+with version~4 in one run; $15/31$ used version~3 and a
 local assembly (Section~\ref{sec:1531}). The $4/9$ and $28/59$ instances were
 also checked end to end with version~3 on GitHub Actions (Section~\ref{sec:v3runs}), and $28/59$
 locally with version~2. Sources: \code{docs/overview.md}, \S7.3, and
@@ -794,8 +814,8 @@ touches essentially all of it, and the upper assembly modules and \code{Final} i
 without swap, \code{Final} did not finish in 20\,min. A GitHub runner has $16$\,GB of RAM.
 Only about $450$\,B per leaf of the \code{K} oleans is the certificate; most of the rest is the
 elaborated \code{List} $\mathbb{N}$ literals of the chunk theorem statements, duplicated in the
-\code{A} proof terms. A more compact chunk statement (a checker version~4) is being developed so
-that such assemblies fit a runner.
+\code{A} proof terms. The more compact chunk statement of version~4 (Section~\ref{sec:v4}) was developed for this
+reason; with it the $14/29$ assembly ran on a runner.
 
 The assembly was therefore run on a local machine (AMD Ryzen~9 9950X, 182\,GB RAM, Lean 4.36.0),
 from a checkout of commit \code{ded3cf8} (checker sources and \code{lean-toolchain} identical to
@@ -887,18 +907,18 @@ to the kernel; declarations of imported modules are loaded from their \code{.ole
 \code{scripts/al_build.sh}) this means:
 \begin{itemize}
 \item \emph{Checked by the kernel in the assembly job:} every \code{A} module and \code{Final},
-  i.e.\ every application of \lean{chunk_sound'} (or \lean{V3.chunkN_sound'}) and
+  i.e.\ every application of \lean{chunk_sound'} (or \lean{V3.chunkN_sound'}, or \lean{V4.ok_sound}) and
   \lean{covered_split}, the final theorem and its axiom audit. These declarations are
   type-checked against the \emph{statements} of the imported chunk theorems.
 \item \emph{Not checked in the assembly job:} the chunk theorems themselves, which come from the
   \code{K} oleans in the \code{al-<shard>} artifacts of this and earlier runs; and Mathlib, whose
   oleans are downloaded by \code{lake exe cache get}. The library modules
-  (\code{Collatz.LongStopAL}, \code{LongStopAL2}, \code{LongStopAL3} and their \code{Collatz}
+  (\code{Collatz.LongStopAL}, \code{LongStopAL2}, \code{LongStopAL3}, \code{LongStopAL4} and their \code{Collatz}
   imports) are compiled from source by \code{lake build} on top of these Mathlib oleans.
 \item \emph{Checked once, in another job:} each \code{K} olean was produced by \code{lean -o} in
   a chunk job, which checked its \lean{decide +kernel} proofs. If the shard was restored from the
   Actions cache, it was checked by the chunk job of an earlier run with the same cache key. The
-  chunk jobs compile the checker modules (\code{Basic.lean}, \code{V2.lean}, \code{V3.lean}) from
+  chunk jobs compile the checker modules (\code{Basic.lean}, \code{V2.lean}, \code{V3.lean}, \code{V4.lean}) from
   source; these import nothing from Mathlib.
 \item \emph{Consistency checks, not proofs:} the per-shard checker markers
   (Section~\ref{sec:v3runs}) make the assembly stop if a shard olean was produced with another
@@ -943,13 +963,14 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached
-  in~\cite{Ama21}. The $14/29$ check needed about 529 runner-hours with checker version~1. We have
+  in~\cite{Ama21}. The $14/29$ check needed about 529 runner-hours with checker version~1 and
+  26 with version~4. We have
   not measured how this cost grows towards ratio $1/2$ (depth 74 in~\cite{Ama21}).
 \item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only
-  (Section~\ref{sec:v3runs}), not for $14/29$. For $15/31$ only the chunks were checked on GitHub
+  (Section~\ref{sec:v3runs}); $14/29$ was re-checked end to end with version~4. For $15/31$ only the chunks were checked on GitHub
   Actions; the assembly needs about $25$\,GB of memory, more than a runner has, and was run on a
-  local machine (Section~\ref{sec:1531}). Larger ratios ($31/64$, $20/41$) and a version~3
-  recheck of $14/29$ wait for a more compact chunk statement (checker version~4).
+  local machine (Section~\ref{sec:1531}). Larger ratios ($31/64$, $20/41$) are
+  planned with version~4.
 \item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
   that we sampled need $D=65$ (Section~\ref{sec:ladder}).
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
