@@ -215,9 +215,19 @@ published as a web page without an arXiv identifier, states a lower bound $x^{0.
 number of predecessors below $x$ of a fixed target, from a feasible point of the level-$18$
 Krasikov--Lagarias linear program, and reports a formalization in Lean. We have not checked that
 formalization. A further search (November 2026) for a 2026 preprint by Palmqvist on the
-Krasikov--Lagarias exponent found nothing, so none is cited. \TODO{a more careful check
-(AFP index, Rocq/Coq packages, Lean Zulip, Lagarias' annotated bibliography~\cite{Lag06}) before
-submission.}
+Krasikov--Lagarias exponent found nothing, so none is cited.
+
+A second search (30 November 2026) gave the same picture for the Applegate--Lagarias bound. The
+Collatz Conjecture Challenge (\url{https://ccchallenge.org}), which tracks the formalization of
+about 390 papers of the Collatz literature, lists~\cite{AL03} on its wishlist, not as formalized,
+and lists Krasikov--Lagarias~2003 as ``being formalised''. Several self-published Lean~4
+repositories on GitHub (for example \code{msharpe248/collatz}) and Mazur's preprints report
+formalized Krasikov--Lagarias-type predecessor exponents; we have not checked them, and none of
+them states an Applegate--Lagarias-type bound. On the Lean Zulip we found a conditional no-cycle
+development whose computations use \code{native_decide}, but no kernel-checked bound of this
+kind. Searches of the Isabelle Archive of Formal Proofs and for Coq/Rocq developments found no
+Collatz entry. \TODO{look through the AFP and Rocq package indexes directly, and Lagarias'
+annotated bibliographies~\cite{Lag06}, before submission.}
 
 Large kernel-checked computations have precedents, such as the four-colour theorem in
 Coq~\cite{Gon08} and the Flyspeck proof of the Kepler conjecture~\cite{Hal17}. The present work
