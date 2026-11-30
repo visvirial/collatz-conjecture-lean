@@ -101,7 +101,8 @@ Actions in $353$ jobs, about $529$ runner-hours, and assembled with an axiom aud
 version with compact statements re-checked it in one GitHub Actions run of $26$ runner-hours.
 The same pipeline goes beyond the constant of~\cite{AL03}: for the ratios $15/31$, $31/64$ and
 $20/41$ it proves $\sigma_\infty(n)>c\log n$ for infinitely many $n$ with $c=6.18962$,
-$6.21091$ and $6.35975$. We describe
+$6.21091$ and $6.35975$; for these and $14/29$ the kernel also checks that the generated theorem
+proves a hand-written statement. We describe
 the soundness argument, the kernel checker and three faster or more compact versions (a
 re-encoding that is $2.6$--$3.0$ times faster, a certificate-guided version about $7$ times
 faster again, and a version with compact statements), the
@@ -114,9 +115,10 @@ from a GitHub Actions run whose id is given; the source is given next to it. Ite
 of $4/9$ and $28/59$ on GitHub Actions. The $14/29$ theorem was first checked with version~1 and
 then re-checked end to end in one GitHub Actions run with version~4 (Section~\ref{sec:v4}), which
 also proves its paper form.
-The ratio $15/31$ (Section~\ref{sec:1531}), beyond the Applegate--Lagarias value, is proved with
-version~3; its chunks were checked on GitHub Actions, but its assembly was run on a local machine,
-because it does not fit the memory of a GitHub runner.
+The ratio $15/31$ (Section~\ref{sec:1531}), beyond the Applegate--Lagarias value, was first proved
+with version~3, with the chunks checked on GitHub Actions and the assembly on a local machine
+(it does not fit the memory of a GitHub runner in that format), and then re-checked end to end on
+GitHub Actions with version~4.
 
 %=====================================================================
 \section{Introduction}
@@ -177,7 +179,7 @@ $2/5$ & $3.94163$ & small example in the library (\lean{long_stopping_AL_25}) \\
 $4/9$ & $4.88102$ & pipeline test \\
 $28/59$ & $5.82168$ & first large instance \\
 $14/29$ & $6.14316$ ($6.1431616869\ldots$) & the value of~\cite{AL03} \\
-$15/31$ & $6.18963$ & beyond~\cite{AL03}; proved with checker~3 (Section~\ref{sec:1531}) \\
+$15/31$ & $6.18963$ & beyond~\cite{AL03}; proved with checkers~3 and~4 (Section~\ref{sec:1531}) \\
 $1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21} \\
 \bottomrule
 \end{tabular}
@@ -784,6 +786,7 @@ $4/9$ (v3) & 46251022619 & 3 & 365\,s\\
 $28/59$ (v3) & 46251033930 & 6 & 6361\,s $\approx$ 1.77 runner-hours\\
 $14/29$ (v4) & 46343478655 (one run) & 16 chunk + 4 + 1 & 26.0 runner-hours (chunks); 2\,h\,27\,min wall\\
 $15/31$ (v3) & 46254585172 (chunks); assembly on a local machine & 16 chunk jobs & 66--140\,min per job; local assembly $16\,503$\,s of \code{lean -o} time\\
+$15/31$ (v4) & 46424372631 (one run) & 16 chunk + 4 + 1 & 29.2 runner-hours (chunks); 2\,h\,59\,min wall\\
 $31/64$ (v4) & 46359274933 (one run); 46379224610 (re-assembly) & 16 chunk + 4 + 1; 4 + 1 & 28.3 runner-hours (chunks); 2\,h\,40\,min wall\\
 $20/41$ (v4) & 46384851014 (one run) & 20 chunk + 4 + 1 & 42.7 runner-hours (chunks); 3\,h\,17\,min wall\\
 \bottomrule
@@ -810,7 +813,7 @@ $2/5$ & 3.94 & -- & 3 theorems in the library & small & \lean{long_stopping_AL_2
 $4/9$ & 4.88 & 188 & 3 & $4.6\cdot10^6$ & pipeline test\\
 $28/59$ & 5.82 & 132\,636 & 2903 & $4.28\cdot10^9$ & \lean{Collatz.LSA.long_stopping_AL_28_59}\\
 $14/29$ & 6.14316 & 3\,016\,916 & 67\,094 (v1); 10\,526 (v4) & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}, \lean{..._paper_num}\\
-$15/31$ & 6.18963 & 3\,204\,682 & 11\,105 (v3) & $1.05\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_15_31}\\
+$15/31$ & 6.18963 & 3\,204\,682 & 11\,105 (v3, v4) & $1.05\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_15_31}, \lean{..._paper_num}\\
 $31/64$ & 6.21092 & 3\,268\,316 & 11\,383 (v4) & $1.08\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_31_64}, \lean{..._paper_num}\\
 $20/41$ & 6.35976 & 4\,308\,246 & 16\,545 (v4) & $1.53\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_20_41}, \lean{..._paper_num}\\
 \bottomrule
@@ -818,7 +821,7 @@ $20/41$ & 6.35976 & 4\,308\,246 & 16\,545 (v4) & $1.53\cdot10^{11}$ (v2) & \lean
 \end{center}
 The CI checks behind the rows up to $14/29$ used checker version~1, and $14/29$ was re-checked
 with version~4 in one run; $15/31$ used version~3 and a
-local assembly (Section~\ref{sec:1531}). The $4/9$ and $28/59$ instances were
+local assembly (Section~\ref{sec:1531}), and was then re-checked with version~4 in one run. The $4/9$ and $28/59$ instances were
 also checked end to end with version~3 on GitHub Actions (Section~\ref{sec:v3runs}), and $28/59$
 locally with version~2. Sources: \code{docs/overview.md}, \S7.3, and
 \code{data/al/PROVENANCE.md}.
@@ -874,6 +877,13 @@ are not re-checked, so the result relies on the \code{K} oleans being those prod
 GitHub chunk jobs (downloaded artifacts, markers checked) and on the local build. With at least
 $32$\,GB of RAM the assembly can be reproduced from the artifacts (retained until 2026-12-29) or
 by re-running the chunks. Hashes and timings are in \code{data/al/PROVENANCE.md}.
+
+\paragraph{Re-check with version~4.} Run 46424372631 (commit \code{b991a5e}, \code{checker}
+$=4$, \code{shards} $=16$) checked the chunks and the assembly of $15/31$ in one run, entirely on
+GitHub Actions: generate 15\,min (\code{gen.tar.xz} SHA-256 \code{9740a08a\ldots}, $11\,105$
+chunk modules, $134$ assembly modules), 16 chunk jobs of 85--128\,min ($29.2$ runner-hours), 4
+bottom-assembly jobs of 8--11\,min and the assembly job (6\,min), 2\,h\,59\,min in all. It proves
+the same three theorems, so the local assembly above is no longer needed for the result.
 
 %=====================================================================
 \section{Other results in the repository}
@@ -936,6 +946,9 @@ The following have to be trusted for \lean{long_stopping_AL_14_29}.
   generated theorem proves the hand-written statement. A reader then has to check
   \code{Claims.lean}, \code{Defs.lean}/\code{Basic.lean} and the template in \code{al_build.sh},
   not the generated code. The check was tested to reject a wrong constant and a \code{sorry}.
+  It passed for $14/29$, $15/31$, $31/64$ and $20/41$ in the assembly-only runs 46458128976,
+  46458147570, 46458167008 and 46458186390 at commit \code{b59be9a}, which reuse the chunk
+  oleans of the version~4 runs (1\,h\,03\,min to 1\,h\,19\,min each).
 \item \textbf{The axioms} \code{propext}, \code{Classical.choice} and \code{Quot.sound}. The
   assembly's \texttt{\#guard\_msgs} audit fails unless \texttt{\#print axioms} prints exactly these
   three for the final theorem. The library itself is audited by \code{lake test}
@@ -1017,10 +1030,9 @@ recorded version~1 runs themselves, use \code{--checker 1}.
   26 with version~4. We have
   not measured how this cost grows towards ratio $1/2$ (depth 74 in~\cite{Ama21}).
 \item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only
-  (Section~\ref{sec:v3runs}); $14/29$ was re-checked end to end with version~4. For $15/31$ only the chunks were checked on GitHub
-  Actions; the assembly needs about $25$\,GB of memory, more than a runner has, and was run on a
-  local machine (Section~\ref{sec:1531}). With version~4, $31/64$ and $20/41$ were checked
-  entirely on GitHub Actions.
+  (Section~\ref{sec:v3runs}). With version~3 the $15/31$ assembly needs about $25$\,GB of memory,
+  more than a runner has, and was run on a local machine (Section~\ref{sec:1531}). With
+  version~4, $14/29$, $15/31$, $31/64$ and $20/41$ were checked entirely on GitHub Actions.
 \item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
   that we sampled need $D=65$ (Section~\ref{sec:ladder}).
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for

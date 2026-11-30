@@ -423,6 +423,23 @@ artifacts, markers checked) and on the local build. Anyone with at least 32 GB o
 reproduce the assembly from the artifacts (retained until 2026-12-29) or by re-running the
 chunks.
 
+### Check of 15/31 (GitHub Actions, checker 4)
+
+Run 46424372631 (commit `b991a5e`, `p = 15`, `q = 31`, `checker = 4`, `shards = 16`, `first = 0`,
+`count = 16`, `assemble = true`, `asm_shards = 4`), chunks and assembly in one run from one commit,
+entirely on GitHub Actions. It replaces the local assembly above:
+
+- generate: 15 min; `leaves=3204682 inner=1602340 work=16467735853 chunk_modules=11105
+  assembly_modules=134`, `gen.tar.xz` sha256
+  `9740a08a9de28c318c6692adad3c2b31b8c8c1644f67b0913e703ba6e8967481`;
+- 16 chunk jobs, 85–128 min each, 29.2 runner-hours in total;
+- 4 `assemble1` jobs, 8–11 min each;
+- assembly job 6 min, checker marker
+  `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`:
+  "AL assembly for T15_31 passed (axiom audit included)".
+
+From dispatch to the end 2 h 59 min.
+
 ## Ratio 31/64 (`γ = 1/(log 2 - (31/64) log 3) ≈ 6.21092`)
 
 Header lines:
@@ -571,3 +588,29 @@ From dispatch to the end 3 h 17 min. Its `Final.lean` contains `long_stopping_AL
 axiom audit. `long_stopping_AL_20_41_paper_num`: infinitely many `n` with
 `σ_T(n) > 6.35975 log n` and `σ(n) > 9.46207 log n` (`γ(20/41) = 6.3597555…`,
 `γ_C = 9.4620753…`).
+
+## Claim checks against the hand-written statements
+
+`Collatz/LSA/Claims.lean` states each result by hand (`Claims.paperNum_P_Q`, importing only
+`Collatz.Basic`). From commit `b59be9a` on, `scripts/al_build.sh` compiles after `Final` a file
+`ClaimCheck_T<P>_<Q>.lean` with `theorem claim_check : Collatz.LSA.Claims.paperNum_P_Q :=
+Collatz.LSA.long_stopping_AL_P_Q_paper_num` and a `#guard_msgs` audit that its axioms are exactly
+`[propext, Classical.choice, Quot.sound]`.
+
+Four assembly-only runs at `b59be9a` (`count = 0`, `asm_shards = 4`; the `K` oleans are the
+artifacts of the earlier checker 4 run given in `runs`; generate, the 4 `assemble1` jobs and
+the assembly job run again from this commit):
+
+| ratio | run | `runs` | `gen.tar.xz` sha256 | time |
+|---|---|---|---|---|
+| 14/29 | 46458128976 | 46343478655 | `86863f9a5c49d80702200fe756029a8c45052a062294fbb327dbfa24baf3335c` | 1 h 03 min |
+| 15/31 | 46458147570 | 46424372631 | `7e7d881b0fc87c822e6fc76bf640af710151472f544dcd90ddbeddc4d7677773` | 1 h 11 min |
+| 31/64 | 46458167008 | 46359274933 | `79d11997875449cd6c17fcaa97ec2b7c1db529b449e8d0fdabdb13550d91fb17` | 1 h 11 min |
+| 20/41 | 46458186390 | 46384851014 | `7856ccb53c69082807477fed29cc3ddea6a81125a396bd82b5f753e12e43cde2` | 1 h 19 min |
+
+The generate jobs print the same `leaves`, `work`, `chunk_modules` and `assembly_modules` as the
+original runs; the tarball hashes differ from the originals, but for 14/29 the extracted files
+(127) are identical to those of run 46343478655 (`diff -r`). All four printed
+"AL assembly for T<P>_<Q> passed (axiom audit included)" and
+"claim check for T<P>_<Q> passed: long_stopping_AL_<P>_<Q>_paper_num proves
+Claims.paperNum_<P>_<Q> (axiom audit included)".

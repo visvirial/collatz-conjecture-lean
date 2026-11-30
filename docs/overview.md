@@ -419,7 +419,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `4/9` | 4.88 | 188 | 3 | `4.6·10^6` | 46017604665; split-run test 46027927934 + 46028063910 |
 | `28/59` | 5.82 | 132 636 | 2903 | `4.28·10^9` | 46032421992 + 46032440828 (chunks), 46043134239 (assembly) |
 | `14/29` | 6.14316 | 3 016 916 | 67 094 (checker 1); 10 526 (checker 4) | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly); checker 4: 46343478655 (one run) |
-| `15/31` | 6.18963 | 3 204 682 | 11 105 (checker 3) | `1.05·10^11` (v2 estimate) | 46254585172 (chunks); assembly on a local machine |
+| `15/31` | 6.18963 | 3 204 682 | 11 105 (checkers 3 and 4) | `1.05·10^11` (v2 estimate) | 46254585172 (checker 3 chunks; assembly on a local machine); checker 4: 46424372631 (one run) |
 | `31/64` | 6.21092 | 3 268 316 | 11 383 (checker 4) | `1.08·10^11` (v2 estimate) | 46359274933 (chunks and assembly); 46379224610 (re-assembly with `_paper_num`) |
 | `20/41` | 6.35976 | 4 308 246 | 16 545 (checker 4) | `1.53·10^11` (v2 estimate) | 46384851014 (chunks and assembly) |
 
@@ -454,7 +454,14 @@ generated modules and shard oleans of the GitHub runs, with the checker markers 
 modules and `Final`, 8 in parallel, about 36 min wall clock. The kernel checked every chunk on
 GitHub and every assembly module locally; since Lean does not re-check imported oleans, the result
 relies on the downloaded `K` oleans being those of the GitHub chunk jobs and on the local build.
-Hashes, timings and the trust statement are in `data/al/PROVENANCE.md`.
+Hashes, timings and the trust statement are in `data/al/PROVENANCE.md`. The re-check with checker 4
+(run 46424372631: 16 chunk jobs of 85–128 min, 29.2 runner-hours, the assembly, 2 h 59 min in all)
+proves the same three theorems entirely on GitHub Actions, so the local assembly is no longer needed.
+
+The hand-written claims (7.1) were checked for all four ratios by assembly-only runs at commit
+`b59be9a` that reuse the chunk oleans of the checker 4 runs: 46458128976 (14/29), 46458147570
+(15/31), 46458167008 (31/64) and 46458186390 (20/41), 1 h 03 min to 1 h 19 min each; each printed
+"claim check for T<P>_<Q> passed".
 
 ### 7.4 GPU search
 

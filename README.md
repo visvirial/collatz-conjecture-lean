@@ -43,7 +43,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
 | … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29`, `long_stopping_AL_14_29_paper`, `long_stopping_AL_14_29_paper_num` | Applegate–Lagarias 2003 (Thm 1.1) |
-| Beyond Applegate–Lagarias (ratio 15/31, checker 3; chunks on GitHub Actions, assembly on a local machine): infinitely many `n` with `σ_T(n) > 6.18962 log n` and `σ(n) > 9.18460 log n` | `Collatz.LSA.long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper`, `long_stopping_AL_15_31_paper_num` | extends Applegate–Lagarias 2003 |
+| Beyond Applegate–Lagarias (ratio 15/31; checker 4, entirely on GitHub Actions; earlier checker 3 with a local assembly): infinitely many `n` with `σ_T(n) > 6.18962 log n` and `σ(n) > 9.18460 log n` | `Collatz.LSA.long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper`, `long_stopping_AL_15_31_paper_num` | extends Applegate–Lagarias 2003 |
 | Beyond Applegate–Lagarias (ratio 31/64, checker 4, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > 6.21091 log n` and `σ(n) > 9.21932 log n` | `Collatz.LSA.long_stopping_AL_31_64`, `long_stopping_AL_31_64_paper`, `long_stopping_AL_31_64_paper_num` | extends Applegate–Lagarias 2003 |
 | Beyond Applegate–Lagarias (ratio 20/41, checker 4, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > 6.35975 log n` and `σ(n) > 9.46207 log n` | `Collatz.LSA.long_stopping_AL_20_41`, `long_stopping_AL_20_41_paper`, `long_stopping_AL_20_41_paper_num` | extends Applegate–Lagarias 2003 |
 | Paper form, no additive constant: a `P/Q` covering gives infinitely many `n` with `σ_T(n) > γ log n` (`T`-steps, as in the paper) and `σ(n) > γ_C log n` (standard steps, `γ_C = (P+Q)/(Q log 2 - P log 3)`); for `14/29`: `σ_T(n) > 6.14316 log n`, `σ(n) > 9.10882 log n` | `Collatz.LSA.al_paper`, `al_paper_14_29` (applied to the covering in future `Final` modules as `long_stopping_AL_<P>_<Q>_paper`) | Applegate–Lagarias 2003 (Thm 1.1, as stated) |
@@ -264,7 +264,10 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   `Final`) was run on a local machine, because it needs about 25 GB of memory and a GitHub runner
   has 16 GB (the GitHub assembly run 46267551598 hit the 350 min limit). The more compact chunk
   statement of checker 4 (`Collatz/LSA/V4.lean`) makes assemblies fit a runner: with it `14/29`
-  was re-checked end to end in one GitHub Actions run (46343478655, 2 h 27 min, 26 runner-hours). Details, hashes and the trust
+  was re-checked end to end in one GitHub Actions run (46343478655, 2 h 27 min, 26 runner-hours),
+  and `15/31` too (46424372631, 2 h 59 min, 29.2 runner-hours), so no local assembly is needed.
+  Assembly-only runs at `b59be9a` (46458128976, 46458147570, 46458167008, 46458186390) passed the
+  claim check for 14/29, 15/31, 31/64 and 20/41. Details, hashes and the trust
   statement are in `data/al/PROVENANCE.md`.
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
