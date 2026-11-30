@@ -547,5 +547,25 @@ has sha256 `bdc5fc429e4c84002570ff03a4779c5a8140d9b64fad53bb9f99b9ee6515cee2` (c
 9 923 948 518, scan 7 306 405 527, `fail=0 work_mismatch=0`. `gen_al.py --checker 3 --costs`
 (budget `2·10^6`, fan-in 1000): 4 308 246 leaves, 2 154 122 inner nodes, cost 24 536 759 572
 units, 16 545 chunk modules, 851 assembly modules. The check has not been run:
-`long_stopping_AL_20_41` is not proved. It will use checker 4 (see the note for `31/64`).
+`long_stopping_AL_20_41` was not proved at that point (written before the check; see below).
 
+### Check of 20/41 (GitHub Actions, checker 4)
+
+Run 46384851014 (commit `e0686cb`, `p = 20`, `q = 41`, `checker = 4`, `shards = 20`, `first = 0`,
+`count = 20`, `assemble = true`, `asm_shards = 4`, budget `2000000`), chunks and assembly in one run
+from one commit, entirely on GitHub Actions:
+
+- generate: 19 min; `leaves=4308246 inner=2154122 work=24536759572 chunk_modules=16545
+  assembly_modules=150`, `gen.tar.xz` sha256
+  `f04eeee876de4b6399d94054bbd98fee011853e54d88f26908d47f226825b041`;
+- 20 chunk jobs, 102–158 min each, 42.7 runner-hours in total;
+- 4 `assemble1` jobs, 10–13 min each;
+- assembly job 7 min, checker marker
+  `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`:
+  "AL assembly for T20_41 passed (axiom audit included)".
+
+From dispatch to the end 3 h 17 min. Its `Final.lean` contains `long_stopping_AL_20_41`,
+`long_stopping_AL_20_41_paper` and `long_stopping_AL_20_41_paper_num`, each with its `#guard_msgs`
+axiom audit. `long_stopping_AL_20_41_paper_num`: infinitely many `n` with
+`σ_T(n) > 6.35975 log n` and `σ(n) > 9.46207 log n` (`γ(20/41) = 6.3597555…`,
+`γ_C = 9.4620753…`).

@@ -411,6 +411,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `14/29` | 6.14316 | 3 016 916 | 67 094 (checker 1); 10 526 (checker 4) | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly); checker 4: 46343478655 (one run) |
 | `15/31` | 6.18963 | 3 204 682 | 11 105 (checker 3) | `1.05·10^11` (v2 estimate) | 46254585172 (chunks); assembly on a local machine |
 | `31/64` | 6.21092 | 3 268 316 | 11 383 (checker 4) | `1.08·10^11` (v2 estimate) | 46359274933 (chunks and assembly); 46379224610 (re-assembly with `_paper_num`) |
+| `20/41` | 6.35976 | 4 308 246 | 16 545 (checker 4) | `1.53·10^11` (v2 estimate) | 46384851014 (chunks and assembly) |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
@@ -428,6 +429,10 @@ The ratio `31/64` (`γ ≈ 6.21092`) is proved with checker 4 entirely on GitHub
 proves `long_stopping_AL_31_64` and `_paper`; the assembly-only run 46379224610 re-assembled `Final`
 from the same shard oleans after `al_paper_31_64` was added, and also proves
 `long_stopping_AL_31_64_paper_num` (`σ_T(n) > 6.21091 log n`, `σ(n) > 9.21932 log n`).
+
+The ratio `20/41` (`γ ≈ 6.35976`) is proved the same way in one run, 46384851014 (20 chunk jobs of
+102–158 min, 42.7 runner-hours, the assembly, 3 h 17 min in all): `long_stopping_AL_20_41`,
+`_paper` and `_paper_num` (`σ_T(n) > 6.35975 log n`, `σ(n) > 9.46207 log n`).
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -615,8 +620,8 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
   machine (too little memory on a runner); its evidence is the chunk run and the local assembly
   recorded in `data/al/PROVENANCE.md`.
-- `31/64` is proved with checker 4 entirely on GitHub Actions (7.3). A natural extension is the
-  ratio `20/41` (tree committed; its checker 4 check is running), a larger certificate for the
+- `31/64` and `20/41` are proved with checker 4 entirely on GitHub Actions (7.3). Natural
+  extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
 

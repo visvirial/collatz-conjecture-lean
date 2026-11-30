@@ -97,9 +97,14 @@ search: a ternary prefix tree of $3$-adic residue classes, found by an untrusted
 is cut into $3\,016\,916$ leaves; for each leaf a Boolean checker written for the kernel's
 evaluator re-derives the covering paths, guided by hints whose correctness is never assumed.
 The $67\,094$ generated chunk modules (about $10^{11}$ kernel steps) were checked on GitHub
-Actions in $353$ jobs, about $529$ runner-hours, and assembled with an axiom audit. We describe
-the soundness argument, the kernel checker and two faster versions (a re-encoding that is
-$2.6$--$3.0$ times faster, and a certificate-guided version about $7$ times faster again), the
+Actions in $353$ jobs, about $529$ runner-hours, and assembled with an axiom audit; a later
+version with compact statements re-checked it in one GitHub Actions run of $26$ runner-hours.
+The same pipeline goes beyond the constant of~\cite{AL03}: for the ratios $15/31$, $31/64$ and
+$20/41$ it proves $\sigma_\infty(n)>c\log n$ for infinitely many $n$ with $c=6.18962$,
+$6.21091$ and $6.35975$. We describe
+the soundness argument, the kernel checker and three faster or more compact versions (a
+re-encoding that is $2.6$--$3.0$ times faster, a certificate-guided version about $7$ times
+faster again, and a version with compact statements), the
 search programs, the distributed check and its failure modes, and what remains to be trusted.
 \end{abstract}
 
@@ -545,9 +550,10 @@ The full trees of $31/64$ ($D=64$, $T_{\rm big}=420$) and $20/41$ ($D=67$, $T_{\
 the two-word masks of a later \code{al_gpu}) are committed with their headers and hashes in
 \code{data/al/PROVENANCE.md}. $31/64$ was checked with version~4 entirely on GitHub Actions
 (runs 46359274933 and 46379224610): \lean{long_stopping_AL_31_64_paper_num} gives infinitely
-many $n$ with $\sigma_T(n)>6.21091\log n$ and $\sigma(n)>9.21932\log n$. The check of $20/41$ is
-running. \TODO{record the outcome of $20/41$, and the parameters ($D$, $T_{\rm big}$, sample) of
-each sampled ladder point.}
+many $n$ with $\sigma_T(n)>6.21091\log n$ and $\sigma(n)>9.21932\log n$. $20/41$ was checked the same way in one
+run (46384851014): \lean{long_stopping_AL_20_41_paper_num} gives infinitely many $n$ with
+$\sigma_T(n)>6.35975\log n$ and $\sigma(n)>9.46207\log n$. \TODO{record the parameters ($D$,
+$T_{\rm big}$, sample) of each sampled ladder point.}
 
 \subsection{The trees}
 \begin{center}
@@ -751,6 +757,7 @@ $28/59$ (v3) & 46251033930 & 6 & 6361\,s $\approx$ 1.77 runner-hours\\
 $14/29$ (v4) & 46343478655 (one run) & 16 chunk + 4 + 1 & 26.0 runner-hours (chunks); 2\,h\,27\,min wall\\
 $15/31$ (v3) & 46254585172 (chunks); assembly on a local machine & 16 chunk jobs & 66--140\,min per job; local assembly $16\,503$\,s of \code{lean -o} time\\
 $31/64$ (v4) & 46359274933 (one run); 46379224610 (re-assembly) & 16 chunk + 4 + 1; 4 + 1 & 28.3 runner-hours (chunks); 2\,h\,40\,min wall\\
+$20/41$ (v4) & 46384851014 (one run) & 20 chunk + 4 + 1 & 42.7 runner-hours (chunks); 3\,h\,17\,min wall\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -777,6 +784,7 @@ $28/59$ & 5.82 & 132\,636 & 2903 & $4.28\cdot10^9$ & \lean{Collatz.LSA.long_stop
 $14/29$ & 6.14316 & 3\,016\,916 & 67\,094 (v1); 10\,526 (v4) & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}, \lean{..._paper_num}\\
 $15/31$ & 6.18963 & 3\,204\,682 & 11\,105 (v3) & $1.05\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_15_31}\\
 $31/64$ & 6.21092 & 3\,268\,316 & 11\,383 (v4) & $1.08\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_31_64}, \lean{..._paper_num}\\
+$20/41$ & 6.35976 & 4\,308\,246 & 16\,545 (v4) & $1.53\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_20_41}, \lean{..._paper_num}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -975,8 +983,8 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only
   (Section~\ref{sec:v3runs}); $14/29$ was re-checked end to end with version~4. For $15/31$ only the chunks were checked on GitHub
   Actions; the assembly needs about $25$\,GB of memory, more than a runner has, and was run on a
-  local machine (Section~\ref{sec:1531}). With version~4, $31/64$ was checked entirely on
-  GitHub Actions; $20/41$ is running.
+  local machine (Section~\ref{sec:1531}). With version~4, $31/64$ and $20/41$ were checked
+  entirely on GitHub Actions.
 \item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
   that we sampled need $D=65$ (Section~\ref{sec:ladder}).
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for

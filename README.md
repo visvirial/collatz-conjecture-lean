@@ -19,7 +19,9 @@ search in the Lean kernel (`Collatz.LSA.long_stopping_AL_14_29` and the paper fo
 GitHub Actions run of 2 h 27 min with checker 4; see [Integers reaching 1 and long trajectories](#integers-reaching-1-and-long-trajectories)).
 The same pipeline goes beyond their constant with the ratio `15/31`: `long_stopping_AL_15_31_paper_num`
 gives infinitely many `n` with `σ_T(n) > 6.18962 log n` (`γ(15/31) ≈ 6.18963`), and the ratio `31/64`,
-checked entirely on GitHub Actions, gives `σ_T(n) > 6.21091 log n` (`long_stopping_AL_31_64_paper_num`).
+checked entirely on GitHub Actions, gives `σ_T(n) > 6.21091 log n` (`long_stopping_AL_31_64_paper_num`);
+the largest so far, `20/41`, gives `σ_T(n) > 6.35975 log n` (`long_stopping_AL_20_41_paper_num`, one
+GitHub Actions run of 3 h 17 min).
 
 Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` or `(3n+1)/2`;
 `s_j(n)` (`oddCount j n`) is the number of odd values among `n, T n, …, T^(j-1) n`.
@@ -43,6 +45,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29`, `long_stopping_AL_14_29_paper`, `long_stopping_AL_14_29_paper_num` | Applegate–Lagarias 2003 (Thm 1.1) |
 | Beyond Applegate–Lagarias (ratio 15/31, checker 3; chunks on GitHub Actions, assembly on a local machine): infinitely many `n` with `σ_T(n) > 6.18962 log n` and `σ(n) > 9.18460 log n` | `Collatz.LSA.long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper`, `long_stopping_AL_15_31_paper_num` | extends Applegate–Lagarias 2003 |
 | Beyond Applegate–Lagarias (ratio 31/64, checker 4, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > 6.21091 log n` and `σ(n) > 9.21932 log n` | `Collatz.LSA.long_stopping_AL_31_64`, `long_stopping_AL_31_64_paper`, `long_stopping_AL_31_64_paper_num` | extends Applegate–Lagarias 2003 |
+| Beyond Applegate–Lagarias (ratio 20/41, checker 4, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > 6.35975 log n` and `σ(n) > 9.46207 log n` | `Collatz.LSA.long_stopping_AL_20_41`, `long_stopping_AL_20_41_paper`, `long_stopping_AL_20_41_paper_num` | extends Applegate–Lagarias 2003 |
 | Paper form, no additive constant: a `P/Q` covering gives infinitely many `n` with `σ_T(n) > γ log n` (`T`-steps, as in the paper) and `σ(n) > γ_C log n` (standard steps, `γ_C = (P+Q)/(Q log 2 - P log 3)`); for `14/29`: `σ_T(n) > 6.14316 log n`, `σ(n) > 9.10882 log n` | `Collatz.LSA.al_paper`, `al_paper_14_29` (applied to the covering in future `Final` modules as `long_stopping_AL_<P>_<Q>_paper`) | Applegate–Lagarias 2003 (Thm 1.1, as stated) |
 | Finitely many paradoxical sequences would imply the conjecture | `RozierTerracol.conjecture_of_finite_paradoxical` | Rozier–Terracol 2025 (Cor. 3.3) |
 | Syracuse valuation vectors: affine formula, uniqueness, exact geometric law; `Syrac(ℤ/3^k)` and its compatibility | `TaoSyracuse.affine`, `prob_syrVec_eq`, `Syrac_compat` | Tao 2022 (§1, Lemma 6.2) |
