@@ -539,7 +539,8 @@ CPU-only build of the same algorithm, the GPU contributes a factor of $1.1$--$11
 $D\le64$; earlier versions needed $D\le60$. The bound $64$ is the width of the per-entry bit
 masks of the GPU search: \code{scripts/al_gpu_host.c} stops with ``needs $1\le D\le64$ (the mask
 width)'', and \code{scripts/al_gpu.h} notes that $16\cdot3^{37}<2^{64}$, so every residue fits a
-64-bit word for any $D\le64$.
+64-bit word for any $D\le64$. Commit \code{1fb9ae3} uses two mask words for $D>64$ and allows
+$D\le120$; for $D\le64$ it prints the same lines as the one-word build.
 
 \subsection{Towards larger ratios}\label{sec:ladder}
 To see how far the method reaches with the present programs, \code{al_gpu} was run on sampled
@@ -991,8 +992,8 @@ The evidence that every chunk theorem was checked is therefore the successful ch
 GitHub-hosted runners, plus the integrity of GitHub's artifact store and cache. The $28/59$
 instance has, in addition, been checked end to end on one local machine with checker version~2.
 
-\paragraph{Plan for an end-to-end recheck (not yet run).}\label{sec:trustplan} Either of the following would remove
-item~4 for one instance. Neither has been done for $14/29$.
+\paragraph{End-to-end rechecks.}\label{sec:trustplan} Either of the following removes
+item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
 \begin{enumerate}
 \item \emph{Replay with \code{lean4checker}.} Build the assembly as in \code{al.yml}, then run
   \code{lean4checker} (the tool that replays the declarations of \code{.olean} files through the
@@ -1002,8 +1003,23 @@ item~4 for one instance. Neither has been done for $14/29$.
   re-sent to the kernel. The replay of the $67\,094$ chunk modules costs about as much as
   checking them (about $10^{11}$ kernel steps with version~1), so it has to be sharded too: replay
   the \code{K} modules of each shard in a job of its own, then the \code{A} modules and
-  \code{Final}. \TODO{check that \code{lean4checker} for v4.36.0 can replay single modules, and
-  its memory use per module.}
+  \code{Final}.
+
+  \emph{Done for $14/29$ (checker~4).} The v4.36.0 toolchain ships this tool as
+  \code{leanchecker}; given a module name it replays the declarations of that module through the
+  kernel, against its imports loaded from their oleans. We downloaded the $10\,526$ \code{K}
+  oleans (artifacts \code{al-0} \ldots{} \code{al-15}) and the $124$ \code{A} oleans
+  (\code{asm-0} \ldots{} \code{asm-3}) of run 46343478655 and replayed every one of them with
+  \code{leanchecker}, one process per module: $3\,700$ \code{K} modules on one machine (14
+  processes) and the other $6\,826$ and all \code{A} modules on another (8 and 2 processes). All
+  $10\,650$ replays exited with status~0 and printed nothing; a \code{K} module took up to
+  $94$\,s (in total $98$ CPU-hours, about $0.55$\,GB each), an \code{A} module up to $27$\,s
+  ($1208$\,s in total). \code{Final} was then compiled from the \code{gen} artifact of that run
+  ($4$\,s) and replayed ($10$\,s), and the claim check against \lean{Claims.paperNum_14_29}
+  passed. The chunk modules import only the checker modules (no Mathlib); the library and
+  Mathlib oleans that the \code{A} modules import were taken from the local build and were not
+  replayed. So for $14/29$ the chunk theorems no longer rest on the GitHub chunk jobs alone: they
+  were checked a second time, from the downloaded oleans, on our own machines.
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
@@ -1021,8 +1037,9 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \begin{itemize}
 \item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
-\item Imported \code{.olean} files are trusted (item~4 of the trust base), and $14/29$ has not
-  been rechecked end to end locally.
+\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $14/29$ the
+  \code{K} and \code{A} oleans of the version~4 run were replayed locally with
+  \code{leanchecker} (Section~\ref{sec:trustplan}); the other ratios have not been replayed.
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached
@@ -1033,8 +1050,8 @@ recorded version~1 runs themselves, use \code{--checker 1}.
   (Section~\ref{sec:v3runs}). With version~3 the $15/31$ assembly needs about $25$\,GB of memory,
   more than a runner has, and was run on a local machine (Section~\ref{sec:1531}). With
   version~4, $14/29$, $15/31$, $31/64$ and $20/41$ were checked entirely on GitHub Actions.
-\item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
-  that we sampled need $D=65$ (Section~\ref{sec:ladder}).
+\item The ratios from $16/33$ upwards that we sampled need $D\ge65$ (Section~\ref{sec:ladder});
+  \code{al_gpu} allows $D\le120$ since commit \code{1fb9ae3}, and the search time grows with $D$.
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
   30 days: those of runs 46083436083, 46083447454 and 46203061226 expire between 2026-12-28 and 2026-12-29 (GitHub API, checked on 2026-11-29; none
   had expired).

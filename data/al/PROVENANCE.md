@@ -614,3 +614,31 @@ original runs; the tarball hashes differ from the originals, but for 14/29 the e
 "AL assembly for T<P>_<Q> passed (axiom audit included)" and
 "claim check for T<P>_<Q> passed: long_stopping_AL_<P>_<Q>_paper_num proves
 Claims.paperNum_<P>_<Q> (axiom audit included)".
+
+## Replay of 14/29 (checker 4) with `leanchecker`
+
+The v4.36.0 toolchain ships `leanchecker` (lean4checker): `leanchecker M` loads the imports of `M`
+from their oleans and sends every declaration of `M` to the kernel again. On 2026-11-30/12-01 the
+oleans of run 46343478655 were downloaded (`gh run download`: `al-0` … `al-15`, 10 526 `K` oleans,
+and `asm-0` … `asm-3`, 124 `A` oleans) and replayed, one `leanchecker` process per module, with
+the toolchain `leanprover/lean4:v4.36.0`:
+
+- `K00000` … `K03699` on `kanon` (14 processes), `K03700` … `K10525` on a local machine (8
+  processes); all 10 526 exited with status 0 and printed nothing; up to 94 s per module, 98
+  CPU-hours in total, about 0.55 GB per process. The `K` modules import only the checker modules
+  `Collatz.LSA.*` (no Mathlib);
+- the 124 `A` modules on the local machine (2 processes, `LEAN_PATH` of `lake env` at commit
+  `3c1111c` plus the downloaded oleans): all exited with status 0 and printed nothing; up to 27 s,
+  1208 s in total;
+- `Final` compiled from the run's `gen.tar.xz` (sha256 `bd3024f4…`) with `lean -o` (4 s, empty
+  log, so its `#guard_msgs` audits passed; `Final.olean` sha256
+  `5c5459344d545ba8fa07b48a7ff5f091e0a97463b8d3b1597152820be28b4dc9`), then replayed with
+  `leanchecker` (10 s, status 0);
+- the claim check file of `scripts/al_build.sh` for `T14_29` (`claim_check :
+  Claims.paperNum_14_29` with its axiom audit) compiled with an empty log.
+
+What this adds. The chunk and assembly theorems of the 14/29 checker 4 run were checked by the
+kernel a second time, on our own machines, from the oleans GitHub produced. Not replayed: the
+library and Mathlib oleans (the library built locally by `lake build`, Mathlib from
+`lake exe cache get`).
+

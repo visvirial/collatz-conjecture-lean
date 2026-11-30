@@ -463,6 +463,11 @@ The hand-written claims (7.1) were checked for all four ratios by assembly-only 
 (15/31), 46458167008 (31/64) and 46458186390 (20/41), 1 h 03 min to 1 h 19 min each; each printed
 "claim check for T<P>_<Q> passed".
 
+The `K` and `A` oleans of the 14/29 checker 4 run (46343478655) were also replayed locally with
+`leanchecker` (lean4checker, shipped with the toolchain): all 10 526 `K` and 124 `A` modules and
+`Final` passed (98 CPU-hours for the `K` modules), and so did the claim check
+(`data/al/PROVENANCE.md`, "Replay of 14/29").
+
 ### 7.4 GPU search
 
 The stage 1 of `al_vec` is repeated at every split depth: a class and each of its descendants are
