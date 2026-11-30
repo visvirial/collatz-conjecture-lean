@@ -464,7 +464,7 @@ below the 350 min job limit. The certificates and modules of shard 0 (203 841 le
 231 MB of module text) took 108 s on 4 threads (`al_cert` again `work_mismatch=0`), and six of its
 modules (cost 0.27-2.0·10^6) passed `lean -o` in 2.3-19.0 s each, one process at a time.
 The assembly keeps about 1.9 kB per class (4 902 473 classes, about 9.3 GB of `A` oleans) next to
-the `K` oleans, as for `15/31`. `long_stopping_AL_31_64` has not been checked.
+the `K` oleans, as for `15/31`. `long_stopping_AL_31_64` has not been checked (written before the check; see "Check of 31/64" below).
 
 **Note (after the `15/31` check).** The `15/31` assembly needed about 25 GB of memory and did not
 fit a GitHub runner (see "Assembly of 15/31 (local)"); a `31/64` assembly in the same format would
@@ -484,6 +484,30 @@ from the same commit, so that a failed assembly does not lose the chunk artifact
    `assemble = true` and `runs` = the id of run 1.
 
 Preferably the checker 3 assembly on a runner is tried on `4/9` first.
+
+### Check of 31/64 (GitHub Actions, checker 4)
+
+Two runs, all on GitHub Actions; no local computation.
+
+1. Run 46359274933 (commit `438856c`, `p = 31`, `q = 64`, `checker = 4`, `shards = 16`, `first = 0`,
+   `count = 16`, `assemble = true`, `asm_shards = 4`, budget `2000000`): generate 15 min
+   (`leaves=3268316 inner=1634157 work=16896273500 chunk_modules=11383 assembly_modules=134`,
+   `gen.tar.xz` sha256 `4f8ab2b1ac1c55b62ec6201d36b03052b9e1816178932d2dad7e4dcb429a0ef1`); 16 chunk
+   jobs of 81–127 min, 28.3 runner-hours in total; 4 `assemble1` jobs of 7–11 min; assembly job
+   6.5 min, checker marker `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`:
+   "AL assembly for T31_64 passed (axiom audit included)". 2 h 40 min from dispatch to the end.
+   This proves `long_stopping_AL_31_64` and `long_stopping_AL_31_64_paper` (with `alGamma 31 64`).
+2. Run 46379224610 (commit `e0686cb`, which adds `al_paper_31_64` to `Collatz/LongStopALCor.lean`
+   and the numeric constants to `gen_al.py`; `count = 0`, `runs = 46359274933`, the other inputs as
+   in run 1): the assembly only, from the shard oleans of run 1 (markers checked). The chunk
+   modules are the same (`gen_al.py` changed only the text of `Final`); generate 15 min
+   (`gen.tar.xz` sha256 `a3088276c754e4832deeee77a2ecd46954e8b545db91c2cc9e35c240df11c6e7`),
+   4 `assemble1` jobs of 9–12 min, assembly job 9 min: "AL assembly for T31_64 passed (axiom audit
+   included)". Its `Final.lean` contains `long_stopping_AL_31_64`, `_paper` and `_paper_num`, each
+   with its `#guard_msgs` axiom audit.
+
+`long_stopping_AL_31_64_paper_num`: infinitely many `n` with `σ_T(n) > 6.21091 log n` and
+`σ(n) > 9.21932 log n` (`γ(31/64) = 6.2109157…`, `γ_C = 9.2193280…`).
 
 ## Ratio 20/41 (`γ = 1/(log 2 - (20/41) log 3) ≈ 6.35976`)
 

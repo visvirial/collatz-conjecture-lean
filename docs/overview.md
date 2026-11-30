@@ -410,6 +410,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `28/59` | 5.82 | 132 636 | 2903 | `4.28·10^9` | 46032421992 + 46032440828 (chunks), 46043134239 (assembly) |
 | `14/29` | 6.14316 | 3 016 916 | 67 094 (checker 1); 10 526 (checker 4) | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly); checker 4: 46343478655 (one run) |
 | `15/31` | 6.18963 | 3 204 682 | 11 105 (checker 3) | `1.05·10^11` (v2 estimate) | 46254585172 (chunks); assembly on a local machine |
+| `31/64` | 6.21092 | 3 268 316 | 11 383 (checker 4) | `1.08·10^11` (v2 estimate) | 46359274933 (chunks and assembly); 46379224610 (re-assembly with `_paper_num`) |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
@@ -421,6 +422,12 @@ Theorem 1.1) took 353 jobs and about 529 runner-hours with checker 1; `long_stop
 proved. That assembly predates the paper-form corollary of 7.1. The re-check with checker 4 (run
 46343478655: 16 chunk jobs, 4 bottom-assembly jobs and the assembly, 2 h 27 min and 26
 runner-hours, all from one commit) proves `long_stopping_AL_14_29`, `_paper` and `_paper_num`.
+
+The ratio `31/64` (`γ ≈ 6.21092`) is proved with checker 4 entirely on GitHub Actions: run
+46359274933 (16 chunk jobs of 81–127 min, 28.3 runner-hours, the assembly, 2 h 40 min in all)
+proves `long_stopping_AL_31_64` and `_paper`; the assembly-only run 46379224610 re-assembled `Final`
+from the same shard oleans after `al_paper_31_64` was added, and also proves
+`long_stopping_AL_31_64_paper_num` (`σ_T(n) > 6.21091 log n`, `σ(n) > 9.21932 log n`).
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -608,8 +615,8 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
   machine (too little memory on a runner); its evidence is the chunk run and the local assembly
   recorded in `data/al/PROVENANCE.md`.
-- Natural extensions are the ratios `31/64` and `20/41` (trees committed, not yet checked; planned
-  with checker 4), a larger certificate for the
+- `31/64` is proved with checker 4 entirely on GitHub Actions (7.3). A natural extension is the
+  ratio `20/41` (tree committed; its checker 4 check is running), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
 
