@@ -14,7 +14,8 @@ if [ -n "${RUNS:-}" ]; then
   rm -rf out/dl
   ls "out/ALGen/$TAG" | wc -l
 fi
-if [ "$CHECKER" = 3 ]; then CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean"; V=v3
+if [ "$CHECKER" = 4 ]; then CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean Collatz/LSA/V4.lean"; V=v4
+elif [ "$CHECKER" = 3 ]; then CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean"; V=v3
 elif [ "$CHECKER" = 1 ]; then CK=Collatz/LSA/Basic.lean; V=v1
 else CK=Collatz/LSA/V2.lean; V=v2; fi
 ck="$V $(cat lean-toolchain $CK | sha256sum | cut -c1-64)"
@@ -26,6 +27,7 @@ for s in $(seq 0 $((SHARDS - 1))); do
 done
 echo "all $SHARDS shards were checked with this checker"
 # the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB
+# (checker 4: one class per block, so far less; the same bound is kept)
 n=$(xz -dc data/al/tree-$P-$Q.txt.xz | grep -c '^[SL] ')
 need=$((n * 25 / 10 + 1048576)); avail=$(df -Pk "out/ALGen/$TAG/" | awk 'NR==2 {print $4}')
 df -h / "out/ALGen/$TAG/"; du -sh "out/ALGen/$TAG/"

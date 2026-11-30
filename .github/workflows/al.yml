@@ -18,6 +18,11 @@ name: Applegate-Lagarias kernel search
 # these modules (scripts/gen_al.py --leaves / --only). Everything is deterministic, so all runs of a
 # split check see the same modules.
 #
+# Checker 4 (Collatz/LSA/V4.lean, on top of V3) runs exactly the checker 3 jobs (same costs,
+# certificates, chunk modules and shards) but states one compact theorem per block
+# (`∃ x, V4.blk ...`, every leaf checked by `V3.chunkN` as in checker 3), so the K and A oleans that
+# the final assembly imports are several times smaller (no per-leaf declarations or lists).
+#
 # All runs of a split check must be dispatched from the same commit: Lean does not re-check imported
 # theorems, so a chunk olean checked against another version of the checker would be trusted under
 # this one. Every shard artifact therefore carries checker-<shard>.txt (the checker version and a
@@ -62,11 +67,11 @@ on:
         required: true
         default: "2000000"
       checker:
-        description: "kernel checker: 3 = Collatz/LSA/V3.lean (certificates), 2 = V2.lean, 1 = Basic.lean"
+        description: "kernel checker: 4 = Collatz/LSA/V4.lean (V3, compact), 3 = V3.lean (certificates), 2 = V2.lean, 1 = Basic.lean"
         required: true
         default: "2"
       asm_shards:
-        description: "checker 3: number of jobs for the bottom assembly modules (at most 256)"
+        description: "checker 3, 4: number of jobs for the bottom assembly modules (at most 256)"
         required: true
         default: "12"
 
@@ -77,7 +82,7 @@ env:
   SHARDS: ${{ inputs.shards }}
   BUDGET: ${{ inputs.budget }}
   CHECKER: ${{ inputs.checker }}
-  # checker 3: the closer selection rule of scripts/al_cert.c (the same in all runs of a check) and
+  # checkers 3, 4: the closer selection rule of scripts/al_cert.c (the same in all runs of a check) and
   # the fixed cost of a chunk module in the shard assignment (version 3 cost units)
   AL_CERT_H: "2"
   AL3_MODCOST: "30000"
@@ -96,12 +101,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate the Lean modules
         run: |
-          if [ "$CHECKER" = 3 ]; then
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then
             # the version 3 costs of all leaves (no certificates), the assembly and modules.txt
             gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
             mkdir -p gen
             xz -dc data/al/tree-$P-$Q.txt.xz | ./al_cert $P $Q $AL_CERT_H cost > gen/costs.txt
-            python3 scripts/gen_al.py --checker 3 --costs gen/costs.txt \
+            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt \
               data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
           else
             python3 scripts/gen_al.py --checker $CHECKER data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
@@ -147,11 +152,15 @@ jobs:
         run: |
           tar xJf gen.tar.xz
           mkdir -p core/Collatz/LSA out
-          if [ "$CHECKER" = 3 ]; then
-            # the Mathlib-free kernel checker (V3 imports V2)
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then
+            # the Mathlib-free kernel checker (V3 imports V2, V4 imports V3)
             CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean"; V=v3
+            if [ "$CHECKER" = 4 ]; then CK="$CK Collatz/LSA/V4.lean"; V=v4; fi
             lean -o core/Collatz/LSA/V2.olean Collatz/LSA/V2.lean
             LEAN_PATH=$PWD/core lean -o core/Collatz/LSA/V3.olean Collatz/LSA/V3.lean
+            if [ "$CHECKER" = 4 ]; then
+              LEAN_PATH=$PWD/core lean -o core/Collatz/LSA/V4.olean Collatz/LSA/V4.lean
+            fi
             # the same deterministic assignment as scripts/al_build.sh with AL_MODCOST=$AL3_MODCOST
             grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | sort -k2,2nr -k1,1 \
               | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" -v mc="$AL3_MODCOST" '
@@ -159,10 +168,10 @@ jobs:
                   load[best] += $2 + mc; if (best == s) print $1 }' > mine.txt
             # the certificates of the leaves of this shard's modules, and these modules
             gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
-            python3 scripts/gen_al.py --checker 3 --costs gen/costs.txt --leaves mine.txt \
+            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt --leaves mine.txt \
               data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000 > leaves.txt
             ./al_cert $P $Q $AL_CERT_H < leaves.txt > cert.txt
-            python3 scripts/gen_al.py --checker 3 --costs gen/costs.txt --cert cert.txt --only mine.txt \
+            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt --cert cert.txt --only mine.txt \
               data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
             rm leaves.txt cert.txt
           else
@@ -188,7 +197,7 @@ jobs:
       - name: Check the chunk modules of this shard
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          if [ "$CHECKER" = 3 ]; then export AL_MODCOST=$AL3_MODCOST; fi
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then export AL_MODCOST=$AL3_MODCOST; fi
           AL_LEAN_PATH=$PWD/core scripts/al_build.sh gen $TAG out 4 K ${{ matrix.shard }} $SHARDS
       - uses: actions/cache/save@v4
         if: steps.cache.outputs.cache-hit != 'true'
@@ -207,13 +216,14 @@ jobs:
             out/ALGen/${{ env.TAG }}/checker-${{ matrix.shard }}.txt
           retention-days: 30
 
-  # Checker 3: the bottom assembly modules (almost all classes; 15/31: 424 modules, 4.8 M classes,
+  # Checkers 3, 4: the bottom assembly modules (almost all classes; 15/31: 424 modules, 4.8 M classes,
   # about 6 hours on one runner) are compiled by asm_shards jobs first; the assembly job builds the
   # rest on top of their oleans. Both kinds of job check the chunk markers of every shard.
   assemble1:
     needs: [generate, chunks]
     if: >-
-      always() && inputs.assemble && inputs.checker == '3' && needs.generate.result == 'success' &&
+      always() && inputs.assemble && (inputs.checker == '3' || inputs.checker == '4') &&
+      needs.generate.result == 'success' &&
       (needs.chunks.result == 'success' || needs.chunks.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -231,12 +241,12 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Free disk space for the checker 3 oleans
+      - name: Free disk space for the checker 3, 4 oleans
         run: scripts/al_free_disk.sh
-      - name: Build the library up to Collatz.LongStopAL3
+      - name: Build the library up to Collatz.LongStopAL3 (LongStopAL4 for checker 4)
         run: |
           lake exe cache get
-          lake build Collatz.LongStopAL3
+          if [ "$CHECKER" = 4 ]; then lake build Collatz.LongStopAL4; else lake build Collatz.LongStopAL3; fi
       - uses: actions/download-artifact@v4
         if: needs.chunks.result == 'success'
         with:
@@ -282,13 +292,15 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Free disk space for the checker 3 oleans
-        if: env.CHECKER == '3'
+      - name: Free disk space for the checker 3, 4 oleans
+        if: env.CHECKER == '3' || env.CHECKER == '4'
         run: scripts/al_free_disk.sh
-      - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3 for checker 3) and LongStopALCor
+      - name: Build the library up to Collatz.LongStopAL2 (LongStopAL3, 4 for checkers 3, 4) and LongStopALCor
         run: |
           lake exe cache get
-          if [ "$CHECKER" = 3 ]; then
+          if [ "$CHECKER" = 4 ]; then
+            lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopAL3 Collatz.LongStopAL4 Collatz.LongStopALCor
+          elif [ "$CHECKER" = 3 ]; then
             lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopAL3 Collatz.LongStopALCor
           else
             lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopALCor
