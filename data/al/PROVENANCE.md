@@ -64,6 +64,36 @@ committed trees (`H = 2`):
 
 (budget and module costs in units of `v3steps + 2·scan`; all leaves `work_mismatch = 0`.)
 
+Version 4 (`--checker 4 [--group N]`, default `N = 8`, `checker: "4"` in `al.yml`;
+`Collatz/LSA/V4.lean`, soundness in `Collatz/LongStopAL4.lean`) checks every leaf exactly as
+version 3, with the same bands and the same `al_cert` certificate: a leaf `r mod 3^m` is checked by
+`V3.chunkN P Q 64 (r % 3) js Ts n` through `V4.chunkR`, which computes `r % 3` and the `m - 1` further
+base-3 digits `js` from `(r, m)`, checks `r < 3^m` and `r % 3 ≠ 0`, and unpacks the bands from 12-bit
+digits. Only the statements differ. Each version 3 block is cut into maximal subtrees ("units") of
+at most `N` leaves, and a unit `r mod 3^m` is proved as
+`V4.Ok P Q r m := ∃ x, V4.blk P Q 64 64 r m x = true`, where `x` describes the unit's shape and its
+leaves' bands and certificates (`V4.ok_intro x (by decide +kernel)`). `x` only steers the check:
+`V4.ok_sound : Ok P Q r m → Covered P Q r (3^m)` holds for every `x`. The assembly modules
+therefore hold neither lists nor certificates: a unit is `V4.ok_sound k_m_r`, and only every 4th
+level of splits is a separate declaration. The packing into chunk modules, the costs, the shards and
+the certificates are those of version 3; the shard marker is `v4` (hash of `lean-toolchain`,
+`V2.lean`, `V3.lean` and `V4.lean`).
+
+Why: Lean's import reads every imported olean completely, and `Final` imports all chunk and
+assembly oleans. With version 3 these are about 17 GB for `15/31` (about 450 B per leaf is the
+certificate; the rest is the elaborated `List ℕ` arguments and their copies in the assembly proof
+terms), more than the 16 GB of a GitHub runner (see "Assembly of 15/31 (local)"). Measured on the
+full `28/59` pipeline (local machine, budget `2·10^6`): chunk oleans 390 MB → 166 MB (132 636 leaves,
+36 172 units), assembly oleans 374 MB → 18 MB, kernel time of the chunk modules +19% (`lean -o`
+ratio per module 0.98–1.37; a declaration with more leaves is smaller but slower in the kernel, about
++12/+22/+33% for 4/8/16 leaves per unit). Estimate for `15/31`: about 3.5 GB of chunk oleans and
+0.5 GB of assembly oleans, so `Final` needs about 10–11 GB.
+
+From version 3 on, `al.yml` compiles the bottom assembly modules (all but `Final`) in `asm_shards`
+`assemble1` jobs (2 `lean` processes each), and `Final` itself proves the few inner nodes above them
+(`gen_al.py`), so only `Final` imports all oleans. The assembly job downloads the `assemble1` oleans
+of the same run and checks that every bottom module is present.
+
 Before any GitHub run, the `al.yml` jobs were simulated on a local machine (Ryzen 9 9950X, shared
 with other work; every `run:` step executed verbatim, 4 cores and 4 `lean` processes per job):
 `4/9` and `28/59` (4 shards) in full, including assemblies with the axiom audit, also from shard
@@ -139,6 +169,11 @@ GitHub Actions (`shards = 100`, budget `2000000`), all successful:
 
 In total 101 jobs and 22.8 runner-hours.
 
+Checker 4 test (commit `8759f6a`, one run 46339250673 with `shards = 4`, `asm_shards = 2`, budget
+`2000000`): generate 1 min, the 4 chunk jobs 18–27 min, the 2 `assemble1` jobs 5 min, the assembly
+job 5 min; `long_stopping_AL_28_59` (and its paper forms) with the axiom audit passed, 39 min from
+dispatch to the end.
+
 ## Ratio 14/29 (`γ = 1/(log 2 - (14/29) log 3) ≈ 6.14316`, the value of Applegate and Lagarias)
 
 Header lines:
@@ -195,9 +230,13 @@ assembly; `lean-toolchain`, `Collatz/LSA/`, `Collatz/LongStopAL.lean`, `gen_al.p
 and `al.yml` are identical in both), predate the per-shard checker markers, and the rerun
 46203061226 restored the shards already checked from `actions/cache` instead of recompiling them.
 
-### Planned V3 re-check of 14/29 (not yet run; on hold)
+### Planned V3 re-check of 14/29 (superseded by a checker 4 re-check)
 
-**On hold pending checker 4.** The `15/31` assembly with checker 3 did not fit a GitHub runner
+**Re-check with checker 4:** run 46343478655 (commit `8759f6a`, `p = 14`, `q = 29`, `checker = 4`,
+`shards = 16`, `first = 0`, `count = 16`, `assemble = true`, `asm_shards = 4`, budget `2000000`), chunks
+and assembly in one run from one commit; in progress.
+
+**Original plan, on hold pending checker 4 (kept as written).** The `15/31` assembly with checker 3 did not fit a GitHub runner
 (peak memory about 25 GB against 16 GB of RAM; see "Assembly of 15/31 (local)" below), and the
 `14/29` assembly below has the same format and almost the same size, so it would hit the same
 memory limit. This plan will be re-planned with checker 4, a more compact chunk statement under
