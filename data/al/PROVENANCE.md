@@ -70,7 +70,8 @@ with other work; every `run:` step executed verbatim, 4 cores and 4 `lean` proce
 oleans of two separate runs (identical generated modules and cache keys); `15/31` with 16 shards:
 generate 675 s (artifact 91 MB, 11 105 chunk modules, 635 assembly modules), shards 0, 7 and 15
 3901–4101 s each (of which 148–198 s for the certificates and modules of the shard), 569–570 MB of
-oleans per shard. `long_stopping_AL_15_31` has not been checked.
+oleans per shard. The full `15/31` check (chunks on GitHub Actions, assembly on a local machine)
+is recorded under "Ratio 15/31" below.
 
 ## Files
 
@@ -194,7 +195,13 @@ assembly; `lean-toolchain`, `Collatz/LSA/`, `Collatz/LongStopAL.lean`, `gen_al.p
 and `al.yml` are identical in both), predate the per-shard checker markers, and the rerun
 46203061226 restored the shards already checked from `actions/cache` instead of recompiling them.
 
-### Planned V3 re-check of 14/29 (not yet run)
+### Planned V3 re-check of 14/29 (not yet run; on hold)
+
+**On hold pending checker 4.** The `15/31` assembly with checker 3 did not fit a GitHub runner
+(peak memory about 25 GB against 16 GB of RAM; see "Assembly of 15/31 (local)" below), and the
+`14/29` assembly below has the same format and almost the same size, so it would hit the same
+memory limit. This plan will be re-planned with checker 4, a more compact chunk statement under
+development. The text below is kept as written.
 
 An end-to-end re-check with checker 3, all from one commit, to replace the combination above.
 Generation (`al.yml` checker 3 commands, `AL_CERT_H = 2`, budget `2000000`, fan-in 1000; local run
@@ -232,6 +239,10 @@ If the assembly times out, only the assembly run has to be repeated (the shard a
 for 30 days). A structural fix, not implemented: the 398 leaf-level `A` modules import only `K`
 modules and `Collatz.LongStopAL3` and hold 4 525 175 of the classes, so they could be compiled in
 a separate sharded stage, leaving only the 198 upper modules and `Final` to the last job.
+
+(Outcome of the recalibration below: the `15/31` assembly run 46267551598 was cancelled by the
+350 min job limit, and the measured binding limit is memory, not time; see "Assembly of 15/31
+(local)".)
 
 **Recalibrate the assembly before dispatch.** In the `15/31` V3 run above (4 807 022 classes,
 1.06 times the classes of `14/29`) the assemble job was skipped; its assembly run, once made, is the
@@ -291,8 +302,69 @@ deepest leaf at level 25, hint lists of at most 29 nonzero entries, largest hint
 
 `gen_al.py` (budget `2·10^6`, fan-in 1000): 3 204 682 leaves, 1 602 340 inner nodes,
 104 517 481 560 estimated steps, 70 337 chunk modules, 233 assembly modules. Four chunk modules
-(`K00100`, `K20000`, `K50000`, `K69000`) were checked with `lake env lean` (37-84 s each). The
-whole check has not been run: `long_stopping_AL_15_31` is not proved.
+(`K00100`, `K20000`, `K50000`, `K69000`) were checked with `lake env lean` (37-84 s each).
+These numbers are for checker 1/2; the check below used checker 3 (11 105 chunk modules, 635
+assembly modules and `Final`, 4 807 022 classes).
+
+`long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
+are proved: kernel-checked, and every `#print axioms` audit (`#guard_msgs`) in `Final` passed with
+`[propext, Classical.choice, Quot.sound]`. The paper form: infinitely many `n` with
+`σ_T(n) > 6.18962 log n` (`T`-steps) and `σ(n) > 9.18460 log n` (standard steps);
+`γ(15/31) ≈ 6.18963`, beyond the value `6.14316` of Applegate and Lagarias (`14/29`).
+The chunks were checked on GitHub Actions, the assembly on a local machine, because it does not
+fit the memory of a GitHub runner.
+
+### Chunks of 15/31 (GitHub Actions, checker 3)
+
+Run 46254585172, dispatched at commit `b5e6f9b` (`p=15 q=31 checker=3 shards=16 first=0
+count=16 assemble=false budget=2000000`): all 16 chunk jobs passed, 66-140 min each (see also the
+timings quoted in "Planned V3 re-check of 14/29" above). The 16 artifacts `al-0` … `al-15` hold
+the 11 105 `K` oleans.
+
+The GitHub assembly run 46267551598 (dispatched at `6f5c992`, `count=0`, `assemble=true`,
+`runs=46254585172`) generated the modules and started the assembly, but was cancelled by the
+350 min job limit (the "Assemble and audit" step ran 13:50-19:33 UTC on 2026-11-29) while still
+in the bottom level of the assembly modules, without output.
+
+### Assembly of 15/31 (local)
+
+Cause of the timeout, measured on `chen` (below). The assembly modules import the `K` oleans; for
+`15/31` the `K` oleans are 8.85 GB and the `A` oleans 8.5 GB (about 1.9 kB per class), Mathlib
+about 5.8 GB. Lean's import reads each imported olean fully and touches essentially every page
+(the resident set is about the sum of the file sizes). Every upper assembly module and `Final`
+import nearly all of it: peak RSS 24-25 GB (bottom-level modules up to 8.75 GB each, 6.3 GB for a
+module with 1 class). With a 14 GB memory cap (cgroup, no swap) `Final` did not finish in 20 min,
+after re-reading 1.2 TiB from disk. A GitHub runner has 16 GB of RAM and 4 vCPUs, so the assembly
+cannot run there in this format. Only about 450 B per leaf of the `K` oleans is the certificate;
+most of the rest is the elaborated `List ℕ` literals in the chunk theorem statements, which the
+`A` proof terms duplicate. A more compact chunk statement (checker 4) is being developed so that
+future assemblies fit a runner.
+
+The assembly was therefore run on `chen` (AMD Ryzen 9 9950X, 182 GB RAM, Lean 4.36.0):
+
+- source: a checkout of commit `ded3cf8` (`Collatz/LSA/` and `lean-toolchain` identical to
+  `b5e6f9b`; `scripts/` and `Collatz/` identical to `6f5c992` except the `al_gpu` sources);
+- generated modules: the `gen` artifact of run 46267551598 (`gen.tar.xz` sha256
+  `d8da1ecaa9e93d5b9814d320f9a79a379a8f483e0281951c7c53bb70421aa8bd`, the same sha256 as printed
+  by that run's generate job);
+- chunk oleans: the 11 105 `K` oleans of the artifacts `al-0` … `al-15` of run 46254585172; all 16
+  checker markers equal the checker of the checkout
+  (`v3 6b8172a8ef17f848aae0383ec1567481b269f4e2f155d1af5ceb7c327fe1f109`);
+- library: `lake build` of `Collatz.LongStopAL`, `Collatz.LongStopAL2`, `Collatz.LongStopAL3`
+  and `Collatz.LongStopALCor`;
+- assembly: the 635 `A` modules and `Final` compiled with `lean -o` exactly as
+  `scripts/al_build.sh` does for `A`, 8 processes in parallel, in 13 dependency levels. Level 1
+  (424 modules, 4 806 811 of the 4 807 022 classes) took 05:43-06:17 JST on 2026-11-30
+  (33.7 min), the remaining 12 levels and `Final` 2 min; 16 503 s of `lean -o` time in total;
+- result: `Final.olean` sha256 `7ef52a88a16f133190ed4d12e4f3cab1f47f15666c1aa5b5d226e60e464a59f3`;
+  the log of `Final` is empty (all `#guard_msgs` audits passed).
+
+What this establishes. The kernel checked every chunk module (in the GitHub chunk jobs) and every
+assembly module and `Final` (on `chen`). Lean does not re-check imported oleans, so the result
+relies on the `K` oleans being those produced by the GitHub chunk jobs (downloaded from the
+artifacts, markers checked) and on the local build. Anyone with at least 32 GB of RAM can
+reproduce the assembly from the artifacts (retained until 2026-12-29) or by re-running the
+chunks.
 
 ## Ratio 31/64 (`γ = 1/(log 2 - (31/64) log 3) ≈ 6.21092`)
 
@@ -338,6 +410,11 @@ below the 350 min job limit. The certificates and modules of shard 0 (203 841 le
 modules (cost 0.27-2.0·10^6) passed `lean -o` in 2.3-19.0 s each, one process at a time.
 The assembly keeps about 1.9 kB per class (4 902 473 classes, about 9.3 GB of `A` oleans) next to
 the `K` oleans, as for `15/31`. `long_stopping_AL_31_64` has not been checked.
+
+**Note (after the `15/31` check).** The `15/31` assembly needed about 25 GB of memory and did not
+fit a GitHub runner (see "Assembly of 15/31 (local)"); a `31/64` assembly in the same format would
+not fit either. The check of `31/64` will use checker 4; the estimates and the dispatch plan below
+predate this finding.
 
 The assembly time (about 3.5-4 h, extrapolated from the 3 h 20 min assembly of `14/29`, 4.5M
 classes, checker 1) and its disk use (about 9.3 GB of `A` oleans plus about 16 x 570 MB of `K`
@@ -391,5 +468,5 @@ has sha256 `bdc5fc429e4c84002570ff03a4779c5a8140d9b64fad53bb9f99b9ee6515cee2` (c
 9 923 948 518, scan 7 306 405 527, `fail=0 work_mismatch=0`. `gen_al.py --checker 3 --costs`
 (budget `2·10^6`, fan-in 1000): 4 308 246 leaves, 2 154 122 inner nodes, cost 24 536 759 572
 units, 16 545 chunk modules, 851 assembly modules. The check has not been run:
-`long_stopping_AL_20_41` is not proved.
+`long_stopping_AL_20_41` is not proved. It will use checker 4 (see the note for `31/64`).
 

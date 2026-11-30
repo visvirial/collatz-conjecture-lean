@@ -14,14 +14,14 @@ distribution of stopping times and Lagarias' exponential tail bound, and Terras'
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method, exponent `0.4848`) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
-with ratios `28/59` and `14/29`, constants `5.82` and `6.14316`, the latter being Applegate and Lagarias' own); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
+with ratios `28/59`, `14/29` and `15/31`, constants `5.82`, `6.14316` (Applegate and Lagarias' own) and `6.18962`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
 the Bernoulli isomorphism, the strong law, the central limit theorem, equidistribution,
 Lagarias' 2-adic form of the conjecture (`3Q(n) ∈ ℤ`), Bernstein's explicit formula for `Q⁻¹`
 and the Monks–Yazinski autoconjugacy `Ω`; and (vi) parts of two recent papers (Rozier–Terracol on
 paradoxical sequences, the elementary layer of Tao's Syracuse valuation analysis). The conjecture
 itself is not proved. All constants of the `Collatz` library (including auxiliary and generated
-ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_28_59` use only the
+ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_28_59`, `long_stopping_AL_14_29` and `long_stopping_AL_15_31(_paper, _paper_num)` use only the
 axioms `propext`, `Classical.choice` and `Quot.sound`; there is no `sorry` and no `native_decide`.
 
 ## 1. Introduction
@@ -380,8 +380,20 @@ times on `28/59` samples; the number encoding adds about 10% (same 72 modules: 1
    and generated sources, more than the 14 GB free on a runner. For checker 3 the job therefore
    removes unused runner software and, when the runner's second disk `/mnt` has more room than `/`,
    puts `out/` there; it prints `df` before and after, and it stops before compiling if the free
-   space is less than 2.5 kB per class plus 1 GiB. Check these numbers in a small checker 3 run
-   (`4/9`) before assembling `15/31`.
+   space is less than 2.5 kB per class plus 1 GiB. Disk turned out not to be the binding limit
+   (the runners of the checker 3 runs of `4/9` and `28/59` had 112 GB free on `/`); memory is.
+   Lean's import reads every imported olean fully and touches essentially every page, so the
+   resident set of a module is about the size of all oleans it imports. For `15/31` the `K`
+   oleans are 8.85 GB, the `A` oleans 8.5 GB and Mathlib about 5.8 GB; the upper assembly modules
+   and `Final` import nearly all of it and peaked at 24–25 GB RSS (bottom-level modules up to
+   8.75 GB each, 6.3 GB for a 1-class module), measured on a local machine. Under a 14 GB cgroup
+   cap without swap `Final` did not finish in 20 min, after re-reading 1.2 TiB from disk. A GitHub
+   runner has 16 GB of RAM and 4 vCPUs, so the `15/31` assembly cannot run there in this format:
+   the GitHub assembly run 46267551598 was cancelled by the 350 min job limit while still in the
+   bottom level, and the assembly was run locally instead (`data/al/PROVENANCE.md`). Only about
+   450 B per leaf of the `K` oleans is the certificate; most of the rest is the elaborated
+   `List ℕ` literals in the chunk theorem statements, duplicated in the `A` proof terms. A more
+   compact chunk statement (checker 4) is being developed so that assemblies fit a runner.
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.
@@ -393,8 +405,9 @@ checker version 1; version 2 is about 2.8 times faster.
 | `4/9` | 4.88 | 188 | 3 | `4.6·10^6` | 46017604665; split-run test 46027927934 + 46028063910 |
 | `28/59` | 5.82 | 132 636 | 2903 | `4.28·10^9` | 46032421992 + 46032440828 (chunks), 46043134239 (assembly) |
 | `14/29` | 6.14316 | 3 016 916 | 67 094 | `9.96·10^10` | 46083436083 + 46083447454 + 46203061226 (chunks), 46217598205 (assembly) |
+| `15/31` | 6.18963 | 3 204 682 | 11 105 (checker 3) | `1.05·10^11` (v2 estimate) | 46254585172 (chunks); assembly on a local machine |
 
-All GitHub runs in this table used checker version 1. With version 2, the `4/9` chunk modules took
+The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
 passed in 5885 s on 16 processes of one local machine.
 
@@ -403,6 +416,18 @@ in `data/al/PROVENANCE.md`. The paper's ratio `14/29` (`γ ≈ 6.14316`, Applega
 Theorem 1.1) took 353 jobs and about 529 runner-hours; `long_stopping_AL_14_29` is proved. These
 assemblies predate the paper-form corollary of 7.1, so `long_stopping_AL_14_29_paper(_num)` is
 proved once `Final` is re-assembled from the same chunk oleans.
+
+The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
+`long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
+(infinitely many `n` with `σ_T(n) > 6.18962 log n` and `σ(n) > 9.18460 log n`), each with a
+passing `#guard_msgs` axiom audit (`[propext, Classical.choice, Quot.sound]`). The 16 chunk jobs
+of run 46254585172 passed (66–140 min each). The assembly does not fit the memory of a GitHub
+runner (7.2, step 4), so it was run on a local machine (Ryzen 9 9950X, 182 GB RAM) from the
+generated modules and shard oleans of the GitHub runs, with the checker markers checked: 635 `A`
+modules and `Final`, 8 in parallel, about 36 min wall clock. The kernel checked every chunk on
+GitHub and every assembly module locally; since Lean does not re-check imported oleans, the result
+relies on the downloaded `K` oleans being those of the GitHub chunk jobs and on the local build.
+Hashes, timings and the trust statement are in `data/al/PROVENANCE.md`.
 
 ### 7.4 GPU search
 
@@ -575,7 +600,11 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   Steiner and Simons–de Weger theorems.
 - `long_stopping_AL_28_59` and `long_stopping_AL_14_29` are proved in generated modules that are checked on GitHub Actions; they
   are not part of `lake build` or `lake test`. The evidence is the workflow runs listed in 7.3.
-- Natural extensions are the ratios `15/31` and `31/64` (trees committed, not yet checked), a larger certificate for the
+  `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
+  machine (too little memory on a runner); its evidence is the chunk run and the local assembly
+  recorded in `data/al/PROVENANCE.md`.
+- Natural extensions are the ratios `31/64` and `20/41` (trees committed, not yet checked; planned
+  with checker 4), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
 

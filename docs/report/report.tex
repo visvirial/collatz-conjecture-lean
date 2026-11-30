@@ -105,9 +105,11 @@ search programs, the distributed check and its failure modes, and what remains t
 
 \paragraph{Status of this draft.} Every number below is taken from a file of the repository or
 from a GitHub Actions run whose id is given; the source is given next to it. Items marked
-\TODO{} are open. In particular, the ratio $15/31$ (Section~\ref{sec:1531}) has \emph{not} been
-checked. Checker version~3 (Section~\ref{sec:v3}) is merged and has passed full checks of $4/9$
-and $28/59$ on GitHub Actions, but the $14/29$ theorem was checked with version~1 only.
+\TODO{} are open. Checker version~3 (Section~\ref{sec:v3}) is merged and has passed full checks
+of $4/9$ and $28/59$ on GitHub Actions, but the $14/29$ theorem was checked with version~1 only.
+The ratio $15/31$ (Section~\ref{sec:1531}), beyond the Applegate--Lagarias value, is proved with
+version~3; its chunks were checked on GitHub Actions, but its assembly was run on a local machine,
+because it does not fit the memory of a GitHub runner.
 
 %=====================================================================
 \section{Introduction}
@@ -125,8 +127,9 @@ $74$).
 Such results rest on large computations whose programs are not verified. This report describes a
 formalization in which the computation is part of the proof and is checked by the Lean kernel.
 The headline theorem is \lean{Collatz.LSA.long_stopping_AL_14_29} (Section~\ref{sec:thm}). The
-same pipeline also proved the ratios $4/9$ and $28/59$; a tree for $15/31$, beyond the
-Applegate--Lagarias value, is committed but not yet checked.
+same pipeline also proved the ratios $4/9$ and $28/59$, and, with checker version~3, the ratio
+$15/31$ beyond the Applegate--Lagarias value: $\sigma_T(n)>6.18962\log n$ for infinitely many $n$
+(Section~\ref{sec:1531}).
 
 \paragraph{Contributions.}
 \begin{enumerate}
@@ -167,7 +170,7 @@ $2/5$ & $3.94163$ & small example in the library (\lean{long_stopping_AL_25}) \\
 $4/9$ & $4.88102$ & pipeline test \\
 $28/59$ & $5.82168$ & first large instance \\
 $14/29$ & $6.14316$ ($6.1431616869\ldots$) & the value of~\cite{AL03} \\
-$15/31$ & $6.18963$ & tree committed, \textbf{not checked} \\
+$15/31$ & $6.18963$ & beyond~\cite{AL03}; proved with checker~3 (Section~\ref{sec:1531}) \\
 $1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21} \\
 \bottomrule
 \end{tabular}
@@ -704,7 +707,9 @@ took the rest. For $4/9$ the compilation of the assembly took $7$\,s of the $319
 runs had a $145$\,GB root file system with $87$\,GB free before the cleanup, $124$\,GB right after it and
 $112$--$113$\,GB at the marker check after the downloads and the library build, and no separate \code{/mnt} disk; the $14$\,GB of free space assumed in \code{al.yml} and
 \code{docs/overview.md} (\S7.2) for the $15/31$ assembly was therefore not the binding limit on
-these runners. \TODO{the runner image may change; recheck in the $15/31$ run.} (iv) Compared
+these runners. In the $15/31$ assembly the binding limit was memory, not disk: its upper
+assembly modules need about $25$\,GB of resident memory, and a runner has $16$\,GB
+(Section~\ref{sec:1531}). (iv) Compared
 with the version~1 check of $28/59$ ($101$ jobs, $22.8$ runner-hours), the version~3 check took
 $6$ jobs and $1.77$ runner-hours, a factor of about $13$; the two checks used different shard
 counts, so part of the factor is fixed per-job overhead.
@@ -721,6 +726,7 @@ $28/59$ (v1) & 46032421992 + 46032440828 (chunks, 50 shards each); 46043134239 (
 $14/29$ (v1) & 46083436083 + 46083447454 + 46203061226 (chunks); 46217598205 (assembly) & 353 successful chunk jobs & $\approx$529 runner-hours (chunks); assembly 3\,h\,20\,min\\
 $4/9$ (v3) & 46251022619 & 3 & 365\,s\\
 $28/59$ (v3) & 46251033930 & 6 & 6361\,s $\approx$ 1.77 runner-hours\\
+$15/31$ (v3) & 46254585172 (chunks); assembly on a local machine & 16 chunk jobs & 66--140\,min per job; local assembly $16\,503$\,s of \code{lean -o} time\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -745,10 +751,12 @@ $2/5$ & 3.94 & -- & 3 theorems in the library & small & \lean{long_stopping_AL_2
 $4/9$ & 4.88 & 188 & 3 & $4.6\cdot10^6$ & pipeline test\\
 $28/59$ & 5.82 & 132\,636 & 2903 & $4.28\cdot10^9$ & \lean{Collatz.LSA.long_stopping_AL_28_59}\\
 $14/29$ & 6.14316 & 3\,016\,916 & 67\,094 & $9.96\cdot10^{10}$ & \lean{Collatz.LSA.long_stopping_AL_14_29}\\
+$15/31$ & 6.18963 & 3\,204\,682 & 11\,105 (v3) & $1.05\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_15_31}\\
 \bottomrule
 \end{tabular}
 \end{center}
-The CI checks behind this table used checker version~1. The $4/9$ and $28/59$ instances were
+The CI checks behind the rows up to $14/29$ used checker version~1; $15/31$ used version~3 and a
+local assembly (Section~\ref{sec:1531}). The $4/9$ and $28/59$ instances were
 also checked end to end with version~3 on GitHub Actions (Section~\ref{sec:v3runs}), and $28/59$
 locally with version~2. Sources: \code{docs/overview.md}, \S7.3, and
 \code{data/al/PROVENANCE.md}.
@@ -756,21 +764,54 @@ locally with version~2. Sources: \code{docs/overview.md}, \S7.3, and
 %=====================================================================
 \section{Beyond Applegate--Lagarias: the ratio $15/31$}\label{sec:1531}
 
-\noindent\fbox{\parbox{0.95\textwidth}{\textbf{TODO --- NOT YET CHECKED.}
-\lean{long_stopping_AL_15_31} is \emph{not} proved. This section is a placeholder.}}
+The theorems \lean{Collatz.LSA.long_stopping_AL_15_31}, \lean{long_stopping_AL_15_31_paper}
+and \lean{long_stopping_AL_15_31_paper_num} are proved: they were checked by the kernel, and each
+\texttt{\#print axioms} audit (\texttt{\#guard\_msgs}) in \code{Final} passed with
+\code{[propext, Classical.choice, Quot.sound]}. In the form of~\cite{AL03}, without an additive constant (via
+\code{Collatz/LongStopALCor.lean}, which the generated \code{Final} imports), there are infinitely many $n$ with
+\[
+  \sigma_T(n) > 6.18962\log n \quad\text{($T$-steps)}\qquad\text{and}\qquad
+  \sigma(n) > 9.18460\log n \quad\text{(standard steps)},
+\]
+where $\gamma(15/31)=6.1896283\ldots$, beyond the value $6.14316$ of~\cite{AL03}.
 
-\medskip
-The tree \code{data/al/tree-15-31.txt.xz} ($\gamma\approx6.18963$) is committed
-(Section~\ref{sec:search}). Its search depth matters. With $D=60$, a sample
-(\code{sample} $=2000$, \code{offset} $=0$) has 151 failed classes, all with an empty frontier at
-weight 29. $D=61$ leaves 8 failed classes and $D=62$ none. \code{gen_al.py} produces $70\,337$
-chunk modules, $233$ assembly modules and $104\,517\,481\,560$ estimated steps. Four chunk
-modules (\code{K00100}, \code{K20000}, \code{K50000}, \code{K69000}) were checked by hand with
-\code{lake env lean}, taking 37--84\,s each (\code{data/al/PROVENANCE.md}).
+\paragraph{The tree.} \code{data/al/tree-15-31.txt.xz} (Section~\ref{sec:search}) has
+$3\,204\,682$ leaves. Its search depth matters. With $D=60$, a sample (\code{sample} $=2000$,
+\code{offset} $=0$) has 151 failed classes, all with an empty frontier at weight 29. $D=61$
+leaves 8 failed classes and $D=62$ none. With checker version~3 (budget $2\cdot10^6$ cost units)
+\code{gen_al.py} produces $11\,105$ chunk modules, $635$ assembly modules and \code{Final}, for
+$4\,807\,022$ classes.
 
-\TODO{record the runs, the job and runner-hour counts, the checker version, and the assembly and
-axiom audit. Until these exist, the title, the abstract and the conclusions must not claim
-$15/31$.}
+\paragraph{Chunks (GitHub Actions).} Run 46254585172, dispatched at commit \code{b5e6f9b} with
+\code{checker} $=3$ and \code{shards} $=16$: all 16 chunk jobs passed, 66--140\,min each.
+
+\paragraph{Assembly (local).} The GitHub assembly run 46267551598 (at commit \code{6f5c992}) was
+cancelled by the 350\,min job limit while still in the bottom level of the assembly, without
+output. The limit is memory. Lean's import reads each imported \code{.olean} file fully and
+touches essentially all of it, and the upper assembly modules and \code{Final} import nearly all
+\code{K} oleans ($8.85$\,GB), \code{A} oleans ($8.5$\,GB, about $1.9$\,kB per class) and Mathlib
+(about $5.8$\,GB): their peak resident set was $24$--$25$\,GB. Under a $14$\,GB memory cap
+without swap, \code{Final} did not finish in 20\,min. A GitHub runner has $16$\,GB of RAM.
+Only about $450$\,B per leaf of the \code{K} oleans is the certificate; most of the rest is the
+elaborated \code{List} $\mathbb{N}$ literals of the chunk theorem statements, duplicated in the
+\code{A} proof terms. A more compact chunk statement (a checker version~4) is being developed so
+that such assemblies fit a runner.
+
+The assembly was therefore run on a local machine (AMD Ryzen~9 9950X, 182\,GB RAM, Lean 4.36.0),
+from a checkout of commit \code{ded3cf8} (checker sources and \code{lean-toolchain} identical to
+\code{b5e6f9b}), the generated modules of run 46267551598 (the same SHA-256 of
+\code{gen.tar.xz} as printed by its generate job) and the $11\,105$ \code{K} oleans of the
+artifacts of run 46254585172, all 16 checker markers equal to the checker of the checkout. The
+$635$ \code{A} modules and \code{Final} were compiled with \code{lean -o} as in
+\code{scripts/al_build.sh}, 8 in parallel, in 13 dependency levels: about $36$\,min wall clock,
+$16\,503$\,s of \code{lean -o} time; the log of \code{Final} is empty.
+
+\paragraph{What is trusted.} The kernel checked every chunk module (in the GitHub chunk jobs) and
+every assembly module and \code{Final} (locally). As in Section~\ref{sec:olean}, imported oleans
+are not re-checked, so the result relies on the \code{K} oleans being those produced by the
+GitHub chunk jobs (downloaded artifacts, markers checked) and on the local build. With at least
+$32$\,GB of RAM the assembly can be reproduced from the artifacts (retained until 2026-12-29) or
+by re-running the chunks. Hashes and timings are in \code{data/al/PROVENANCE.md}.
 
 %=====================================================================
 \section{Other results in the repository}
@@ -904,8 +945,11 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached
   in~\cite{Ama21}. The $14/29$ check needed about 529 runner-hours with checker version~1. We have
   not measured how this cost grows towards ratio $1/2$ (depth 74 in~\cite{Ama21}).
-\item $15/31$ is not checked (Section~\ref{sec:1531}). Checker version~3 has been used on
-  GitHub Actions for $4/9$ and $28/59$ only (Section~\ref{sec:v3runs}), not for $14/29$.
+\item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only
+  (Section~\ref{sec:v3runs}), not for $14/29$. For $15/31$ only the chunks were checked on GitHub
+  Actions; the assembly needs about $25$\,GB of memory, more than a runner has, and was run on a
+  local machine (Section~\ref{sec:1531}). Larger ratios ($31/64$, $20/41$) and a version~3
+  recheck of $14/29$ wait for a more compact chunk statement (checker version~4).
 \item The present \code{al_gpu} allows search depths $D\le64$; the ratios from $16/33$ upwards
   that we sampled need $D=65$ (Section~\ref{sec:ladder}).
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
