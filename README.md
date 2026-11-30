@@ -16,6 +16,8 @@ Highlight: the Applegate–Lagarias lower bound for total stopping times, with t
 `γ = 1/(log 2 - (14/29) log 3) ≈ 6.14316` (Math. Comp. 2003, Thm 1.1), is proved by running their tree
 search in the Lean kernel (`Collatz.LSA.long_stopping_AL_14_29`, about `10^11` kernel steps checked on
 GitHub Actions; see [Integers reaching 1 and long trajectories](#integers-reaching-1-and-long-trajectories)).
+The same pipeline goes beyond their constant with the ratio `15/31`: `long_stopping_AL_15_31_paper_num`
+gives infinitely many `n` with `σ_T(n) > 6.18962 log n` (`γ(15/31) ≈ 6.18963`).
 
 Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` or `(3n+1)/2`;
 `s_j(n)` (`oddCount j n`) is the number of odd values among `n, T n, …, T^(j-1) n`.
@@ -37,6 +39,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
 | … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29` | Applegate–Lagarias 2003 (Thm 1.1) |
+| Beyond Applegate–Lagarias (ratio 15/31, checker 3; chunks on GitHub Actions, assembly on a local machine): infinitely many `n` with `σ_T(n) > 6.18962 log n` and `σ(n) > 9.18460 log n` | `Collatz.LSA.long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper`, `long_stopping_AL_15_31_paper_num` | extends Applegate–Lagarias 2003 |
 | Paper form, no additive constant: a `P/Q` covering gives infinitely many `n` with `σ_T(n) > γ log n` (`T`-steps, as in the paper) and `σ(n) > γ_C log n` (standard steps, `γ_C = (P+Q)/(Q log 2 - P log 3)`); for `14/29`: `σ_T(n) > 6.14316 log n`, `σ(n) > 9.10882 log n` | `Collatz.LSA.al_paper`, `al_paper_14_29` (applied to the covering in future `Final` modules as `long_stopping_AL_<P>_<Q>_paper`) | Applegate–Lagarias 2003 (Thm 1.1, as stated) |
 | Finitely many paradoxical sequences would imply the conjecture | `RozierTerracol.conjecture_of_finite_paradoxical` | Rozier–Terracol 2025 (Cor. 3.3) |
 | Syracuse valuation vectors: affine formula, uniqueness, exact geometric law; `Syrac(ℤ/3^k)` and its compatibility | `TaoSyracuse.affine`, `prob_syrVec_eq`, `Syrac_compat` | Tao 2022 (§1, Lemma 6.2) |
@@ -241,6 +244,15 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   (and `_paper_num` for 14/29, 15/31, 28/59) in `Final` when `2P ≤ Q`, with its own audit. The 14/29 and 28/59
   assemblies above predate this, so the paper form for them is proved once `Final` is re-assembled
   (the chunks are unchanged).
+  The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3
+  (below): `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and
+  `long_stopping_AL_15_31_paper_num` (infinitely many `n` with `σ_T(n) > 6.18962 log n` and
+  `σ(n) > 9.18460 log n`), each with a passing `#guard_msgs` axiom audit. The 11 105 chunk modules
+  were checked on GitHub Actions in 16 jobs (run 46254585172); the assembly (635 `A` modules and
+  `Final`) was run on a local machine, because it needs about 25 GB of memory and a GitHub runner
+  has 16 GB (the GitHub assembly run 46267551598 hit the 350 min limit). A more compact chunk
+  statement (checker 4) is planned so that assemblies fit a runner. Details, hashes and the trust
+  statement are in `data/al/PROVENANCE.md`.
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
   it about 2.8 times faster with about 35% less memory. `gen_al.py` and `al.yml` use it by
