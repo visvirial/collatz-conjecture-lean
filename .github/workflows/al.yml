@@ -99,6 +99,14 @@ jobs:
       ashards: ${{ steps.s.outputs.ashards }}
     steps:
       - uses: actions/checkout@v4
+      - name: Join a split tree
+        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
+        run: |
+          t=data/al/tree-$P-$Q.txt.xz
+          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
+            cat "$t".part* > "$t"
+            sha256sum -c "$t.sha256"
+          fi
       - name: Generate the Lean modules
         run: |
           if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ]; then
@@ -139,6 +147,14 @@ jobs:
         shard: ${{ fromJSON(needs.generate.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
+      - name: Join a split tree
+        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
+        run: |
+          t=data/al/tree-$P-$Q.txt.xz
+          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
+            cat "$t".part* > "$t"
+            sha256sum -c "$t.sha256"
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: gen
@@ -233,6 +249,14 @@ jobs:
         ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
     steps:
       - uses: actions/checkout@v4
+      - name: Join a split tree
+        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
+        run: |
+          t=data/al/tree-$P-$Q.txt.xz
+          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
+            cat "$t".part* > "$t"
+            sha256sum -c "$t.sha256"
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: gen
@@ -284,6 +308,14 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+      - name: Join a split tree
+        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
+        run: |
+          t=data/al/tree-$P-$Q.txt.xz
+          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
+            cat "$t".part* > "$t"
+            sha256sum -c "$t.sha256"
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: gen

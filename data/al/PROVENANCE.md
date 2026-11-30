@@ -589,6 +589,42 @@ axiom audit. `long_stopping_AL_20_41_paper_num`: infinitely many `n` with
 `σ_T(n) > 6.35975 log n` and `σ(n) > 9.46207 log n` (`γ(20/41) = 6.3597555…`,
 `γ_C = 9.4620753…`).
 
+## Ratio 22/45 (`γ = 1/(log 2 - (22/45) log 3) ≈ 6.40829`)
+
+Header lines:
+
+```
+# TREE P=22 Q=45 D=67 split=12 Lmax=40 Tbig=330 W0=100000 mmax=40 sample=1 offset=0
+# done tasks=49877 stage1=469107768014591 kernel=251295255804 leaves=6770962 overW0=0 fail=0 time=7493s
+```
+
+Command (a rented RTX 3090 on vast.ai, 128 CPU threads of which 24 used; `scripts/al_gpu` of
+commit `b59be9a` built for `sm_86`, the build that reproduced the 15/31 tree, see
+`data/al/ladder-samples.txt`):
+
+```sh
+S2CAP=1 TREE="100000 40" OMP_NUM_THREADS=24 ./al_gpu 22 45 67 12 40 330 1 > tree-22-45.txt
+```
+
+Wall time 2 h 05 min (7270 s of GPU kernels); no task fell back to the CPU
+(`fallback tasks=0 (fail 0)`). Parameters: samples (`sample = 2000`, offsets 0, 1, 2) have no
+failure at `D = 65`, `Tbig = 300` and at `D = 66`, `Tbig = 330` (`data/al/ladder-samples.txt`);
+since the full 20/41 tree needed more than its samples (above), the full tree was run directly
+with `D = 67`, `Tbig = 330`, and has no failure.
+
+Checks of the file: no class occurs twice, every leaf has `ok = 1`, the leaf work sums to
+`kernel=251295255804`; 6 770 962 leaves, 3 385 480 split classes, deepest leaf at level 26, hint
+lists of at most 32 nonzero entries, largest hint 329. The uncompressed file (1 027 710 483
+bytes) has sha256 `1f72322843c9ca2d85d8694bd720d13b25f66e8872f599bf552f624f244ea2cc`. The
+compressed file (`xz -9 -T8`, 127 052 828 bytes, sha256
+`fe6aac1555bf203bf4bbc90367d883b1d7cf56f6c229d467f495caae873b342c`) is above GitHub's 100 MB
+file limit, so it is committed as `tree-22-45.txt.xz.part00` and `.part01` (`split -b 64M -d`)
+with `tree-22-45.txt.xz.sha256`; every job of `al.yml` joins the parts and checks the sha256
+(step "Join a split tree") before using the tree.
+
+`al_cert 22 45 2 cost` (8 threads, 366 s, exit status 0): v2 steps 251 295 255 804, v3 steps
+17 768 572 949, scan 13 278 145 290, `fail=0 work_mismatch=0` (1.79 times the v3 steps of 20/41).
+
 ## Claim checks against the hand-written statements
 
 `Collatz/LSA/Claims.lean` states each result by hand (`Claims.paperNum_P_Q`, importing only
