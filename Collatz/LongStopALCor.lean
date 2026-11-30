@@ -313,6 +313,14 @@ theorem alGamma_28_59 : (5.82167 : ℝ) ≤ alGamma 28 59 :=
   gamma_ge (by norm_num) (by norm_num) (by norm_num)
 theorem alGammaC_28_59 : (8.58450 : ℝ) ≤ alGammaC 28 59 :=
   gammaC_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGamma_31_64 : (6.21091 : ℝ) ≤ alGamma 31 64 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGammaC_31_64 : (9.21932 : ℝ) ≤ alGammaC 31 64 :=
+  gammaC_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGamma_20_41 : (6.35975 : ℝ) ≤ alGamma 20 41 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGammaC_20_41 : (9.46207 : ℝ) ≤ alGammaC 20 41 :=
+  gammaC_ge (by norm_num) (by norm_num) (by norm_num)
 
 /-- **Applegate–Lagarias 2003, Thm 1.1, as stated**, from a `14/29` covering: infinitely many `n`
 have finite total stopping time `σ∞(n) > 6.14316 log n` (iterations of `T`); in standard Collatz
@@ -336,6 +344,20 @@ theorem al_paper_28_59 (hc : ALCover 28 59) :
       {n : ℕ | ∃ t, IsTotalStop n t ∧ 8.58450 * Real.log n < t}.Infinite :=
   ⟨infinite_mono alGamma_28_59 (al_paper hc (by norm_num) (by norm_num)).1,
     infinite_mono alGammaC_28_59 (al_paper hc (by norm_num) (by norm_num)).2⟩
+
+/-- The same from a `31/64` covering: `σ_T(n) > 6.21091 log n`, `σ(n) > 9.21932 log n`. -/
+theorem al_paper_31_64 (hc : ALCover 31 64) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 6.21091 * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 9.21932 * Real.log n < t}.Infinite :=
+  ⟨infinite_mono alGamma_31_64 (al_paper hc (by norm_num) (by norm_num)).1,
+    infinite_mono alGammaC_31_64 (al_paper hc (by norm_num) (by norm_num)).2⟩
+
+/-- The same from a `20/41` covering: `σ_T(n) > 6.35975 log n`, `σ(n) > 9.46207 log n`. -/
+theorem al_paper_20_41 (hc : ALCover 20 41) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 6.35975 * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 9.46207 * Real.log n < t}.Infinite :=
+  ⟨infinite_mono alGamma_20_41 (al_paper hc (by norm_num) (by norm_num)).1,
+    infinite_mono alGammaC_20_41 (al_paper hc (by norm_num) (by norm_num)).2⟩
 
 /-- The `2/5` covering in `Collatz.LSA.long_stopping_AL_25` gives the paper form with
 `γ = 5/(5 log 2 - 2 log 3) ≈ 3.94`. -/
@@ -382,6 +404,18 @@ info: 'Collatz.LSA.al_paper_28_59' depends on axioms: [propext, Classical.choice
 -/
 #guard_msgs in
 #print axioms Collatz.LSA.al_paper_28_59
+
+/--
+info: 'Collatz.LSA.al_paper_31_64' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.al_paper_31_64
+
+/--
+info: 'Collatz.LSA.al_paper_20_41' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.al_paper_20_41
 
 /--
 info: 'Collatz.LSA.al_paper_25' depends on axioms: [propext, Classical.choice, Quot.sound]
