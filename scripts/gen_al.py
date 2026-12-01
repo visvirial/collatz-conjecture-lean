@@ -63,6 +63,7 @@ module states only its root and every NAME4-th level of splits as theorems (the 
 """
 import io
 import lzma
+from array import array
 import os
 import sys
 
@@ -84,6 +85,15 @@ NODES3 = 25000  # checker 3: at most this many classes (leaves and splits) per a
 # 7 GB is also used by one of 2893 classes: mostly the imported library)
 
 
+def compact(ts):
+    """The bands as 16-bit words when they fit (a list of int objects takes about 1 KB per leaf;
+    24/49 has 13.5 million leaves), else as a tuple."""
+    try:
+        return array("H", ts)
+    except OverflowError:
+        return tuple(ts)
+
+
 def read_tree(path):
     op = lzma.open if path.endswith(".xz") else open
     S, L = set(), {}
@@ -100,7 +110,7 @@ def read_tree(path):
                 ts = [int(x) for x in t[5].strip(",").split(",")]
                 while len(ts) > 1 and ts[-1] == 0 and ts[-2] == 0:
                     ts.pop()
-                L[(r, m)] = (work, ts)
+                L[(r, m)] = (work, compact(ts))
             elif line.startswith("# done") and " fail=0 " not in line:
                 sys.exit("the tree run reported failures: " + line.strip())
     return S, L
@@ -182,17 +192,27 @@ def pack_bands(ts):
     return v
 
 
-def read_costs(path):
-    """`C r m v2 v3 scan ...` heads (al_cert, with or without `cost`) -> {(r, m): (v2, cost)}."""
+def read_costs(path, L):
+    """`C r m v2 v3 scan ...` heads (al_cert, with or without `cost`): the version 3 cost of each
+    leaf becomes the third entry of its `L` value (`(work, bands, cost)`; no separate dictionary,
+    to save memory). The v2steps of a head must equal the work of the leaf; heads of other classes
+    are ignored, and every leaf must get a cost."""
     op = lzma.open if path.endswith(".xz") else open
-    C = {}
     with op(path, "rt") as f:
         for line in f:
             if not line.startswith("C "):
                 continue
             t = line.split("|", 1)[0].split()
-            C[(int(t[1]), int(t[2]))] = (int(t[3]), int(t[4]) + SCAN3 * int(t[5]) + LEAF3)
-    return C
+            v = (int(t[1]), int(t[2]))
+            e = L.get(v)
+            if e is None:
+                continue
+            if int(t[3]) != e[0]:
+                sys.exit(f"leaf {v}: v2steps {int(t[3])} of the costs differs from its work {e[0]}")
+            L[v] = (e[0], e[1], int(t[4]) + SCAN3 * int(t[5]) + LEAF3)
+    for v, e in L.items():
+        if len(e) < 3:
+            sys.exit(f"leaf {v} has no version 3 cost")
 
 
 def read_list(path):
@@ -247,35 +267,45 @@ def main():
     S, L = read_tree(tree)
     cert = read_cert(certf) if certf and not leavesf else None
     if c3:
-        costs = read_costs(costf or certf)
-        for v, (w, _) in L.items():
-            if v not in costs:
-                sys.exit(f"leaf {v} has no version 3 cost")
-            if costs[v][0] != w:
-                sys.exit(f"leaf {v}: v2steps {costs[v][0]} of the costs differs from its work {w}")
+        read_costs(costf or certf, L)
     P3 = [3 ** i for i in range(64)]
 
     def children(r, m):
         return [(r + j * P3[m], m + 1) for j in range(3)]
 
     # check that the tree is a complete ternary prefix tree over the roots 1, 2 mod 3
-    work, size, nleaf = {}, {}, {}  # size: number of classes in the subtree, nleaf: of leaves
+    # work, size (number of classes in the subtree), nleaf (number of leaves): stored for the
+    # splits only, a leaf's are computed (W, SZ, NL), to save memory
+    work, size, nleaf = {}, {}, {}
+    nseen = 0
+
+    def W(v):
+        if v in L:
+            return L[v][2] if c3 else L[v][0] + 1
+        return work[v]
+
+    def SZ(v):
+        return 1 if v in L else size[v]
+
+    def NL(v):
+        return 1 if v in L else nleaf[v]
 
     def walk(node):  # post-order, iterative
+        nonlocal nseen
         stack = [(node, False)]
         while stack:
             v, done = stack.pop()
             if v in L:
-                work[v] = L[v][0] + 1 if not c3 else costs[v][1]
-                size[v] = 1
-                nleaf[v] = 1
+                nseen += 1
                 continue
             if v not in S:
                 sys.exit(f"class {v} is neither split nor a leaf")
             if done:
-                work[v] = sum(work[c] for c in children(*v))
-                size[v] = 1 + sum(size[c] for c in children(*v))
-                nleaf[v] = sum(nleaf[c] for c in children(*v))
+                nseen += 1
+                work[v] = sum(W(c) for c in children(*v))
+                if checker == 3:  # checker 4 recomputes `size` over the blocks
+                    size[v] = 1 + sum(SZ(c) for c in children(*v))
+                nleaf[v] = sum(NL(c) for c in children(*v))
             else:
                 stack.append((v, True))
                 stack.extend((c, False) for c in reversed(children(*v)))
@@ -283,14 +313,14 @@ def main():
     roots = [(1, 1), (2, 1)]
     for v in roots:
         walk(v)
-    if len(work) != len(S) + len(L):
+    if nseen != len(S) + len(L):
         sys.exit("the tree has classes outside the subtrees of 1 and 2 mod 3")
 
     # maximal subtrees with work <= budget, in DFS order; inner nodes above them
     blocks, inner = [], []
 
     def cut(v):
-        if work[v] <= budget or v in L:
+        if v in L or work[v] <= budget:
             blocks.append(v)
             return
         inner.append(v)
@@ -303,11 +333,11 @@ def main():
     # pack consecutive blocks into chunk modules
     kmods, cur, cw = [], [], 0
     for b in blocks:
-        if cur and cw + work[b] > budget:
+        if cur and cw + W(b) > budget:
             kmods.append(cur)
             cur, cw = [], 0
         cur.append(b)
-        cw += work[b]
+        cw += W(b)
     if cur:
         kmods.append(cur)
     pre = f"ALGen.{tag}"
@@ -351,7 +381,7 @@ def main():
         out, stack = [], [b]
         while stack:
             v = stack.pop()
-            if nleaf[v] <= group:
+            if NL(v) <= group:
                 out.append(v)
             else:
                 stack.extend(reversed(children(*v)))
@@ -408,7 +438,7 @@ def main():
             for b in mod:
                 for u in units(b):
                     kof[u] = f"{pre}.K{i:05d}"
-            listing.append((f"{pre}.K{i:05d}", sum(work[b] for b in mod), [kmod]))
+            listing.append((f"{pre}.K{i:05d}", sum(W(b) for b in mod), [kmod]))
     skipped = 0
     for i, mod in enumerate(kmods if not c3 or cert is not None else []):
         mn = f"K{i:05d}"
@@ -450,7 +480,7 @@ def main():
                                 f"  decide +kernel\n")
                 kof[b] = f"{pre}.{mn}"
             f.write("end Collatz.LSA\n")
-        listing.append((f"{pre}.{mn}", sum(work[b] for b in mod), [kmod]))
+        listing.append((f"{pre}.{mn}", sum(W(b) for b in mod), [kmod]))
     if want is not None:
         print(f"{len(listing)} chunk modules written", file=sys.stderr)
         return
@@ -534,7 +564,7 @@ def main():
         if v in home:
             return
         bl, done = frontier(v)
-        big = c3 and size[v] - sum(size[x] for x in done) > NODES3
+        big = c3 and SZ(v) - sum(SZ(x) for x in done) > NODES3
         if (len({kof[b] for b in bl}) + len({home[x] for x in done}) > fanin or big) \
                 and v not in blockset:
             for c in children(*v):
@@ -663,7 +693,7 @@ info: 'Collatz.LSA.long_stopping_AL_{P}_{Q}' depends on axioms: [propext, Classi
     with open(os.path.join(d, "modules.txt"), "w") as f:
         for n, w, imps in listing:
             f.write(f"{n} {w} {' '.join(imps)}\n")
-    print(f"leaves={len(L)} inner={len(S)} work={work[(1, 1)] + work[(2, 1)]} "
+    print(f"leaves={len(L)} inner={len(S)} work={W((1, 1)) + W((2, 1))} "
           f"chunk_modules={len(kmods)} assembly_modules={len(amods)}", file=sys.stderr)
 
 
