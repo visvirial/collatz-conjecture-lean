@@ -423,6 +423,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `31/64` | 6.21092 | 3 268 316 | 11 383 (checker 4) | `1.08·10^11` (v2 estimate) | 46359274933 (chunks and assembly); 46379224610 (re-assembly with `_paper_num`) |
 | `20/41` | 6.35976 | 4 308 246 | 16 545 (checker 4) | `1.53·10^11` (v2 estimate) | 46384851014 (chunks and assembly) |
 | `22/45` | 6.40829 | 6 770 962 | 29 982 (checker 4) | `2.51·10^11` (v2 estimate) | 46489185494 (chunks and assembly) |
+| `24/49` | 6.44948 | 13 490 116 | 72 486 (checker 4) | `5.26·10^11` (v2 estimate) | 46589969677 (chunks and assembly) |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
@@ -450,6 +451,14 @@ The ratio `22/45` (`γ ≈ 6.40829`) is proved the same way in one run, 46489185
 `_paper` and `_paper_num` (`σ_T(n) > 6.40829 log n`, `σ(n) > 9.54123 log n`), with the claim
 check against `Claims.paperNum_22_45`. Its compressed tree (127 MB) is above GitHub's file limit
 and is committed in two parts with its sha256; every job joins and checks them.
+
+The ratio `24/49` (`γ ≈ 6.44948`), the largest so far, is proved the same way in one run,
+46589969677 (64 chunk jobs of 143–227 min, 202.9 runner-hours, at most 19 at a time; 15 h 53 min
+in all): `long_stopping_AL_24_49`, `_paper` and `_paper_num` (`σ_T(n) > 6.44947 log n`,
+`σ(n) > 9.60840 log n`), with the claim check against `Claims.paperNum_24_49`. Its compressed tree
+(252 MB) is committed in four parts. A first run (46574679970) failed because `gen_al.py` ran out
+of memory on the runner; commits `d18d4f7` and `78c3327` reduced its peak memory without changing
+the generated modules.
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -649,7 +658,7 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
   machine (too little memory on a runner); its evidence is the chunk run and the local assembly
   recorded in `data/al/PROVENANCE.md`.
-- `31/64`, `20/41` and `22/45` are proved with checker 4 entirely on GitHub Actions (7.3). Natural
+- `31/64`, `20/41`, `22/45` and `24/49` are proved with checker 4 entirely on GitHub Actions (7.3). Natural
   extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.

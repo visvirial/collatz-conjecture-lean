@@ -680,6 +680,37 @@ and checked by every job of `al.yml` as for 22/45.
 `al_cert 24 49 2 cost` (7 threads, 16 min, exit status 0): v2 steps 526 054 897 987, v3 steps
 42 915 226 713, scan 32 102 327 549, `fail=0 work_mismatch=0` (2.42 times the v3 steps of 22/45).
 
+### Check of 24/49 (GitHub Actions, checker 4)
+
+A first run, 46574679970 (commit `3533bc4`), failed in the generate job: `scripts/gen_al.py` ran
+out of memory on the runner (16 GB) while holding the 13.5 million leaves. Commit `d18d4f7` cut
+its peak memory (bands stored as `array('H')`, leaves kept out of the per-node work tables; peak
+11.6 GB), and commit `78c3327` later halved it again (integer class codes, packed leaf records;
+peak 5.4 GB); the generated modules are byte-identical before and after both changes (checked on
+4/9 with checkers 1–4 and on 28/59 with checkers 2–4 and the `--group`, `--leaves`, `--only`
+and `--partial` options).
+
+Run 46589969677 (commit `d18d4f7`, `p = 24`, `q = 49`, `checker = 4`, `shards = 64`,
+`first = 0`, `count = 64`, `assemble = true`, `asm_shards = 12`, budget `2000000`), chunks and
+assembly in one run, entirely on GitHub Actions:
+
+- every job joined the four parts of the tree and printed `data/al/tree-24-49.txt.xz: OK` (78
+  jobs);
+- generate: 63 min; `leaves=13490116 inner=6745057 work=107119881811 chunk_modules=72486
+  assembly_modules=436`, `gen.tar.xz` sha256
+  `05cfef6e31be53f575aa6982d1379d8d3c503b5dbd7d6dae43ab992984f619e1`;
+- 64 chunk jobs, 143–227 min each, 202.9 runner-hours in total; at most 19 ran at the same time
+  (the last one started 10 h 16 min after the first);
+- 12 `assemble1` jobs, 10–15 min each;
+- assembly job 51 min, checker marker
+  `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`:
+  "AL assembly for T24_49 passed (axiom audit included)" and "claim check for T24_49 passed:
+  long_stopping_AL_24_49_paper_num proves Claims.paperNum_24_49 (axiom audit included)".
+
+From dispatch to the end 15 h 53 min. `long_stopping_AL_24_49_paper_num`: infinitely many `n` with
+`σ_T(n) > 6.44947 log n` and `σ(n) > 9.60840 log n` (`γ(24/49) = 6.4494756…`,
+`γ_C = 9.6084024…`).
+
 ## Claim checks against the hand-written statements
 
 `Collatz/LSA/Claims.lean` states each result by hand (`Claims.paperNum_P_Q`, importing only
@@ -737,8 +768,8 @@ library and Mathlib oleans (the library built locally by `lake build`, Mathlib f
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
 logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 46267551598, 46424372631,
-46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390
-and 46489185494 (22/45),
+46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
+46489185494 (22/45) and 46589969677 (24/49),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29 are attached
 to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)

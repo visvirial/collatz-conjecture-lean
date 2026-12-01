@@ -99,9 +99,9 @@ evaluator re-derives the covering paths, guided by hints whose correctness is ne
 The $67\,094$ generated chunk modules (about $10^{11}$ kernel steps) were checked on GitHub
 Actions in $353$ jobs, about $529$ runner-hours, and assembled with an axiom audit; a later
 version with compact statements re-checked it in one GitHub Actions run of $26$ runner-hours.
-The same pipeline goes beyond the constant of~\cite{AL03}: for the ratios $15/31$, $31/64$, $20/41$
-and $22/45$ it proves $\sigma_\infty(n)>c\log n$ for infinitely many $n$ with $c=6.18962$,
-$6.21091$, $6.35975$ and $6.40829$; for these and $14/29$ the kernel also checks that the generated theorem
+The same pipeline goes beyond the constant of~\cite{AL03}: for the ratios $15/31$, $31/64$, $20/41$,
+$22/45$ and $24/49$ it proves $\sigma_\infty(n)>c\log n$ for infinitely many $n$ with $c=6.18962$,
+$6.21091$, $6.35975$, $6.40829$ and $6.44947$; for these and $14/29$ the kernel also checks that the generated theorem
 proves a hand-written statement. We describe
 the soundness argument, the kernel checker and three faster or more compact versions (a
 re-encoding that is $2.6$--$3.0$ times faster, a certificate-guided version about $7$ times
@@ -182,7 +182,8 @@ $14/29$ & $6.14316$ ($6.1431616869\ldots$) & the value of~\cite{AL03} \\
 $15/31$ & $6.18963$ & beyond~\cite{AL03}; proved with checkers~3 and~4 (Section~\ref{sec:1531}) \\
 $31/64$ & $6.21092$ & beyond~\cite{AL03}; checker~4 \\
 $20/41$ & $6.35976$ & beyond~\cite{AL03}; checker~4 \\
-$22/45$ & $6.40829$ & beyond~\cite{AL03}; checker~4, the largest so far \\
+$22/45$ & $6.40829$ & beyond~\cite{AL03}; checker~4 \\
+$24/49$ & $6.44948$ & beyond~\cite{AL03}; checker~4, the largest so far \\
 $1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21} \\
 \bottomrule
 \end{tabular}
@@ -495,6 +496,7 @@ $15/31$ & $104\,514\,276\,878$ & $6\,770\,744\,939$ & $4\,848\,495\,457$ & 11\,1
 $31/64$ & $107\,560\,039\,093$ & $6\,938\,626\,414$ & $4\,978\,823\,543$ & 11\,383\\
 $20/41$ & $153\,339\,248\,085$ & $9\,923\,948\,518$ & $7\,306\,405\,527$ & 16\,545\\
 $22/45$ & $251\,295\,255\,804$ & $17\,768\,572\,949$ & $13\,278\,145\,290$ & 29\,982\\
+$24/49$ & $526\,054\,897\,987$ & $42\,915\,226\,713$ & $32\,102\,327\,549$ & 72\,486\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -595,6 +597,14 @@ since at most 20 jobs ran at a time), giving $\sigma_T(n)>6.40829\log n$ and
 $\sigma(n)>9.54123\log n$, with the claim check against \lean{Claims.paperNum_22_45}. Its
 compressed tree ($127$\,MB) is above GitHub's $100$\,MB file limit and is committed in two
 parts with its SHA-256, which every job checks after joining them.
+The full tree of $24/49$ ($D=67$, $T_{\rm big}=360$; 10\,h\,51\,min on a rented RTX~3090, no
+failure, $13\,490\,116$ leaves, $5.26\cdot10^{11}$ estimated kernel steps) was checked the same way
+in run 46589969677 (64 chunk jobs of 143--227\,min, $202.9$ runner-hours, 15\,h\,53\,min in all,
+since at most 19 jobs ran at a time), giving $\sigma_T(n)>6.44947\log n$ and
+$\sigma(n)>9.60840\log n$, with the claim check against \lean{Claims.paperNum_24_49}. Its
+compressed tree ($252$\,MB) is committed in four parts. A first run, 46574679970, failed because
+\code{gen_al.py} ran out of memory on the runner ($16$\,GB); commits \code{d18d4f7} and
+\code{78c3327} reduced its peak memory without changing the generated modules.
 
 \subsection{The trees}
 \begin{center}
@@ -749,7 +759,8 @@ The concurrency limit of the account is not documented in the repository; from t
 and end times (\code{gh run view}), up to $36$ jobs of runs A and B ran at the same time, and
 all $20$ chunk jobs of the $20/41$ run 46384851014 started in the same second. In the $22/45$ run
 46489185494 at most $20$ of the $32$ chunk jobs ran at the same time; the last started
-$2$\,h\,53\,min after the first.
+$2$\,h\,53\,min after the first. In the $24/49$ run 46589969677 at most $19$ of the $64$ chunk
+jobs ran at the same time; the last started $10$\,h\,16\,min after the first.
 
 \subsection{The first checker-3 runs}\label{sec:v3runs}
 Two runs dispatched on 2026-11-29 from commit \code{ef31bec} (the merge of checker~3) checked
@@ -804,6 +815,7 @@ $15/31$ (v4) & 46424372631 (one run) & 16 chunk + 4 + 1 & 29.2 runner-hours (chu
 $31/64$ (v4) & 46359274933 (one run); 46379224610 (re-assembly) & 16 chunk + 4 + 1; 4 + 1 & 28.3 runner-hours (chunks); 2\,h\,40\,min wall\\
 $20/41$ (v4) & 46384851014 (one run) & 20 chunk + 4 + 1 & 42.7 runner-hours (chunks); 3\,h\,17\,min wall\\
 $22/45$ (v4) & 46489185494 (one run) & 32 chunk + 6 + 1 & 76.3 runner-hours (chunks); 6\,h\,53\,min wall\\
+$24/49$ (v4) & 46589969677 (one run) & 64 chunk + 12 + 1 & 202.9 runner-hours (chunks); 15\,h\,53\,min wall\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -832,6 +844,7 @@ $15/31$ & 6.18963 & 3\,204\,682 & 11\,105 (v3, v4) & $1.05\cdot10^{11}$ (v2) & \
 $31/64$ & 6.21092 & 3\,268\,316 & 11\,383 (v4) & $1.08\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_31_64}, \lean{..._paper_num}\\
 $20/41$ & 6.35976 & 4\,308\,246 & 16\,545 (v4) & $1.53\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_20_41}, \lean{..._paper_num}\\
 $22/45$ & 6.40829 & 6\,770\,962 & 29\,982 (v4) & $2.51\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_22_45}, \lean{..._paper_num}\\
+$24/49$ & 6.44948 & 13\,490\,116 & 72\,486 (v4) & $5.26\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_24_49}, \lean{..._paper_num}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -964,8 +977,8 @@ The following have to be trusted for \lean{long_stopping_AL_14_29}.
   not the generated code. The check was tested to reject a wrong constant and a \code{sorry}.
   It passed for $14/29$, $15/31$, $31/64$ and $20/41$ in the assembly-only runs 46458128976,
   46458147570, 46458167008 and 46458186390 at commit \code{b59be9a}, which reuse the chunk
-  oleans of the version~4 runs (1\,h\,03\,min to 1\,h\,19\,min each), and for $22/45$ in its
-  first run 46489185494.
+  oleans of the version~4 runs (1\,h\,03\,min to 1\,h\,19\,min each), for $22/45$ in its
+  first run 46489185494, and for $24/49$ in its run 46589969677.
 \item \textbf{The axioms} \code{propext}, \code{Classical.choice} and \code{Quot.sound}. The
   assembly's \texttt{\#guard\_msgs} audit fails unless \texttt{\#print axioms} prints exactly these
   three for the final theorem. The library itself is audited by \code{lake test}
@@ -1065,7 +1078,7 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only
   (Section~\ref{sec:v3runs}). With version~3 the $15/31$ assembly needs about $25$\,GB of memory,
   more than a runner has, and was run on a local machine (Section~\ref{sec:1531}). With
-  version~4, $14/29$, $15/31$, $31/64$, $20/41$ and $22/45$ were checked entirely on GitHub Actions.
+  version~4, $14/29$, $15/31$, $31/64$, $20/41$, $22/45$ and $24/49$ were checked entirely on GitHub Actions.
 \item The ratios from $16/33$ upwards that we sampled need $D\ge65$ (Section~\ref{sec:ladder});
   \code{al_gpu} allows $D\le120$ since commit \code{1fb9ae3}, and the search time grows with $D$.
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
