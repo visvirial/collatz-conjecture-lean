@@ -65,6 +65,7 @@ import io
 import lzma
 from array import array
 import os
+import struct
 import sys
 
 F = 64  # chain fuel, as in Collatz/LongStopAL.lean
@@ -85,13 +86,51 @@ NODES3 = 25000  # checker 3: at most this many classes (leaves and splits) per a
 # 7 GB is also used by one of 2893 classes: mostly the imported library)
 
 
-def compact(ts):
-    """The bands as 16-bit words when they fit (a list of int objects takes about 1 KB per leaf;
-    24/49 has 13.5 million leaves), else as a tuple."""
-    try:
-        return array("H", ts)
-    except OverflowError:
-        return tuple(ts)
+# Memory: 24/49 has 13.5 million leaves and 6.7 million splits, 26/53 about twice as many, and a
+# runner has 16 GB. A class `r mod 3^m` (0 <= r < 3^m) is therefore the single integer `3^m + r`
+# (`code`; a tuple of two ints takes about 100 bytes more), and a leaf's value is one bytes object
+# (`leafval`: work, version 3 cost and the bands as 16-bit words; a list of int objects takes about
+# 1 KB per leaf).
+PW = [3 ** i for i in range(256)]
+
+
+def code(r, m):
+    return PW[m] + r
+
+
+def level(v):  # the m of the class v = 3^m + r, 3^m <= v < 2 * 3^m
+    m = int((v.bit_length() - 1) * 0.6309297535714574)
+    while PW[m + 1] <= v:
+        m += 1
+    while PW[m] > v:
+        m -= 1
+    return m
+
+
+def rm(v):
+    m = level(v)
+    return v - PW[m], m
+
+
+def leafval(work, cost, ts):  # cost -1: not known yet
+    for tc in ("H", "q"):
+        try:
+            return tc.encode() + struct.pack("<qq", work, cost) + array(tc, ts).tobytes()
+        except OverflowError:
+            pass
+    sys.exit(f"a band out of range: {ts}")
+
+
+def lwork(e):
+    return struct.unpack_from("<q", e, 1)[0]
+
+
+def lcost(e):
+    return struct.unpack_from("<q", e, 9)[0]
+
+
+def lbands(e):
+    return array(chr(e[0]), e[17:])
 
 
 def read_tree(path):
@@ -101,23 +140,28 @@ def read_tree(path):
         for line in f:
             if line.startswith("S "):
                 _, r, m = line.split()
-                S.add((int(r), int(m)))
+                r, m = int(r), int(m)
+                if not 0 <= r < PW[m]:
+                    sys.exit(f"class {r} {m}: not 0 <= r < 3^m")
+                S.add(code(r, m))
             elif line.startswith("L "):
                 t = line.split()
                 r, m, ok, work = int(t[1]), int(t[2]), int(t[3]), int(t[4])
                 if ok != 1:
                     sys.exit(f"leaf {r} {m} failed in the C mirror")
+                if not 0 <= r < PW[m]:
+                    sys.exit(f"class {r} {m}: not 0 <= r < 3^m")
                 ts = [int(x) for x in t[5].strip(",").split(",")]
                 while len(ts) > 1 and ts[-1] == 0 and ts[-2] == 0:
                     ts.pop()
-                L[(r, m)] = (work, compact(ts))
+                L[code(r, m)] = leafval(work, -1, ts)
             elif line.startswith("# done") and " fail=0 " not in line:
                 sys.exit("the tree run reported failures: " + line.strip())
     return S, L
 
 
 def read_cert(path):
-    """`C r m v2 v3 scan | pm_1 ... | tree` lines -> {(r, m): the certificate number of `V3.chunkN`}."""
+    """`C r m v2 v3 scan | pm_1 ... | tree` lines -> {code(r, m): the certificate number of `V3.chunkN`}."""
     op = lzma.open if path.endswith(".xz") else open
     C = {}
     with op(path, "rt") as f:
@@ -126,7 +170,7 @@ def read_cert(path):
                 continue
             head, pm, tree = line.split("|")
             t = head.split()
-            C[(int(t[1]), int(t[2]))] = cert_number(pm.split(), tree.split())
+            C[code(int(t[1]), int(t[2]))] = cert_number(pm.split(), tree.split())
     return C
 
 
@@ -194,25 +238,26 @@ def pack_bands(ts):
 
 def read_costs(path, L):
     """`C r m v2 v3 scan ...` heads (al_cert, with or without `cost`): the version 3 cost of each
-    leaf becomes the third entry of its `L` value (`(work, bands, cost)`; no separate dictionary,
-    to save memory). The v2steps of a head must equal the work of the leaf; heads of other classes
-    are ignored, and every leaf must get a cost."""
+    leaf goes into its `L` value (no separate dictionary, to save memory). The v2steps of a head
+    must equal the work of the leaf; heads of other classes are ignored, and every leaf must get a
+    cost."""
     op = lzma.open if path.endswith(".xz") else open
     with op(path, "rt") as f:
         for line in f:
             if not line.startswith("C "):
                 continue
             t = line.split("|", 1)[0].split()
-            v = (int(t[1]), int(t[2]))
+            v = code(int(t[1]), int(t[2]))
             e = L.get(v)
             if e is None:
                 continue
-            if int(t[3]) != e[0]:
-                sys.exit(f"leaf {v}: v2steps {int(t[3])} of the costs differs from its work {e[0]}")
-            L[v] = (e[0], e[1], int(t[4]) + SCAN3 * int(t[5]) + LEAF3)
+            if int(t[3]) != lwork(e):
+                sys.exit(f"leaf {rm(v)}: v2steps {int(t[3])} of the costs differs from its work "
+                         f"{lwork(e)}")
+            L[v] = e[:9] + struct.pack("<q", int(t[4]) + SCAN3 * int(t[5]) + LEAF3) + e[17:]
     for v, e in L.items():
-        if len(e) < 3:
-            sys.exit(f"leaf {v} has no version 3 cost")
+        if lcost(e) < 0:
+            sys.exit(f"leaf {rm(v)} has no version 3 cost")
 
 
 def read_list(path):
@@ -270,18 +315,21 @@ def main():
         read_costs(costf or certf, L)
     P3 = [3 ** i for i in range(64)]
 
-    def children(r, m):
-        return [(r + j * P3[m], m + 1) for j in range(3)]
+    def children(v):  # 3^(m+1) + r + j 3^m = v + (2 + j) 3^m
+        p = PW[level(v)]
+        b = v + 2 * p
+        return [b, b + p, b + 2 * p]
 
     # check that the tree is a complete ternary prefix tree over the roots 1, 2 mod 3
-    # work, size (number of classes in the subtree), nleaf (number of leaves): stored for the
-    # splits only, a leaf's are computed (W, SZ, NL), to save memory
+    # work, size (number of classes in the subtree), nleaf (number of leaves, checker 4, capped at
+    # group + 1): stored for the splits only, a leaf's are computed (W, SZ, NL), to save memory
     work, size, nleaf = {}, {}, {}
     nseen = 0
 
     def W(v):
-        if v in L:
-            return L[v][2] if c3 else L[v][0] + 1
+        e = L.get(v)
+        if e is not None:
+            return lcost(e) if c3 else lwork(e) + 1
         return work[v]
 
     def SZ(v):
@@ -299,22 +347,26 @@ def main():
                 nseen += 1
                 continue
             if v not in S:
-                sys.exit(f"class {v} is neither split nor a leaf")
+                sys.exit(f"class {rm(v)} is neither split nor a leaf")
             if done:
                 nseen += 1
-                work[v] = sum(W(c) for c in children(*v))
+                cs = children(v)
+                work[v] = sum(W(c) for c in cs)
                 if checker == 3:  # checker 4 recomputes `size` over the blocks
-                    size[v] = 1 + sum(SZ(c) for c in children(*v))
-                nleaf[v] = sum(NL(c) for c in children(*v))
+                    size[v] = 1 + sum(SZ(c) for c in cs)
+                if checker == 4:  # only compared with `group` (units)
+                    nleaf[v] = min(group + 1, sum(NL(c) for c in cs))
             else:
                 stack.append((v, True))
-                stack.extend((c, False) for c in reversed(children(*v)))
+                stack.extend((c, False) for c in reversed(children(v)))
 
-    roots = [(1, 1), (2, 1)]
+    roots = [code(1, 1), code(2, 1)]
     for v in roots:
         walk(v)
     if nseen != len(S) + len(L):
         sys.exit("the tree has classes outside the subtrees of 1 and 2 mod 3")
+    # every split was visited once, so the keys of `work` are exactly the splits: drop the set
+    S = work
 
     # maximal subtrees with work <= budget, in DFS order; inner nodes above them
     blocks, inner = [], []
@@ -324,7 +376,7 @@ def main():
             blocks.append(v)
             return
         inner.append(v)
-        for c in children(*v):
+        for c in children(v):
             cut(c)
 
     for v in roots:
@@ -348,7 +400,8 @@ def main():
     listing = []
 
     def name(v):
-        return f"c_{v[1]}_{v[0]}"
+        r, m = rm(v)
+        return f"c_{m}_{r}"
 
     def digits(r, m):
         ds = []
@@ -358,8 +411,8 @@ def main():
         return ds
 
     def emit_split(f, v):
-        r, m = v
-        a, b, c = (name(x) for x in children(r, m))
+        r, m = rm(v)
+        a, b, c = (name(x) for x in children(v))
         f.write(f"theorem {name(v)} : Covered {P} {Q} {r} {P3[m]} :=\n"
                 f"  covered_split (P := {P}) (Q := {Q}) (r := {r}) (M := {P3[m]}) {a} {b} {c}\n\n")
 
@@ -368,7 +421,7 @@ def main():
         while stack:
             v = stack.pop()
             if v in S:
-                stack.extend(children(*v))
+                stack.extend(children(v))
             else:
                 out.append(v)
         return out
@@ -384,7 +437,7 @@ def main():
             if NL(v) <= group:
                 out.append(v)
             else:
-                stack.extend(reversed(children(*v)))
+                stack.extend(reversed(children(v)))
         return out
 
     def witness(x):
@@ -403,15 +456,15 @@ def main():
         numbers of its three children."""
         def rec(v, depth):
             if depth >= FUEL4:
-                sys.exit(f"block {b}: deeper than the fuel {FUEL4}")
+                sys.exit(f"block {rm(b)}: deeper than the fuel {FUEL4}")
             x = Bits()
             if v in S:
                 x.put(1, 1)
-                for c in children(*v):
+                for c in children(v):
                     x.field(rec(c, depth + 1))
             else:
                 x.put(0, 1)
-                x.field(pack_bands(L[v][1]))
+                x.field(pack_bands(lbands(L[v])))
                 x.field(cert[v])
             return x.v
         return rec(b, 0)
@@ -426,19 +479,21 @@ def main():
                     while stack:
                         v = stack.pop()
                         if v in S:
-                            stack.extend(reversed(children(*v)))
+                            stack.extend(reversed(children(v)))
                         else:
-                            print(f"L {v[0]} {v[1]} 1 {L[v][0]} {','.join(map(str, L[v][1]))}")
+                            r, m = rm(v)
+                            print(f"L {r} {m} 1 {lwork(L[v])} {','.join(map(str, lbands(L[v])))}")
         return
     want = set(read_list(onlyf)) if onlyf else None
     if want is not None and not want <= {f"{pre}.K{i:05d}" for i in range(len(kmods))}:
         sys.exit("--only names a module that is not a chunk module")
     if c3 and cert is None:  # assembly only: the chunk modules come from --only runs
         for i, mod in enumerate(kmods):
+            kname = f"{pre}.K{i:05d}"  # one string per module, not per unit
             for b in mod:
                 for u in units(b):
-                    kof[u] = f"{pre}.K{i:05d}"
-            listing.append((f"{pre}.K{i:05d}", sum(W(b) for b in mod), [kmod]))
+                    kof[u] = kname
+            listing.append((kname, sum(W(b) for b in mod), [kmod]))
     skipped = 0
     for i, mod in enumerate(kmods if not c3 or cert is not None else []):
         mn = f"K{i:05d}"
@@ -452,33 +507,34 @@ def main():
                 sys.exit(f"chunk module {mn}: a leaf has no certificate")
             skipped += 1
             continue
+        kname = f"{pre}.{mn}"
         with open(os.path.join(d, mn + ".lean"), "w") as f:
             f.write(f"import {kmod}\n\n" + head)
             for b in mod:
                 if checker == 4:  # one theorem per unit (subtree) of the block
                     for u in units(b):
-                        r, m = u
+                        r, m = rm(u)
                         f.write(f"theorem k_{m}_{r} : V4.Ok {P} {Q} {r} {m} :=\n"
                                 f"  V4.ok_intro {witness(block_number(u))} (by decide +kernel)\n")
-                        kof[u] = f"{pre}.{mn}"
+                        kof[u] = kname
                     continue
                 stack = [b]
                 while stack:
                     v = stack.pop()
                     if v in S:
-                        stack.extend(reversed(children(*v)))
+                        stack.extend(reversed(children(v)))
                         continue
-                    r, m = v
+                    r, m = rm(v)
                     ds = digits(r, m)
                     js = ",".join(map(str, ds[1:]))
-                    ts = ",".join(map(str, L[v][1]))
+                    ts = ",".join(map(str, lbands(L[v])))
                     if checker == 3:
                         f.write(f"theorem k_{m}_{r} : V3.chunkN {P} {Q} {F} {ds[0]} [{js}] [{ts}] "
                                 f"{hex(cert[v])} = true := by\n  decide +kernel\n")
                     else:
                         f.write(f"theorem k_{m}_{r} : {kpre}chunk {P} {Q} {F} {ds[0]} [{js}] [{ts}] = true := by\n"
                                 f"  decide +kernel\n")
-                kof[b] = f"{pre}.{mn}"
+                kof[b] = kname
             f.write("end Collatz.LSA\n")
         listing.append((f"{pre}.{mn}", sum(W(b) for b in mod), [kmod]))
     if want is not None:
@@ -493,7 +549,7 @@ def main():
         return
 
     def emit_leaf(f, v):
-        r, m = v
+        r, m = rm(v)
         ds = digits(r, m)
         f.write(f"theorem {name(v)} : Covered {P} {Q} {r} {P3[m]} :=\n"
                 f"  {kpre}chunk{'N' if checker == 3 else ''}_sound' (Or.{'inl' if ds[0] == 1 else 'inr'} rfl) "
@@ -514,7 +570,7 @@ def main():
             elif x in blockset:
                 bl.append(x)
             else:
-                stack.extend(children(*x))
+                stack.extend(children(x))
         return bl, done
 
     amods = []
@@ -529,10 +585,10 @@ def main():
             if x in blockset:
                 size[x] = 1
             elif exp:
-                size[x] = 1 + sum(size[c] for c in children(*x))
+                size[x] = 1 + sum(size[c] for c in children(x))
             else:
                 stack.append((x, True))
-                stack.extend((c, False) for c in children(*x))
+                stack.extend((c, False) for c in children(x))
 
     def emit_region4(f, v, nodes):
         """Checker 4: the classes `nodes` (post-order) of the region of `v` as few declarations:
@@ -543,22 +599,23 @@ def main():
             if x == v or (x not in aleaf and depth[x] % NAME4 == 0):
                 named.add(x)
             if x not in aleaf:
-                for c in children(*x):
+                for c in children(x):
                     depth[c] = depth[x] + 1
 
         def term(x, top):
             if x in home or (x in named and not top):
                 return name(x)
-            r, m = x
+            r, m = rm(x)
             if x in aleaf:
                 return f"V4.ok_sound k_{m}_{r}"
-            a, b, c = (term(y, False) for y in children(r, m))
+            a, b, c = (term(y, False) for y in children(x))
             return (f"covered_split (P := {P}) (Q := {Q}) (r := {r}) (M := {P3[m]})\n    ({a})\n"
                     f"    ({b})\n    ({c})")
 
         for x in nodes:
             if x in named:
-                f.write(f"theorem {name(x)} : Covered {P} {Q} {x[0]} {P3[x[1]]} :=\n  {term(x, True)}\n\n")
+                r, m = rm(x)
+                f.write(f"theorem {name(x)} : Covered {P} {Q} {r} {P3[m]} :=\n  {term(x, True)}\n\n")
 
     def assemble(v):
         if v in home:
@@ -567,7 +624,7 @@ def main():
         big = c3 and SZ(v) - sum(SZ(x) for x in done) > NODES3
         if (len({kof[b] for b in bl}) + len({home[x] for x in done}) > fanin or big) \
                 and v not in blockset:
-            for c in children(*v):
+            for c in children(v):
                 assemble(c)
             if c3:  # the inner nodes above the bottom modules go into Final
                 return
@@ -587,7 +644,7 @@ def main():
                 nodes.append(x)
             else:
                 stack.append((x, True))
-                stack.extend((c, False) for c in reversed(children(*x)))
+                stack.extend((c, False) for c in reversed(children(x)))
         with open(os.path.join(d, mn + ".lean"), "w") as f:
             f.write(f"import {smod}\n" + "".join(f"import {x}\n" for x in imports) + "\n" + head)
             if checker == 4:
@@ -596,8 +653,9 @@ def main():
                 for x in nodes:
                     (emit_leaf if x in aleaf else emit_split)(f, x)
             f.write("end Collatz.LSA\n")
+        hname = f"{pre}.{mn}"  # one string per module, not per class
         for x in nodes:
-            home[x] = f"{pre}.{mn}"
+            home[x] = hname
         amods.append((f"{pre}.{mn}", len(nodes), [smod] + imports))
 
     for v in roots:
@@ -617,10 +675,10 @@ def main():
                 top.append(x)
             else:
                 stack.append((x, True))
-                stack.extend((c, False) for c in reversed(children(*x)))
+                stack.extend((c, False) for c in reversed(children(x)))
         if any(x in L for x in top):
             sys.exit("a leaf outside the assembly modules")
-        fin = sorted({home[c] for x in top for c in children(*x) if c in home}
+        fin = sorted({home[c] for x in top for c in children(x) if c in home}
                      | {home[v] for v in roots if v in home}) + [smod]
     else:
         fin = sorted({home[v] for v in roots})
@@ -693,7 +751,7 @@ info: 'Collatz.LSA.long_stopping_AL_{P}_{Q}' depends on axioms: [propext, Classi
     with open(os.path.join(d, "modules.txt"), "w") as f:
         for n, w, imps in listing:
             f.write(f"{n} {w} {' '.join(imps)}\n")
-    print(f"leaves={len(L)} inner={len(S)} work={W((1, 1)) + W((2, 1))} "
+    print(f"leaves={len(L)} inner={len(S)} work={W(roots[0]) + W(roots[1])} "
           f"chunk_modules={len(kmods)} assembly_modules={len(amods)}", file=sys.stderr)
 
 
