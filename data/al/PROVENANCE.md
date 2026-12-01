@@ -647,6 +647,39 @@ From dispatch to the end 6 h 53 min. `long_stopping_AL_22_45_paper_num`: infinit
 `σ_T(n) > 6.40829 log n` and `σ(n) > 9.54123 log n` (`γ(22/45) = 6.4082912…`,
 `γ_C = 9.5412336…`).
 
+## Ratio 24/49 (`γ = 1/(log 2 - (24/49) log 3) ≈ 6.44948`)
+
+Header lines:
+
+```
+# TREE P=24 Q=49 D=67 split=12 Lmax=40 Tbig=360 W0=100000 mmax=40 sample=1 offset=0
+# done tasks=49877 stage1=1137114370738436 kernel=526054897987 leaves=13490116 overW0=0 fail=0 time=39072s
+```
+
+Command (a second rented RTX 3090 on vast.ai, 96 CPU threads of which 24 used; the same
+`scripts/al_gpu` build as for 22/45):
+
+```sh
+S2CAP=1 TREE="100000 40" OMP_NUM_THREADS=24 ./al_gpu 24 49 67 12 40 360 1 > tree-24-49.txt
+```
+
+Wall time 10 h 51 min (37 770 s of GPU kernels); no task fell back to the CPU
+(`fallback tasks=0 (fail 0)`). Parameters: the sample `sample = 2000, offset = 0` has no failure
+at `D = 65`, `Tbig = 320` (`data/al/ladder-samples.txt`); as for 22/45, the full tree was run
+directly with `D = 67` and a larger band, `Tbig = 360`, and has no failure.
+
+Checks of the file: no class occurs twice, every leaf has `ok = 1`, the leaf work sums to
+`kernel=526054897987`; 13 490 116 leaves, 6 745 057 split classes, deepest leaf at level 26, hint
+lists of at most 32 nonzero entries, largest hint 359. The uncompressed file (2 061 961 869
+bytes) has sha256 `7351748a0c92c58c9654ff91b85ca3e10473362fa5f697786cc60cf1fb48adaa`. The
+compressed file (`xz -9 -T16`, 251 939 888 bytes, sha256
+`72035c9015af88144c2fc86d9cf8461e4b959142d661241c44f5f7d38a5fcbd3`) is committed in four parts
+`tree-24-49.txt.xz.part00` … `.part03` (`split -b 64M -d`) with `tree-24-49.txt.xz.sha256`, joined
+and checked by every job of `al.yml` as for 22/45.
+
+`al_cert 24 49 2 cost` (7 threads, 16 min, exit status 0): v2 steps 526 054 897 987, v3 steps
+42 915 226 713, scan 32 102 327 549, `fail=0 work_mismatch=0` (2.42 times the v3 steps of 22/45).
+
 ## Claim checks against the hand-written statements
 
 `Collatz/LSA/Claims.lean` states each result by hand (`Claims.paperNum_P_Q`, importing only
