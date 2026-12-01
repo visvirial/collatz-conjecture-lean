@@ -625,6 +625,28 @@ with `tree-22-45.txt.xz.sha256`; every job of `al.yml` joins the parts and check
 `al_cert 22 45 2 cost` (8 threads, 366 s, exit status 0): v2 steps 251 295 255 804, v3 steps
 17 768 572 949, scan 13 278 145 290, `fail=0 work_mismatch=0` (1.79 times the v3 steps of 20/41).
 
+### Check of 22/45 (GitHub Actions, checker 4)
+
+Run 46489185494 (commit `d693ec2`, `p = 22`, `q = 45`, `checker = 4`, `shards = 32`, `first = 0`,
+`count = 32`, `assemble = true`, `asm_shards = 6`, budget `2000000`), chunks and assembly in one run
+from one commit, entirely on GitHub Actions:
+
+- every job joined the two parts of the tree and printed `data/al/tree-22-45.txt.xz: OK` (40 jobs);
+- generate: 29 min; `leaves=6770962 inner=3385480 work=44324863529 chunk_modules=29982
+  assembly_modules=230`, `gen.tar.xz` sha256
+  `65251ba61984cb84ecd87d53e68d89af0dafa67cc1cc927cae67cbc82150b7af`;
+- 32 chunk jobs, 111–186 min each, 76.3 runner-hours in total; at most 20 ran at the same time
+  (the last ones started 2 h 53 min after the first);
+- 6 `assemble1` jobs, 11–13 min each;
+- assembly job 14 min, checker marker
+  `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`:
+  "AL assembly for T22_45 passed (axiom audit included)" and "claim check for T22_45 passed:
+  long_stopping_AL_22_45_paper_num proves Claims.paperNum_22_45 (axiom audit included)".
+
+From dispatch to the end 6 h 53 min. `long_stopping_AL_22_45_paper_num`: infinitely many `n` with
+`σ_T(n) > 6.40829 log n` and `σ(n) > 9.54123 log n` (`γ(22/45) = 6.4082912…`,
+`γ_C = 9.5412336…`).
+
 ## Claim checks against the hand-written statements
 
 `Collatz/LSA/Claims.lean` states each result by hand (`Claims.paperNum_P_Q`, importing only

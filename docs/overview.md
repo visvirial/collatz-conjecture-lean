@@ -331,7 +331,7 @@ read generated code, `Collatz/LSA/Claims.lean` states the numeric paper forms by
 `kstepT`, `step`, `Real.log` and `Set.Infinite`: `Claims.PaperNum a b` says that infinitely many
 `n` have total stopping time `> a log n` in `T`-steps and infinitely many have `> b log n` in
 standard steps, and `Claims.paperNum_<P>_<Q>` fixes the constants of each ratio (28/59, 14/29,
-15/31, 31/64, 20/41). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
+15/31, 31/64, 20/41, 22/45, 24/49). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
 template, `theorem claim_check : Claims.paperNum_P_Q := long_stopping_AL_P_Q_paper_num`, with its
 own axiom audit; `Collatz/LongStopALCor.lean` checks the same for `al_paper_<P>_<Q>`. The check
 was tested to reject a wrong constant and a `sorry`.
@@ -422,6 +422,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `15/31` | 6.18963 | 3 204 682 | 11 105 (checkers 3 and 4) | `1.05·10^11` (v2 estimate) | 46254585172 (checker 3 chunks; assembly on a local machine); checker 4: 46424372631 (one run) |
 | `31/64` | 6.21092 | 3 268 316 | 11 383 (checker 4) | `1.08·10^11` (v2 estimate) | 46359274933 (chunks and assembly); 46379224610 (re-assembly with `_paper_num`) |
 | `20/41` | 6.35976 | 4 308 246 | 16 545 (checker 4) | `1.53·10^11` (v2 estimate) | 46384851014 (chunks and assembly) |
+| `22/45` | 6.40829 | 6 770 962 | 29 982 (checker 4) | `2.51·10^11` (v2 estimate) | 46489185494 (chunks and assembly) |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
@@ -443,6 +444,12 @@ from the same shard oleans after `al_paper_31_64` was added, and also proves
 The ratio `20/41` (`γ ≈ 6.35976`) is proved the same way in one run, 46384851014 (20 chunk jobs of
 102–158 min, 42.7 runner-hours, the assembly, 3 h 17 min in all): `long_stopping_AL_20_41`,
 `_paper` and `_paper_num` (`σ_T(n) > 6.35975 log n`, `σ(n) > 9.46207 log n`).
+
+The ratio `22/45` (`γ ≈ 6.40829`) is proved the same way in one run, 46489185494 (32 chunk jobs of
+111–186 min, 76.3 runner-hours, at most 20 at a time; 6 h 53 min in all): `long_stopping_AL_22_45`,
+`_paper` and `_paper_num` (`σ_T(n) > 6.40829 log n`, `σ(n) > 9.54123 log n`), with the claim
+check against `Claims.paperNum_22_45`. Its compressed tree (127 MB) is above GitHub's file limit
+and is committed in two parts with its sha256; every job joins and checks them.
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -642,7 +649,7 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
   machine (too little memory on a runner); its evidence is the chunk run and the local assembly
   recorded in `data/al/PROVENANCE.md`.
-- `31/64` and `20/41` are proved with checker 4 entirely on GitHub Actions (7.3). Natural
+- `31/64`, `20/41` and `22/45` are proved with checker 4 entirely on GitHub Actions (7.3). Natural
   extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
