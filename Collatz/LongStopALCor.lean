@@ -330,6 +330,10 @@ theorem alGamma_24_49 : (6.44947 : ℝ) ≤ alGamma 24 49 :=
   gamma_ge (by norm_num) (by norm_num) (by norm_num)
 theorem alGammaC_24_49 : (9.60840 : ℝ) ≤ alGammaC 24 49 :=
   gammaC_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGamma_26_53 : (6.48486 : ℝ) ≤ alGamma 26 53 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGammaC_26_53 : (9.66611 : ℝ) ≤ alGammaC 26 53 :=
+  gammaC_ge (by norm_num) (by norm_num) (by norm_num)
 
 /-- **Applegate–Lagarias 2003, Thm 1.1, as stated**, from a `14/29` covering: infinitely many `n`
 have finite total stopping time `σ∞(n) > 6.14316 log n` (iterations of `T`); in standard Collatz
@@ -382,6 +386,13 @@ theorem al_paper_24_49 (hc : ALCover 24 49) :
   ⟨infinite_mono alGamma_24_49 (al_paper hc (by norm_num) (by norm_num)).1,
     infinite_mono alGammaC_24_49 (al_paper hc (by norm_num) (by norm_num)).2⟩
 
+/-- The same from a `26/53` covering: `σ_T(n) > 6.48486 log n`, `σ(n) > 9.66611 log n`. -/
+theorem al_paper_26_53 (hc : ALCover 26 53) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 6.48486 * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 9.66611 * Real.log n < t}.Infinite :=
+  ⟨infinite_mono alGamma_26_53 (al_paper hc (by norm_num) (by norm_num)).1,
+    infinite_mono alGammaC_26_53 (al_paper hc (by norm_num) (by norm_num)).2⟩
+
 /-- The `2/5` covering in `Collatz.LSA.long_stopping_AL_25` gives the paper form with
 `γ = 5/(5 log 2 - 2 log 3) ≈ 3.94`. -/
 theorem al_paper_25 :
@@ -399,6 +410,7 @@ example (hc : ALCover 31 64) : Claims.paperNum_31_64 := al_paper_31_64 hc
 example (hc : ALCover 20 41) : Claims.paperNum_20_41 := al_paper_20_41 hc
 example (hc : ALCover 22 45) : Claims.paperNum_22_45 := al_paper_22_45 hc
 example (hc : ALCover 24 49) : Claims.paperNum_24_49 := al_paper_24_49 hc
+example (hc : ALCover 26 53) : Claims.paperNum_26_53 := al_paper_26_53 hc
 
 end Collatz.LSA
 
@@ -461,6 +473,12 @@ info: 'Collatz.LSA.al_paper_24_49' depends on axioms: [propext, Classical.choice
 -/
 #guard_msgs in
 #print axioms Collatz.LSA.al_paper_24_49
+
+/--
+info: 'Collatz.LSA.al_paper_26_53' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.al_paper_26_53
 
 /--
 info: 'Collatz.LSA.al_paper_25' depends on axioms: [propext, Classical.choice, Quot.sound]

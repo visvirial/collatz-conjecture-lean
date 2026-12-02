@@ -54,4 +54,7 @@ def paperNum_22_45 : Prop := PaperNum 6.40829 9.54123
 /-- Ratio `24/49`. -/
 def paperNum_24_49 : Prop := PaperNum 6.44947 9.60840
 
+/-- Ratio `26/53`. -/
+def paperNum_26_53 : Prop := PaperNum 6.48486 9.66611
+
 end Collatz.LSA.Claims
