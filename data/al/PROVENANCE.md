@@ -764,13 +764,49 @@ kernel a second time, on our own machines, from the oleans GitHub produced. Not 
 library and Mathlib oleans (the library built locally by `lake build`, Mathlib from
 `lake exe cache get`).
 
+## Replay of 15/31, 31/64, 20/41 and 22/45 (checker 4) with `leanchecker`
+
+The same replay as for 14/29, for the four checker 4 ratios between 15/31 and 22/45, on
+2026-12-01 … 12-03 (toolchain `leanprover/lean4:v4.36.0`, library at commit `78c3327`, Mathlib
+`fc4f59e5`). The `K` oleans come from the original runs, the `A` oleans and `Final.lean` from
+the claim-check runs (the two runs generate the same modules; every `A` module loaded its `K`
+imports from the other run's oleans without error):
+
+| Ratio | `K` oleans (run) | `A` oleans, `Final.lean` (run) | `K` | `A` | longest `K` | `Final.olean` sha256 |
+|---|---|---|---|---|---|---|
+| 15/31 | 46424372631 | 46458147570 | 11 105 | 134 | 304 s | `950192ec05fa9c7c5fe8408827b32cf1703db5ed0f1aef6b3d37552154e16bee` |
+| 31/64 | 46359274933 | 46458167008 | 11 383 | 134 | 309 s | `a014bedf38b62c06611fa8588ef4e614eeb111be957a8cfa367664089dafc4af` |
+| 20/41 | 46384851014 | 46458186390 | 16 545 | 150 | 404 s | `8e8636cd391cabe9b6bb655a0611aa39a8b7ae2fc9eab81971f059b26558209e` |
+| 22/45 | 46489185494 | 46489185494 | 29 982 | 230 | 759 s | `eef3e15cd055afb1bbad9d127e0ce45dda4621e59f67bda82e556b0dc53e39da` |
+
+- `K` modules: one `leanchecker` process per module on two rented CPU machines (Vast.ai, an EPYC
+  9654 and then an EPYC 7V12, up to 128 processes); about 5 800 process-hours in total. Every
+  `K` module of the four ratios (69 015, the `chunk_modules` of the runs) has a run with status 0.
+  Nonzero statuses in the result files are 143 (processes stopped when the work moved between
+  machines) and 1 (1 218 attempts on 15/31 modules while 7 of the 15/31 artifact downloads were
+  truncated); each of those modules was replayed again from complete oleans and passed.
+- `A` modules: the 418 of 15/31, 31/64 and 20/41 on the EPYC 7V12, the 230 of 22/45 on a local
+  machine; all exited with status 0.
+- `Final`: compiled from the run's `Final.lean` with `lean -o` (empty logs, so the `#guard_msgs`
+  audits passed), replayed with `leanchecker` (status 0), and the claim check file of
+  `scripts/al_build.sh` (`claim_check : Claims.paperNum_<P>_<Q>` with its axiom audit) compiled
+  with an empty log, for each of the four ratios. 22/45 ran on the local machine; the other three
+  on `chen`, because importing `Final` maps more than 11 000 oleans at once and the rented
+  container's `vm.max_map_count` (65 530) was too small (`failed to read file …K09908.olean`).
+
+What this adds is the same as for 14/29: every chunk, assembly and final theorem of these four
+checker 4 runs was checked by the kernel a second time, outside GitHub, from the oleans GitHub
+produced. The result files, logs and scripts are in `leanchecker-replay-2.tar.xz` (sha256
+`1d8d83aa9d74aeec4d1ab8ebf1fa065430c9412d78e5c81a7e03ba85619bfc5a`) of the release below.
+
 ## Archived evidence
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
 logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 46267551598, 46424372631,
 46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
 46489185494 (22/45) and 46589969677 (24/49),
-the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29 are attached
+the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29 and of
+15/31, 31/64, 20/41 and 22/45 are attached
 to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`).
