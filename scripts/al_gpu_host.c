@@ -496,6 +496,10 @@ static int nextBatch(int lo, int nt, int bmax, u64 pool, double fill) {
   return n < nt - lo ? n : nt - lo;
 }
 #endif
+static int cmpU64(const void *a, const void *b) {
+  u64 x = *(const u64 *)a, y = *(const u64 *)b;
+  return x < y ? -1 : x > y;
+}
 static int cmpTaskN(const void *a, const void *b) {
   const Task *x = a, *y = b;
   return x->n > y->n ? -1 : x->n < y->n;
@@ -532,12 +536,34 @@ int main(int argc, char **argv) {
     }
     dmaxv[w] = dm;
   }
-  top(1, 1, off == 0, &tot); top(2, 1, off == 0, &tot);
+  // SKIP=<file> (resume after an interruption): the tasks whose root classes (level `split`) are
+  // listed in the file, one per line, are not run, and the levels above `split` are not printed again
+  const char *skipf = getenv("SKIP");
+  u64 *skip = NULL; size_t nskip = 0;
+  if (skipf) {
+    FILE *f = fopen(skipf, "r");
+    if (!f) die("cannot open the SKIP file");
+    size_t cap = 1024; unsigned long long v;
+    skip = malloc(sizeof(u64) * cap);
+    while (fscanf(f, "%llu", &v) == 1) {
+      if (nskip == cap) { cap *= 2; skip = realloc(skip, sizeof(u64) * cap); }
+      skip[nskip++] = v;
+    }
+    fclose(f);
+    qsort(skip, nskip, sizeof(u64), cmpU64);
+  }
+  top(1, 1, off == 0 && !skipf, &tot); top(2, 1, off == 0 && !skipf, &tot);
   fflush(stdout);
   int nt = 0;
   for (int c = off; c < ntk; c += sample) nt++;
   Task *T = calloc(nt ? nt : 1, sizeof(Task));
   for (int i = 0; i < nt; i++) { T[i].c = off + i * sample; T[i].r = tk[off + i * sample]; }
+  if (skipf) {
+    int k = 0;
+    for (int i = 0; i < nt; i++) if (!bsearch(&T[i].r, skip, nskip, sizeof(u64), cmpU64)) T[k++] = T[i];
+    fprintf(stderr, "al_gpu: SKIP %zu roots listed, %d of %d tasks skipped, %d to run\n", nskip, nt - k, nt, k);
+    nt = k;
+  }
   double tp = omp_get_wtime(); (void)tp;
   if (!useGPU) {
     #pragma omp parallel
