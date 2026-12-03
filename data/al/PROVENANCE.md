@@ -711,6 +711,59 @@ From dispatch to the end 15 h 53 min. `long_stopping_AL_24_49_paper_num`: infini
 `σ_T(n) > 6.44947 log n` and `σ(n) > 9.60840 log n` (`γ(24/49) = 6.4494756…`,
 `γ_C = 9.6084024…`).
 
+## Ratio 26/53 (`γ = 1/(log 2 - (26/53) log 3) ≈ 6.48486`)
+
+Header lines of the committed tree:
+
+```
+# TREE P=26 Q=53 D=67 split=12 Lmax=40 Tbig=390 W0=100000 mmax=40 sample=1 offset=0
+# done tasks=49877 fail=0 merged: run 1 (49002 tasks, cut by a host reboot, complete roots kept), run 2 (272 tasks, SKIP), run 3 (603 tasks, SKIP, GPU_BATCH=32)
+```
+
+Command (a rented RTX 4090 on vast.ai, EPYC 7742, 32 CPU threads used):
+
+```sh
+S2CAP=1 TREE="100000 40" OMP_NUM_THREADS=32 ./al_gpu 26 53 67 12 40 390 1 > tree-26-53.txt
+```
+
+The parameters were chosen as for 22/45 and 24/49 (`D = 67`), with a larger band, `Tbig = 390`.
+The run was interrupted and resumed twice, and the file is the union of three runs:
+
+1. Run 1 (the `scripts/al_gpu` build of 22/45 and 24/49): after 575 batches (29 h 6 min,
+   49 002 of 49 877 tasks done) the host rebooted. `scripts/al_tree_recover.py` (commit
+   `685537d`) computed, for every root class of level `split = 12` that occurs in the file, the
+   number of classes of level `mmax` its leaves cover; all 55 300 roots were complete (none
+   partial, none over-covered), so the whole file (4 426 337 442 bytes) was kept, and the list of
+   its roots was written out.
+2. Run 2: the same command with `SKIP=<that list>` (the option added to `scripts/al_gpu_host.c`
+   in `685537d`: the tasks of the listed roots are not run and the levels above `split` are not
+   printed again); `al_gpu` reported "49002 of 49877 tasks skipped, 875 to run". Its first batch
+   (272 tasks, 6 926 s) was written out; the second batch, of the same size, was killed (exit
+   status 137, most likely out of memory: after a restart the batch size is sized again from
+   the first batch, while the original run had come down to 32 tasks per batch).
+3. Run 3: the records of runs 1 and 2 recovered again (55 572 complete roots, none partial),
+   then the same command with the new list and `GPU_BATCH=32`: "49274 of 49877 tasks skipped,
+   603 to run", 19 batches, 14 645 s, exit status 0, `fallback tasks=0 (fail 0)`.
+
+`scripts/al_tree_recover.py` was tested on 4/9 first: a full run cut at 60 % and resumed with
+`SKIP` gives the same records as the uninterrupted run. The committed file is run 1 + the records
+of runs 2 and 3 + the `# done` line above.
+
+Checks of the merged file: `scripts/al_tree_recover.py` finds 56 175 roots, all complete, none
+partial or over-covered; no class occurs twice; every leaf has `ok = 1`; 31 622 880 leaves and
+15 811 439 split classes (two ternary trees: `L = 2S + 2`), the leaf work sums to
+1 286 611 689 899 (2.45 times 24/49); deepest leaf at level 26, hint lists of at most 32 nonzero
+entries, largest hint 389. The uncompressed file (4 926 884 210 bytes) has sha256
+`110700fbe119792f1d9a9b536bf1cb26ad0c3037fa9e10239727258f7c64c80a`. The compressed file
+(`xz -9 -T32`, 592 060 604 bytes, sha256
+`c64fec164bb30be02efb7cb346c2954cb689a445ccba42a72f01e2c4dc5bb545`) is committed in nine parts
+`tree-26-53.txt.xz.part00` … `.part08` (`split -b 64M -d`) with `tree-26-53.txt.xz.sha256`.
+
+`al_cert 26 53 2 cost` (64 threads, 28 min, exit status 0): v2 steps 1 286 611 689 899, v3 steps
+108 374 289 152, scan 79 810 534 297, `fail=0 work_mismatch=0` (2.53 times the v3 steps of 24/49).
+
+The `err` logs of the three runs and the root lists are kept with the other local evidence.
+
 ## Claim checks against the hand-written statements
 
 `Collatz/LSA/Claims.lean` states each result by hand (`Claims.paperNum_P_Q`, importing only
