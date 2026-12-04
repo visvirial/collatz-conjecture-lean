@@ -57,4 +57,8 @@ def paperNum_24_49 : Prop := PaperNum 6.44947 9.60840
 /-- Ratio `26/53`. -/
 def paperNum_26_53 : Prop := PaperNum 6.48486 9.66611
 
+/-- Ratio `1/2`, with the exact constants `γ₀ = 2 / log (4/3) ≈ 6.95212` and
+`3 / log (4/3) ≈ 10.42818` (Amano 2021 proves `σ_T(n) ≥ γ₀ log n` infinitely often). -/
+def paperNum_1_2 : Prop := PaperNum (2 / Real.log (4 / 3)) (3 / Real.log (4 / 3))
+
 end Collatz.LSA.Claims

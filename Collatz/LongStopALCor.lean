@@ -393,6 +393,35 @@ theorem al_paper_26_53 (hc : ALCover 26 53) :
   ⟨infinite_mono alGamma_26_53 (al_paper hc (by norm_num) (by norm_num)).1,
     infinite_mono alGammaC_26_53 (al_paper hc (by norm_num) (by norm_num)).2⟩
 
+/-- `γ(1/2) = 2 / log (4/3)`, the constant `γ₀ ≈ 6.95212` of the random-walk model. -/
+theorem alGamma_1_2 : alGamma 1 2 = 2 / Real.log (4 / 3) := by
+  have h : Real.log (4 / 3) = 2 * Real.log 2 - Real.log 3 := by
+    rw [Real.log_div (by norm_num) (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
+    push_cast; ring
+  rw [alGamma, h]; push_cast; ring_nf
+
+/-- `γ_C(1/2) = 3 / log (4/3) ≈ 10.42818`. -/
+theorem alGammaC_1_2 : alGammaC 1 2 = 3 / Real.log (4 / 3) := by
+  have h : Real.log (4 / 3) = 2 * Real.log 2 - Real.log 3 := by
+    rw [Real.log_div (by norm_num) (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]
+    push_cast; ring
+  rw [alGammaC, h]; push_cast; ring_nf
+
+theorem alGamma_1_2_ge : (6.95211 : ℝ) ≤ alGamma 1 2 :=
+  gamma_ge (by norm_num) (by norm_num) (by norm_num)
+theorem alGammaC_1_2_ge : (10.42817 : ℝ) ≤ alGammaC 1 2 :=
+  gammaC_ge (by norm_num) (by norm_num) (by norm_num)
+
+/-- The same from a `1/2` covering, with the exact constants: `σ_T(n) > (2 / log (4/3)) log n`
+(`2 / log (4/3) ≈ 6.95212`) and `σ(n) > (3 / log (4/3)) log n` for infinitely many `n`. Amano
+(2021) proves `σ_T(n) ≥ (2 / log (4/3)) log n` infinitely often from a `1/2` certificate. -/
+theorem al_paper_1_2 (hc : ALCover 1 2) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 2 / Real.log (4 / 3) * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 3 / Real.log (4 / 3) * Real.log n < t}.Infinite := by
+  have h := al_paper hc (by norm_num) (by norm_num)
+  rw [alGamma_1_2, alGammaC_1_2] at h
+  exact h
+
 /-- The `2/5` covering in `Collatz.LSA.long_stopping_AL_25` gives the paper form with
 `γ = 5/(5 log 2 - 2 log 3) ≈ 3.94`. -/
 theorem al_paper_25 :
@@ -411,6 +440,7 @@ example (hc : ALCover 20 41) : Claims.paperNum_20_41 := al_paper_20_41 hc
 example (hc : ALCover 22 45) : Claims.paperNum_22_45 := al_paper_22_45 hc
 example (hc : ALCover 24 49) : Claims.paperNum_24_49 := al_paper_24_49 hc
 example (hc : ALCover 26 53) : Claims.paperNum_26_53 := al_paper_26_53 hc
+example (hc : ALCover 1 2) : Claims.paperNum_1_2 := al_paper_1_2 hc
 
 end Collatz.LSA
 
@@ -479,6 +509,12 @@ info: 'Collatz.LSA.al_paper_26_53' depends on axioms: [propext, Classical.choice
 -/
 #guard_msgs in
 #print axioms Collatz.LSA.al_paper_26_53
+
+/--
+info: 'Collatz.LSA.al_paper_1_2' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Collatz.LSA.al_paper_1_2
 
 /--
 info: 'Collatz.LSA.al_paper_25' depends on axioms: [propext, Classical.choice, Quot.sound]

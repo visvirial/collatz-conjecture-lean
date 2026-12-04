@@ -15,7 +15,8 @@ Output (under OUT/ALGen/<tag>/, module prefix ALGen.<tag>):
     Final.lean `long_stopping_AL_<P>_<Q>` and its axiom audit; when `2P <= Q`, also the paper-form
                corollary `long_stopping_AL_<P>_<Q>_paper` (Collatz/LongStopALCor.lean, which Final
                imports; plus `_paper_num` for 14/29, 15/31, 28/59, 31/64, 20/41,
-               22/45, 24/49, 26/53), each with its own audit.
+               22/45, 24/49, 26/53 and 1/2, the last with the exact constants 2 / log (4/3) and
+               3 / log (4/3)), each with its own audit.
     modules.txt  one line per module: `<name> <estimated kernel steps> <imports...>` in dependency
                order (all K modules first), for the CI shards and the assembly.
 
@@ -701,7 +702,8 @@ theorem long_stopping_AL_{P}_{Q}_paper :
         num = {(14, 29): ("6.14316", "9.10882"), (15, 31): ("6.18962", "9.18460"),
                (28, 59): ("5.82167", "8.58450"), (31, 64): ("6.21091", "9.21932"),
                (20, 41): ("6.35975", "9.46207"), (22, 45): ("6.40829", "9.54123"),
-               (24, 49): ("6.44947", "9.60840"), (26, 53): ("6.48486", "9.66611")}.get((P, Q))
+               (24, 49): ("6.44947", "9.60840"), (26, 53): ("6.48486", "9.66611"),
+               (1, 2): ("2 / Real.log (4 / 3)", "3 / Real.log (4 / 3)")}.get((P, Q))
         if num:
             paper += f"""
 /-- Numeric paper form: for infinitely many `n`, `σ_T(n) > {num[0]} log n` (`T`-steps) and
