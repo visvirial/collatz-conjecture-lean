@@ -511,6 +511,18 @@ rerun on the CPU (by `al_vec`'s `tree()` or by the CPU reference; `-DNOGPU` buil
 algorithm without CUDA as `al_s1ref`). Soundness does not depend on this program, since every
 leaf is checked again by the kernel.
 
+Since commit `f3aa6fa`, `al_vec`, the GPU kernel and the CPU reference prune stage 1 the same way
+(`PRUNE`, default on; `PRUNE=0` restores the old search exactly). A chain child made at a node
+`y ≡ 2 (mod 9)` is `1 (mod 3)` in every lift, so it needs a doubling before its next odd move. It is
+dropped, and the chain stops, when it can then neither close nor have a useful child. This is the
+depth-1 case of Amano's look-ahead tables. The deeper tables (mod `3^(h+1)`) give nothing more
+here, because in the class search an entry is known only mod 3. Only entries none of whose
+descendants can close are removed, so every `S`/`L` line and the `# done` fields `tasks`,
+`kernel`, `leaves`, `overW0` and `fail` are unchanged; `stage1=` drops by 15–23% (4/9, 28/59,
+15/31 and 1/2 tests). The wall time changes little, because stage 2 and the CPU side dominate.
+Trees committed before `f3aa6fa` carry the old `stage1=` values. The pruning concerns only the
+search: the checker re-verifies every leaf.
+
 The output (sorted lines and the `# done` line, apart from `time=`) was byte-identical to
 `al_vec`'s on `4/9` and `28/59` (full and sampled) and on `14/29` samples. The full `28/59` tree took
 about 105 s on an RTX 3080 with 4 CPU threads, against 7610 s for `al_vec` on 28 threads. Most of

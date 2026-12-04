@@ -552,6 +552,14 @@ masks of the GPU search: \code{scripts/al_gpu_host.c} stops with ``needs $1\le D
 width)'', and \code{scripts/al_gpu.h} notes that $16\cdot3^{37}<2^{64}$, so every residue fits a
 64-bit word for any $D\le64$. Commit \code{1fb9ae3} uses two mask words for $D>64$ and allows
 $D\le120$; for $D\le64$ it prints the same lines as the one-word build.
+Commit \code{f3aa6fa} adds an exact pruning of stage~1 to \code{al_vec}, the GPU kernel and the
+CPU reference alike (\code{PRUNE}, on by default). A chain child made at a node
+$y\equiv2\pmod 9$ is $\equiv1\pmod3$ in every lift, so it needs a doubling before its next odd
+move. It is dropped when it can then neither close nor have a useful child. This is the depth-1
+case of Amano's look-ahead tables~\cite{Ama21}; deeper tables give nothing more here, since in
+the class search an entry is known only modulo~$3$. All output lines and the \texttt{\# done}
+fields other than \code{stage1=} are unchanged. The stage-1 work drops by $15$--$23\%$, and the
+wall time changes little.
 
 \subsection{Towards larger ratios}\label{sec:ladder}
 To see how far the method reaches with the present programs, \code{al_gpu} was run on sampled
