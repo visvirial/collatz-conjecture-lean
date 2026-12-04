@@ -1049,6 +1049,15 @@ item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
   Mathlib oleans that the \code{A} modules import were taken from the local build and were not
   replayed. So for $14/29$ the chunk theorems no longer rest on the GitHub chunk jobs alone: they
   were checked a second time, from the downloaded oleans, on our own machines.
+
+  \emph{Done for $15/31$, $31/64$, $20/41$ and $22/45$ (checker~4).} The same replay for the
+  $11\,105$, $11\,383$, $16\,545$ and $29\,982$ \code{K} modules and the $134$, $134$, $150$
+  and $230$ \code{A} modules of these four runs, on two rented CPU machines (up to $128$
+  processes; about $5\,800$ process-hours, a \code{K} module up to $759$\,s) and, for the
+  \code{A} modules of $22/45$, a local machine. Every module has a replay with status~$0$; the
+  four \code{Final} modules were compiled and replayed, and the four claim checks passed.
+  Importing a \code{Final} maps more than $11\,000$ oleans at once, more than the rented
+  container's \code{vm.max_map_count} allowed, so the \code{Final} steps ran on local machines.
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
@@ -1066,9 +1075,10 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \begin{itemize}
 \item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
-\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $14/29$ the
-  \code{K} and \code{A} oleans of the version~4 run were replayed locally with
-  \code{leanchecker} (Section~\ref{sec:trustplan}); the other ratios have not been replayed.
+\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $14/29$, $15/31$,
+  $31/64$, $20/41$ and $22/45$ the \code{K}, \code{A} and \code{Final} oleans of the version~4
+  runs were replayed outside GitHub with \code{leanchecker} (Section~\ref{sec:trustplan}); $28/59$
+  and $24/49$ have not been replayed.
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached

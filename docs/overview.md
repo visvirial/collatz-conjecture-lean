@@ -484,6 +484,11 @@ The `K` and `A` oleans of the 14/29 checker 4 run (46343478655) were also replay
 `Final` passed (98 CPU-hours for the `K` modules), and so did the claim check
 (`data/al/PROVENANCE.md`, "Replay of 14/29").
 
+The same replay was done for the checker 4 runs of 15/31, 31/64, 20/41 and 22/45: all 69 015 `K`
+modules (about 5 800 process-hours on two rented CPU machines), the 648 `A` modules, the four
+`Final` modules and the four claim checks passed (`data/al/PROVENANCE.md`, "Replay of 15/31,
+31/64, 20/41 and 22/45"). 28/59 and 24/49 have not been replayed.
+
 ### 7.4 GPU search
 
 The stage 1 of `al_vec` is repeated at every split depth: a class and each of its descendants are
