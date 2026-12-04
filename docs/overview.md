@@ -494,7 +494,9 @@ The `K` and `A` oleans of the 14/29 checker 4 run (46343478655) were also replay
 The same replay was done for the checker 4 runs of 15/31, 31/64, 20/41 and 22/45: all 69 015 `K`
 modules (about 5 800 process-hours on two rented CPU machines), the 648 `A` modules, the four
 `Final` modules and the four claim checks passed (`data/al/PROVENANCE.md`, "Replay of 15/31,
-31/64, 20/41 and 22/45"). 4/9, 28/59 and 24/49 have not been replayed.
+31/64, 20/41 and 22/45"). The 28/59 checker 4 test run (46339250673) was replayed the same way on the local machine (538 `K`
+and 8 `A` modules, `Final` and the claim check, which that run predates). 4/9 and 24/49 have not
+been replayed.
 
 ### 7.4 GPU search
 

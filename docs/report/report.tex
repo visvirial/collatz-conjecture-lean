@@ -1069,6 +1069,9 @@ item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
   four \code{Final} modules were compiled and replayed, and the four claim checks passed.
   Importing a \code{Final} maps more than $11\,000$ oleans at once, more than the rented
   container's \code{vm.max_map_count} allowed, so the \code{Final} steps ran on local machines.
+\item \emph{Done for $28/59$ (checker~4 test run 46339250673).} The $538$ \code{K} and $8$
+  \code{A} modules ($5.7$ process-hours on the local machine), \code{Final} and the claim check
+  against \lean{Claims.paperNum_28_59}, which that run predates, all passed.
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
@@ -1086,10 +1089,10 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \begin{itemize}
 \item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
-\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $14/29$, $15/31$,
-  $31/64$, $20/41$ and $22/45$ the \code{K}, \code{A} and \code{Final} oleans of the version~4
-  runs were replayed outside GitHub with \code{leanchecker} (Section~\ref{sec:trustplan}); $4/9$,
-  $28/59$ and $24/49$ have not been replayed.
+\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $28/59$, $14/29$,
+  $15/31$, $31/64$, $20/41$ and $22/45$ the \code{K}, \code{A} and \code{Final} oleans of the
+  version~4 runs were replayed outside GitHub with \code{leanchecker}
+  (Section~\ref{sec:trustplan}); $4/9$ and $24/49$ have not been replayed.
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached
@@ -1159,7 +1162,7 @@ checker version~2 and its soundness & \code{Collatz/LSA/V2.lean}, \code{Collatz/
 checker version~3, \lean{chunkN}, \lean{chunkN_sound'} & \code{Collatz/LSA/V3.lean}, \code{Collatz/LongStopAL3.lean}\\
 certificates, version~3 costs & \code{scripts/al_cert.c}; \code{data/al/PROVENANCE.md}\\
 checker-3 packing, \code{cert_number} & \code{scripts/gen_al.py}\\
-checker-3 runs 46251022619, 46251033930 & \code{gh run view} (not in the repository)\\
+checker-3 runs 46251022619, 46251033930 & \code{gh run view}; \code{data/al/PROVENANCE.md} (Ratio 4/9)\\
 \code{Final.lean} template and axiom audit & \code{scripts/gen_al.py}\\
 tree search & \code{scripts/al_vec.c}, \code{scripts/al_gpu.cu}, \code{scripts/al_gpu_host.c}, \code{scripts/al_gpu.mk}\\
 sharded check & \code{.github/workflows/al.yml}, \code{scripts/al_build.sh}\\

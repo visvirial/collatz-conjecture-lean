@@ -141,6 +141,15 @@ A small instance, used to test the pipeline. `gen_al.py` (budget `2·10^6`, fan-
 93 inner nodes, 4 636 316 estimated steps (kernel steps plus one per leaf), 3 chunk modules,
 2 assembly modules.
 
+First checker 3 runs (GitHub Actions, dispatched on 2026-11-29 from commit `ef31bec`, the merge
+of checker 3; budget `2000000`, `AL_CERT_H = 2`; durations from `gh run view`):
+
+- 46251022619, `4/9`, `shards = 1`: 1 chunk module; generate 10 s, chunks 36 s, assemble 319 s
+  (6 min 11 s from dispatch to the end); "AL assembly for T4_9 passed (axiom audit included)".
+- 46251033930, `28/59`, `shards = 4`: 538 chunk modules (134–135 per shard); generate 50 s,
+  chunks 1020–1497 s (5376 s in all), assemble 935 s (41.5 min from dispatch to the end);
+  "AL assembly for T28_59 passed (axiom audit included)".
+
 GitHub Actions (`.github/workflows/al.yml`, `shards = 3`, budget `2000000`), all successful:
 
 - 46017604665: the whole check in one run (commit `f33c17a`);
@@ -179,8 +188,10 @@ In total 101 jobs and 22.8 runner-hours.
 
 Checker 4 test (commit `8759f6a`, one run 46339250673 with `shards = 4`, `asm_shards = 2`, budget
 `2000000`): generate 1 min, the 4 chunk jobs 18–27 min, the 2 `assemble1` jobs 5 min, the assembly
-job 5 min; `long_stopping_AL_28_59` (and its paper forms) with the axiom audit passed, 39 min from
-dispatch to the end.
+job 5 min; `long_stopping_AL_28_59`, `long_stopping_AL_28_59_paper` and
+`long_stopping_AL_28_59_paper_num` with the axiom audit passed, 39 min from dispatch to the end.
+The claim check against `Claims.paperNum_28_59` did not exist yet (it came with `b59be9a`); it was
+run on the replay below.
 
 ## Ratio 14/29 (`γ = 1/(log 2 - (14/29) log 3) ≈ 6.14316`, the value of Applegate and Lagarias)
 
@@ -864,14 +875,27 @@ checker 4 runs was checked by the kernel a second time, outside GitHub, from the
 produced. The result files, logs and scripts are in `leanchecker-replay-2.tar.xz` (sha256
 `1d8d83aa9d74aeec4d1ab8ebf1fa065430c9412d78e5c81a7e03ba85619bfc5a`) of the release below.
 
+## Replay of 28/59 (checker 4) with `leanchecker`
+
+On 2026-12-04 the oleans of the checker 4 test run 46339250673 (commit `8759f6a`; artifacts `al-0`
+… `al-3`, 538 `K` oleans, `asm-0` and `asm-1`, 8 `A` oleans, and `Final.lean` from `gen`) were
+replayed on the local machine with the toolchain `leanprover/lean4:v4.36.0` and a local build of
+the library, one `leanchecker` process per module: all 538 `K` modules (exit status 0; 5.7
+process-hours, longest 51 s) and all 8 `A` modules passed; `Final` compiled with `lean -o`
+(Final.olean sha256 `ca8d2452f8edddf4a66addd546e14f3309e8a304cf6d1beff3f3c65fff358d31`), was
+replayed with `leanchecker` (status 0), and the claim check file (`claim_check :
+Claims.paperNum_28_59 := long_stopping_AL_28_59_paper_num` with its axiom audit) compiled with an
+empty log. The result files and the script are in `leanchecker-replay-28-59.tar.xz` (sha256
+`1cefd5bc31ad53dd6ab1d41776c6fb3ac832af899632f82083ff50678d838075`) of the release below.
+
 ## Archived evidence
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
 logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 46267551598, 46424372631,
 46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
 46489185494 (22/45) and 46589969677 (24/49),
-the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29 and of
-15/31, 31/64, 20/41 and 22/45 are attached
+the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
+15/31, 31/64, 20/41 and 22/45, and of 28/59 are attached
 to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`).
