@@ -819,6 +819,7 @@ $4/9$ (v1) & 46017604665 (one run); 46027927934 + 46028063910 (split-run test) &
 $28/59$ (v1) & 46032421992 + 46032440828 (chunks, 50 shards each); 46043134239 (assembly) & 101 & 22.8 runner-hours\\
 $14/29$ (v1) & 46083436083 + 46083447454 + 46203061226 (chunks); 46217598205 (assembly) & 353 successful chunk jobs & $\approx$529 runner-hours (chunks); assembly 3\,h\,20\,min\\
 $4/9$ (v3) & 46251022619 & 3 & 365\,s\\
+$4/9$ (v4) & 47286902828 (one run) & 1 chunk + 1 + 1 & 15\,min wall\\
 $28/59$ (v3) & 46251033930 & 6 & 6361\,s $\approx$ 1.77 runner-hours\\
 $14/29$ (v4) & 46343478655 (one run) & 16 chunk + 4 + 1 & 26.0 runner-hours (chunks); 2\,h\,27\,min wall\\
 $15/31$ (v3) & 46254585172 (chunks); assembly on a local machine & 16 chunk jobs & 66--140\,min per job; local assembly $16\,503$\,s of \code{lean -o} time\\
@@ -1071,7 +1072,8 @@ item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
   container's \code{vm.max_map_count} allowed, so the \code{Final} steps ran on local machines.
 \item \emph{Done for $28/59$ (checker~4 test run 46339250673).} The $538$ \code{K} and $8$
   \code{A} modules ($5.7$ process-hours on the local machine), \code{Final} and the claim check
-  against \lean{Claims.paperNum_28_59}, which that run predates, all passed.
+  against \lean{Claims.paperNum_28_59}, which that run predates, all passed; likewise the
+  $4/9$ run 47286902828 (one \code{K} and two \code{A} modules and \code{Final}).
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
@@ -1089,10 +1091,10 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \begin{itemize}
 \item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
-\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $28/59$, $14/29$,
+\item Imported \code{.olean} files are trusted (item~4 of the trust base). For $4/9$, $28/59$, $14/29$,
   $15/31$, $31/64$, $20/41$ and $22/45$ the \code{K}, \code{A} and \code{Final} oleans of the
   version~4 runs were replayed outside GitHub with \code{leanchecker}
-  (Section~\ref{sec:trustplan}); $4/9$ and $24/49$ have not been replayed.
+  (Section~\ref{sec:trustplan}); the replay of $24/49$ is running.
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached

@@ -150,6 +150,14 @@ of checker 3; budget `2000000`, `AL_CERT_H = 2`; durations from `gh run view`):
   chunks 1020–1497 s (5376 s in all), assemble 935 s (41.5 min from dispatch to the end);
   "AL assembly for T28_59 passed (axiom audit included)".
 
+Checker 4 run 47286902828 (2026-12-04, commit `ea8fa0e`, `shards = 1`, `asm_shards = 1`, budget
+`2000000`): generate 1 min (`leaves=188 inner=93 work=1151424 chunk_modules=1 assembly_modules=2`,
+`gen.tar.xz` sha256 `c1c7def146c4ebc65c10b3b0403cfcc53d3c18dea4b0de30d344327fd414ce50`), the chunk
+job 2 min, the `assemble1` job 6 min, the assembly job 6 min (checker marker
+`v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`), 15 min from dispatch to
+the end: "AL assembly for T4_9 passed (axiom audit included)"; `Final` proves
+`long_stopping_AL_4_9` and `long_stopping_AL_4_9_paper`. There is no hand-written claim for 4/9.
+
 GitHub Actions (`.github/workflows/al.yml`, `shards = 3`, budget `2000000`), all successful:
 
 - 46017604665: the whole check in one run (commit `f33c17a`);
@@ -875,7 +883,7 @@ checker 4 runs was checked by the kernel a second time, outside GitHub, from the
 produced. The result files, logs and scripts are in `leanchecker-replay-2.tar.xz` (sha256
 `1d8d83aa9d74aeec4d1ab8ebf1fa065430c9412d78e5c81a7e03ba85619bfc5a`) of the release below.
 
-## Replay of 28/59 (checker 4) with `leanchecker`
+## Replay of 4/9 and 28/59 (checker 4) with `leanchecker`
 
 On 2026-12-04 the oleans of the checker 4 test run 46339250673 (commit `8759f6a`; artifacts `al-0`
 … `al-3`, 538 `K` oleans, `asm-0` and `asm-1`, 8 `A` oleans, and `Final.lean` from `gen`) were
@@ -888,14 +896,20 @@ Claims.paperNum_28_59 := long_stopping_AL_28_59_paper_num` with its axiom audit)
 empty log. The result files and the script are in `leanchecker-replay-28-59.tar.xz` (sha256
 `1cefd5bc31ad53dd6ab1d41776c6fb3ac832af899632f82083ff50678d838075`) of the release below.
 
+The same on 2026-12-04 for the 4/9 run 47286902828 (its 1 `K` olean, 2 `A` oleans and
+`Final.lean`): all three modules passed, `Final` compiled (Final.olean sha256
+`dfd769971da8bdd0e29d3c8fe90615d17bc0b1ba4d9a802a0628d3d89bde7881`) and was replayed with status 0
+(no claim check: 4/9 has no hand-written claim). Results in `leanchecker-replay-4-9.tar.xz` (sha256
+`4646e5c9bebf7be72bb2c237c4fdbb353a4c8ecf0eb98de7040d58178dde19a7`) of the release below.
+
 ## Archived evidence
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
 logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 46267551598, 46424372631,
 46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
-46489185494 (22/45) and 46589969677 (24/49),
+46489185494 (22/45), 46589969677 (24/49) and 47286902828 (4/9),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
-15/31, 31/64, 20/41 and 22/45, and of 28/59 are attached
+15/31, 31/64, 20/41 and 22/45, and of 4/9 and 28/59 are attached
 to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`).
