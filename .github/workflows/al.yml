@@ -9,7 +9,8 @@ name: Applegate-Lagarias kernel search
 # A large check can be split over several runs (at most 256 jobs per run, 6 hours per job): every
 # run uses the same `shards` (the size of the partition) and checks shards first..first+count-1;
 # the last run sets `runs` to the ids of the earlier runs, whose `al-*` artifacts it downloads
-# before the assembly. Runs with `assemble` off only check their shards.
+# before the assembly. Runs with `assemble` off only check their shards. At most 14 chunk (and
+# assemble1) jobs run at a time, which leaves room under the account's limit of 20 concurrent jobs.
 #
 # Checker 3 (Collatz/LSA/V3.lean) needs a certificate per leaf (scripts/al_cert.c, selection rule
 # AL_CERT_H). They are too large to pass around, so the generate job runs al_cert over the whole tree
@@ -143,6 +144,8 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
+      # the account runs at most 20 jobs at once: leave room for the other workflows
+      max-parallel: 14
       matrix:
         shard: ${{ fromJSON(needs.generate.outputs.shards) }}
     steps:
@@ -245,6 +248,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: true
+      max-parallel: 14
       matrix:
         ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
     steps:
