@@ -38,7 +38,9 @@ typedef struct { u64 r, inOff; unsigned n, pad; } TaskIn;
 typedef struct { unsigned flags, nsumm; u64 hw, classes; } TaskOut;
 enum { TF_FAIL = 1, TF_ARENA = 2, TF_QUOTA = 4, TF_OVF = 8 };
 
-typedef struct { int P, Q, D, Lmax, split, mmax; int dmax[64]; u64 P3[41]; u64 M3, P2M[DMAXG + 8]; } GParams;
+// dmax[w]: useful(d, w, Tbig) <=> 1 <= d <= dmax[w]; dmax1[w] (<= dmax[w]): the same threshold for a
+// chain child made at a node 2 mod 9 (Amano lookahead, see PRUNE in al_gpu.cu)
+typedef struct { int P, Q, D, Lmax, split, mmax; int dmax[64]; int dmax1[64]; u64 P3[41]; u64 M3, P2M[DMAXG + 8]; } GParams;
 
 #ifdef __cplusplus
 extern "C" {

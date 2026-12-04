@@ -36,6 +36,39 @@ static inline int useful(int d, int w, int T) {
 }
 static const int I0[9] = {0, 1, 0, 0, 1, 2, 0, 3, 0};
 
+// Amano lookahead (stage 1 only, full = 1; exact): a child made at a chain node y = 2 mod 9 is
+// x' = (2y - 1)/3 = 1 mod 3 in every lift, so its next odd move needs at least pruneS1 = 1
+// doubling first. The child (deficit dc, weight w + 1) closes or has a child at the next level only
+// if dc + (s1 + 1) P <= Q or useful(dc + (s1 + 1) P - Q, w + 2, T); otherwise none of its
+// descendants can close and the chain stops there (the later chain children are dead too, so the
+// kept children stay a prefix of the chain). Env PRUNE (default 1; 0: off), PRUNE_H (0: off).
+// The kernel mirror (full = 0: ext2, cover2) never prunes. Only the stage-1 work changes.
+static int PRUNE = 1, pruneS1 = 1;
+static void pruneInit(void) {
+  const char *s = getenv("PRUNE"); PRUNE = s ? atoi(s) : 1;
+  const char *h = getenv("PRUNE_H"); if (h && atoi(h) == 0) PRUNE = 0;
+}
+// No pruning when the next level would exceed weight Lmax (w + 2 > Lmax): cover() gives up
+// there, but frontier() (tree, top, enumc, prepTask, checkNode) extends past Lmax and such
+// entries can still close, so pruning them would change which classes close and their Tv.
+static inline int pruneKeep1f(int dc, int w, int T) {
+  if (w + 2 > Lmax) return 1;
+  int e = dc + (pruneS1 + 1) * P - Q;
+  return e <= 0 || useful(e, w + 2, T);
+}
+// pruneKeep1f tabulated for T = pkT (stage 1 always uses T = Tbig) and 1 <= dc <= T (ext calls it
+// only after useful(dc, w + 1, T), so dc is in range); the table holds the same values bit for bit.
+static unsigned char *pkTab; static int pkT = -1, pkW;
+static void pruneTab(int T) {
+  free(pkTab); pkT = T; pkW = Lmax + 1;
+  pkTab = malloc((size_t)pkW * (T + 1));
+  for (int w = 0; w < pkW; w++) for (int dc = 0; dc <= T; dc++) pkTab[w * (T + 1) + dc] = pruneKeep1f(dc, w, T);
+}
+static inline int pruneKeep1(int dc, int w, int T) {
+  if (T == pkT && w >= 0 && w < pkW && dc >= 0 && dc <= T) return pkTab[w * (T + 1) + dc];
+  return pruneKeep1f(dc, w, T);
+}
+
 // child frontier of weight w+1 with band T. full=1: no early exit, record best closing path
 // into s->Tv (returns 1 if closed). full=0: kernel mirror.
 static int ext(Ent *f, int n, int j, int w, int T, Ent **g, int *gn, int *cap, St *s, int full) {
@@ -54,6 +87,7 @@ static int ext(Ent *f, int n, int j, int w, int T, Ent **g, int *gn, int *cap, S
         break;
       }
       if (!useful(d + P - Q, w + 1, T)) break;
+      if (full && PRUNE && y9 == 2 && !pruneKeep1(d + P - Q, w, T)) break;
       if (*gn == *cap) { *cap *= 2; *g = realloc(*g, sizeof(Ent) * *cap); }
       Ent *e = &(*g)[(*gn)++];
       e->x = (2 * y - 1) / 3; e->p = 2 * p; e->d = d + P - Q;
@@ -204,9 +238,10 @@ static void top(u64 r, int m, int emit, Ad *a) {
 }
 
 int main(int argc, char **argv) {
+  pruneInit();
   if (getenv("TREE")) { // TREE="W0 mmax": ./al_vec P Q D split Lmax Tbig sample
     P = atoi(argv[1]); Q = atoi(argv[2]); D = atoi(argv[3]); split = atoi(argv[4]); Lmax = atoi(argv[5]);
-    Tbig = atoi(argv[6]); int sample = atoi(argv[7]);
+    Tbig = atoi(argv[6]); pruneTab(Tbig); int sample = atoi(argv[7]);
     sscanf(getenv("TREE"), "%llu %d", &W0, &mmax);
     P3[0] = 1; for (int i = 1; i <= 40; i++) P3[i] = P3[i - 1] * 3;
     int off = getenv("OFFSET") ? atoi(getenv("OFFSET")) : 0;
@@ -228,7 +263,7 @@ int main(int argc, char **argv) {
   }
   if (getenv("ADAPT")) { // ADAPT="W0 mmax": ./al_vec P Q D split Lmax Tbig sample
     P = atoi(argv[1]); Q = atoi(argv[2]); D = atoi(argv[3]); split = atoi(argv[4]); Lmax = atoi(argv[5]);
-    Tbig = atoi(argv[6]); int sample = atoi(argv[7]);
+    Tbig = atoi(argv[6]); pruneTab(Tbig); int sample = atoi(argv[7]);
     sscanf(getenv("ADAPT"), "%llu %d", &W0, &mmax);
     P3[0] = 1; for (int i = 1; i <= 40; i++) P3[i] = P3[i - 1] * 3;
     enumc(1, 1); enumc(2, 1);
@@ -256,7 +291,7 @@ int main(int argc, char **argv) {
     return 0;
   }
   P = atoi(argv[1]); Q = atoi(argv[2]); D = atoi(argv[3]); split = atoi(argv[4]); Lmax = atoi(argv[5]);
-  Tbig = atoi(argv[6]); int sample = atoi(argv[7]); int slack = argc > 8 ? atoi(argv[8]) : 0;
+  Tbig = atoi(argv[6]); pruneTab(Tbig); int sample = atoi(argv[7]); int slack = argc > 8 ? atoi(argv[8]) : 0;
   P3[0] = 1; for (int i = 1; i <= 40; i++) P3[i] = P3[i - 1] * 3;
   enumc(1, 1); enumc(2, 1);
   u64 W1 = 0, C1 = 0, W2 = 0, C2 = 0, F2 = 0, F1 = 0, nrun = 0, hist[40] = {0}, maxW = 0;

@@ -22,6 +22,21 @@
 //        CHECK=n re-runs al_vec's stage 1 (frontier + cover) on every n-th tree node and compares
 //                    T_v and the work; S2CAP=1 stops the stage-2 run of a node at W0 + 1 steps when
 //                    only `work > W0` is needed (split nodes); DUMP=file writes all summaries.
+//        PRUNE       (default 1; 0: off) Amano lookahead in stage 1 (GPU kernel, CPU reference refClass
+//                    and al_vec's own stage-1 ext): a chain child made at a node y = 2 mod 9 is
+//                    x' = 1 mod 3 in every lift, so it needs a doubling before its next odd move; it is
+//                    dropped (and the chain stopped) when it can neither close nor have a useful child at
+//                    the next level (dc > dmax1[w+1] = min(dmax[w+1], dmax[w+2] + Q - 2P)). Exact: only
+//                    entries none of whose descendants can close are removed, the survivors keep their
+//                    order, so every S/L line and the done fields except stage1= are unchanged; stage1=,
+//                    time=, DUMP's w1 column, the stderr counters and the (arbitrary) line order change.
+//                    Stage 2 (cover2, the kernel mirror) never prunes, nor does any child of weight
+//                    >= Lmax (al_vec's frontier() goes past Lmax, where such children can still close).
+//        PRUNE_H=h   (default 1; 0: same as PRUNE=0; up to 12) builds Amano's tables G_h (mod 3^(h+1))
+//                    and asserts their lift maxima; h > 1 only costs build time: in the class DFS an
+//                    entry is known only mod 3, where the deeper tables reduce to the depth-1 rule.
+//        PRUNE_SELFTEST=1 checks the tables (DP vs DFS, lift invariance, closed forms), the rule
+//                    against a direct simulation, and the prefix property; prints PASS/FAIL and exits.
 //        HEARTBEAT=s (default 300; 0: off) one stderr line every s seconds: phase (gpu, gpu+retries,
 //                    cpuref, stage2), batches, finished tasks and CPU-reference tasks; the tasks that
 //                    do not fit the GPU are listed when they go to the CPU reference (stdout unchanged).
@@ -54,7 +69,7 @@
 #define BT 256
 
 __constant__ int cP, cQ, cLmax, cSplit, cMmax;
-__constant__ int cDmax[64];
+__constant__ int cDmax[64], cDmax1[64];
 __constant__ u64 cP3[41];
 __constant__ u64 cM3, cP2M[DMAXG + 8]; // 3^K3 and 2^k mod 3^K3
 __constant__ int cI0[9] = {0, 1, 0, 0, 1, 2, 0, 3, 0};
@@ -103,8 +118,10 @@ __device__ __forceinline__ void dlOf(u64 lo, u64 hi, short *tv) {
 }
 
 // the chain of entry (x9, k) at weight w for digit j: returns the child count c (>= 0), or -1 if
-// the entry closes; *i0o, *go: the first shift and the first chain step
-__device__ __forceinline__ int chainCount(unsigned x9, int k, int w, int j, int dm, int *i0o, int *go) {
+// the entry closes; *i0o, *go: the first shift and the first chain step. A chain step at a node
+// 8 mod 9 (g == 4) is kept while its child deficit is <= dm, one at a node 2 mod 9 (g == 2) while
+// it is <= dm1 (Amano lookahead; dm1 = dm with PRUNE=0); the chain stops at the first failing step.
+__device__ __forceinline__ int chainCount(unsigned x9, int k, int w, int j, int dm, int dm1, int *i0o, int *go) {
   int pm3 = (k & 1) ? 2 : 1;
   int u = (x9 + 3 * ((j * pm3) % 3)) % 9;
   if (u % 3 == 0) return 0;
@@ -115,7 +132,7 @@ __device__ __forceinline__ int chainCount(unsigned x9, int k, int w, int j, int 
   int g = y9 == 2 ? 2 : 4;
   *i0o = i0; *go = g;
   int dd = d0 + cP - cQ, c = 0;
-  while (dd <= dm) { c++; dd += g * cP; g = 6 - g; }
+  while (dd <= (g == 2 ? dm1 : dm)) { c++; dd += g * cP; g = 6 - g; }
   return c;
 }
 
@@ -137,7 +154,7 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 *MH, u64 E, Summ *pool
   Lv &L = sh.lv[d];
   const unsigned off = L.off, n = L.n;
   const int w = cSplit - 1 + d, m = cSplit + d;
-  const int dm = cDmax[w + 1];
+  const int dm = cDmax[w + 1], dm1 = cDmax1[w + 1];
   if (tid < 3) { sh.work[tid] = 0; sh.key[tid] = ~0ULL; sh.cnt[tid] = 0; }
   __syncthreads();
   // pass A
@@ -151,7 +168,7 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 *MH, u64 E, Summ *pool
 #pragma unroll
     for (int j = 0; j < 3; j++) {
       int i0, g;
-      int c = chainCount(x9, k, w, j, dm, &i0, &g);
+      int c = chainCount(x9, k, w, j, dm, dm1, &i0, &g);
       if (c < 0) {
         wk[j] += 2;
         if (pm < 0) pm = pmOf(mk, mh);
@@ -217,7 +234,7 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 *MH, u64 E, Summ *pool
     if (valid) {
       x = X[off + i]; mk = M[off + i]; if (W) mh = MH[off + i]; x9 = mod9(x); k = topK(mk, mh);
 #pragma unroll
-      for (int j = 0; j < 3; j++) if (op[j]) { int cj = chainCount(x9, k, w, j, dm, &i0s[j], &gs[j]); c[j] = cj > 0 ? cj : 0; }
+      for (int j = 0; j < 3; j++) if (op[j]) { int cj = chainCount(x9, k, w, j, dm, dm1, &i0s[j], &gs[j]); c[j] = cj > 0 ? cj : 0; }
     }
     u64 v = (u64)c[0] | ((u64)c[1] << 21) | ((u64)c[2] << 42), pre, agg;
     Scan(sh.scan).ExclusiveSum(v, pre, agg);
@@ -367,7 +384,8 @@ extern "C" int gpu_init(const GParams *g, u64 arenaTotal, u64 perBlock, int bloc
   CR(cudaMemcpyToSymbol(cP, &g->P, sizeof(int))); CR(cudaMemcpyToSymbol(cQ, &g->Q, sizeof(int)));
   CR(cudaMemcpyToSymbol(cLmax, &g->Lmax, sizeof(int))); CR(cudaMemcpyToSymbol(cSplit, &g->split, sizeof(int)));
   CR(cudaMemcpyToSymbol(cMmax, &g->mmax, sizeof(int)));
-  CR(cudaMemcpyToSymbol(cDmax, g->dmax, sizeof(int) * 64)); CR(cudaMemcpyToSymbol(cP3, g->P3, sizeof(u64) * 41));
+  CR(cudaMemcpyToSymbol(cDmax, g->dmax, sizeof(int) * 64)); CR(cudaMemcpyToSymbol(cDmax1, g->dmax1, sizeof(int) * 64));
+  CR(cudaMemcpyToSymbol(cP3, g->P3, sizeof(u64) * 41));
   CR(cudaMemcpyToSymbol(cM3, &g->M3, sizeof(u64))); CR(cudaMemcpyToSymbol(cP2M, g->P2M, sizeof(u64) * (DMAXG + 8)));
   gWide = g->D > 64; gEB = gWide ? 24 : 16;
   gPoolCap = poolCap;

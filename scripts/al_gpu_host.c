@@ -37,7 +37,7 @@ static void *heartbeat(void *arg) {
   return NULL;
 }
 
-static int dmaxv[64];
+static int dmaxv[64], dm1v[64]; // dm1v: the threshold of a type-1 chain step (see buildPrune)
 static u64 M3g, P2Mg[DMAXG + 8]; // 3^K3 and 2^k mod 3^K3 (see al_gpu.h)
 static int useGPU = 1, checkN = 0, s2cap = 0;
 static FILE *dumpf;
@@ -54,7 +54,9 @@ static inline int pmOfMask(u128 mk) {
   while (mk) { int pos = ctz128(mk); mk &= mk - 1; v++; int dl = P * (pos + 1) - Q * v; if (dl > pm) pm = dl; }
   return pm;
 }
-static inline int chainCount(unsigned x9, int k, int w, int j, int dm, int *i0o, int *go) {
+// dm: the threshold of a chain step at a node 8 mod 9 (type 2), dm1 (<= dm): at a node 2 mod 9
+// (type 1, Amano lookahead, al_vec's pruneKeep1); g == 2 iff the current node is 2 mod 9
+static inline int chainCount(unsigned x9, int k, int w, int j, int dm, int dm1, int *i0o, int *go) {
   int pm3 = (k & 1) ? 2 : 1;
   int u = (x9 + 3 * ((j * pm3) % 3)) % 9;
   if (u % 3 == 0) return 0;
@@ -64,7 +66,7 @@ static inline int chainCount(unsigned x9, int k, int w, int j, int dm, int *i0o,
   int y9 = (u << i0) % 9, g = y9 == 2 ? 2 : 4;
   *i0o = i0; *go = g;
   int dd = d0 + P - Q, c = 0;
-  while (dd <= dm) { c++; dd += g * P; g = 6 - g; }
+  while (dd <= (g == 2 ? dm1 : dm)) { c++; dd += g * P; g = 6 - g; }
   return c;
 }
 
@@ -85,7 +87,7 @@ static void bufPush(Buf *b, u64 x, u128 m) {
 
 // the class r mod 3^m (level d = m - split below the task root) with frontier X/M[0..n)
 static void refClass(Ref *R, int d, u64 r, const u64 *X, const u128 *M, size_t n, u64 pathWork, u64 *subOut, short *tvOut) {
-  int w = split - 1 + d, m = split + d, dm = dmaxv[w + 1];
+  int w = split - 1 + d, m = split + d, dm = dmaxv[w + 1], dm1 = dm1v[w + 1];
   u64 wk[3] = {0, 0, 0}, key[3] = {~0ULL, ~0ULL, ~0ULL};
   R->classes++;
   for (int j = 0; j < 3; j++) R->b[d][j].n = 0;
@@ -93,7 +95,7 @@ static void refClass(Ref *R, int d, u64 r, const u64 *X, const u128 *M, size_t n
     u64 x = X[ii]; u128 mk = M[ii];
     unsigned x9 = x % 9; int k = topK128(mk), pm = -1;
     for (int j = 0; j < 3; j++) {
-      int i0 = 0, g = 0, c = chainCount(x9, k, w, j, dm, &i0, &g);
+      int i0 = 0, g = 0, c = chainCount(x9, k, w, j, dm, dm1, &i0, &g);
       if (c < 0) {
         wk[j] += 2;
         if (pm < 0) pm = pmOfMask(mk);
@@ -537,10 +539,134 @@ static int cmpTaskN(const void *a, const void *b) {
   return x->n > y->n ? -1 : x->n < y->n;
 }
 
+// ---------- Amano lookahead tables (PRUNE, PRUNE_H, PRUNE_SELFTEST) ----------
+// G_h(x) = max over edge paths of length <= h from x of the prefix maximum of Q #odd - P #edges
+// (the deficit decrease; edges n -> 2n always, n -> (2n - 1)/3 iff n = 2, 8 mod 9) depends on
+// x mod 3^(h+1) only; pgT[h] holds it for all residues (DP over depth, int16, host only).
+// In the class DFS an entry's integer is known only mod 3 (x + 3 2^k T over the future class
+// digits T; the stored x is the T = 0 representative), so only the lift maxima
+// LM[c][h] = max_{x = c mod 3} G_h(x) may be used; they are max(0, (h - s_c)(Q - P) - s_c P) with
+// s_c the doublings forced before the first odd move (s_1 = 1, s_2 = 0), i.e. the depth-1 rule
+// dm1v below plus the all-odd chain that useful() already encodes. PRUNE_H > 1 builds and checks
+// deeper tables but gives the same pruning.
+static int pruneH = 1, pruneS2 = 0;
+static short *pgT[13];
+static u64 pP3h[15];
+static int gDfs(u64 n, int h) { // explicit DFS (self-test)
+  int best = 0;
+  if (h == 0) return 0;
+  int a = gDfs(2 * n, h - 1) - P; if (a > best) best = a;
+  if (n % 9 == 2 || n % 9 == 8) { int b = gDfs((2 * n - 1) / 3, h - 1) + Q - P; if (b > best) best = b; }
+  return best;
+}
+static int sForced(int c) { // min doublings from a residue c mod 3 (over its lifts mod 9) to a node 2, 8 mod 9
+  int best = 99;
+  for (int u = c; u < 9; u += 3) { int x = u, s = 0; while (x != 2 && x != 8 && s < 9) { x = 2 * x % 9; s++; } if (s < best) best = s; }
+  return best;
+}
+static void buildPrune(void) {
+  double t0 = omp_get_wtime();
+  const char *hs = getenv("PRUNE_H"); pruneH = hs ? atoi(hs) : 1;
+  if (pruneH < 0 || pruneH > 12) die("needs 0 <= PRUNE_H <= 12");
+  pP3h[0] = 1; for (int i = 1; i < 15; i++) pP3h[i] = 3 * pP3h[i - 1];
+  pruneS1 = sForced(1); pruneS2 = sForced(2);
+  if (pruneH >= 1) {
+    pgT[0] = calloc(3, sizeof(short));
+    for (int h = 1; h <= pruneH; h++) {
+      u64 M = pP3h[h + 1], Mp = pP3h[h];
+      short *t = malloc(sizeof(short) * M), *p = pgT[h - 1];
+      for (u64 x = 0; x < M; x++) {
+        int best = 0, a = p[(2 * x) % Mp] - P; if (a > best) best = a;
+        if (x % 9 == 2 || x % 9 == 8) { int b = p[((2 * x - 1) / 3) % Mp] + Q - P; if (b > best) best = b; }
+        if (best > 32767) die("Amano table overflows int16");
+        t[x] = (short)best;
+      }
+      pgT[h] = t;
+      int LM[3] = {0, 0, 0};
+      for (u64 x = 0; x < M; x++) if (t[x] > LM[x % 3]) LM[x % 3] = t[x];
+      for (int c = 1; c <= 2; c++) {
+        int s = c == 1 ? pruneS1 : pruneS2, f = (h - s) * (Q - P) - s * P;
+        if (f < 0) f = 0;
+        if (LM[c] != f) { fprintf(stderr, "al_gpu: Amano LM[%d][%d] = %d, closed form %d\n", c, h, LM[c], f); die("Amano lift maxima differ from the closed form"); }
+      }
+      if (LM[0] != 0) die("Amano table: a residue 0 mod 3 has a gain");
+    }
+    if (pruneS1 != 1 || pruneS2 != 0) die("forced doublings s1 != 1 or s2 != 0");
+  }
+  // dm1v[c]: a child of weight c made at a node 2 mod 9 (deficit dc <= dmaxv[c]) is kept iff
+  // dc <= dm1v[c] (al_vec's pruneKeep1 with T = Tbig): dc + (s1 + 1) P - Q <= dmaxv[c + 1]
+  // (dmaxv is monotone). No pruning for c >= Lmax (c + 1 > Lmax), as in pruneKeep1: al_vec's
+  // frontier() extends past weight Lmax, where such children can still close.
+  for (int c = 0; c < 64; c++) {
+    int nx = c + 1 < 64 ? dmaxv[c + 1] : 0, v = nx + Q - (pruneS1 + 1) * P;
+    dm1v[c] = PRUNE && c < Lmax && v < dmaxv[c] ? v : dmaxv[c];
+    if (dm1v[c] > dmaxv[c]) die("dm1v > dmaxv");
+  }
+  fprintf(stderr, "al_gpu: prune H=%d table %.3fs s1=%d s2=%d%s\n", PRUNE ? pruneH : 0, omp_get_wtime() - t0, pruneS1, pruneS2, PRUNE ? "" : " (off)");
+}
+
+// chain-child liveness by direct simulation of the child's next level (lifts u of its class c mod 3)
+static int simAlive(int c, int dc, int w) {
+  if (dc > dmaxv[w + 1]) return 0;
+  for (int u = c; u < 9; u += 3) {
+    int d = dc + I0[u] * P;
+    int y = (u << I0[u]) % 9; if (y != 2 && y != 8) continue;
+    if (d + P <= Q || (w + 2 <= Lmax && useful(d + P - Q, w + 2, Tbig))) return 1;
+  }
+  return 0;
+}
+static int pruneSelftest(void) {
+  long bad = 0, n = 0;
+  if (pruneH < 1) { fprintf(stderr, "al_gpu: PRUNE_SELFTEST needs PRUNE_H >= 1\n"); return 1; }
+  // (i) DP == explicit DFS, (ii) lift invariance
+  u64 rs = 0x9E3779B97F4A7C15ULL;
+  for (int h = 1; h <= pruneH && h <= 8; h++) {
+    u64 M = pP3h[h + 1];
+    for (u64 x = 0; x < M; x++) {
+      n++; if (gDfs(x, h) != pgT[h][x]) { if (bad++ < 10) fprintf(stderr, "  (i) h=%d x=%llu dp=%d dfs=%d\n", h, x, pgT[h][x], gDfs(x, h)); }
+      if (x % 7 == 0) {
+        rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17;
+        u64 t = 1 + rs % 1000000007ULL;
+        n++; if (gDfs(x + t * M, h) != pgT[h][x]) { if (bad++ < 10) fprintf(stderr, "  (ii) h=%d x=%llu t=%llu\n", h, x, t); }
+      }
+    }
+  }
+  long b1 = bad; // (iii) was asserted in buildPrune
+  // (iv) the table rule == the direct simulation; al_vec's pruneKeep1 == the table rule
+  int savedP = PRUNE; PRUNE = 1;
+  for (int w = split - 1; w <= Lmax - 1; w++)
+    for (int dc = 1; dc <= Tbig + 2 * P; dc++) {
+      n += 3;
+      // w + 2 > Lmax: no pruning (the table must equal dmaxv there)
+      int tab = dc <= dm1v[w + 1], sim = w + 2 <= Lmax ? simAlive(1, dc, w) : dc <= dmaxv[w + 1];
+      int av = dc <= dmaxv[w + 1] && pruneKeep1(dc, w, Tbig);
+      if (tab != sim || av != tab) { if (bad++ < 20) fprintf(stderr, "  (iv) type1 w=%d dc=%d table=%d sim=%d al_vec=%d\n", w, dc, tab, sim, av); }
+      if (w + 2 <= Lmax && simAlive(2, dc, w) != (dc <= dmaxv[w + 1])) { if (bad++ < 20) fprintf(stderr, "  (iv) type2 w=%d dc=%d sim=%d dmax=%d\n", w, dc, simAlive(2, dc, w), dmaxv[w + 1]); }
+    }
+  long b2 = bad - b1;
+  // (v) the kept steps form a prefix: every old-rule step at or after the first failing type-1 step is dead
+  for (int w = split - 1; w <= Lmax - 1; w++)
+    for (int d0 = 1; d0 <= Tbig + 2 * P; d0++)
+      for (int g0 = 2; g0 <= 4; g0 += 2) {
+        int dm = dmaxv[w + 1], dm1 = dm1v[w + 1], dd = d0, g = g0, c = 0;
+        while (dd <= (g == 2 ? dm1 : dm)) { c++; dd += g * P; g = 6 - g; }
+        for (int q = c; dd <= dm; q++) { // old rule continues
+          n++;
+          if (dd >= 1 && simAlive(g == 2 ? 1 : 2, dd, w)) { if (bad++ < 30) fprintf(stderr, "  (v) w=%d d0=%d g0=%d step %d (kept %d) alive\n", w, d0, g0, q, c); }
+          dd += g * P; g = 6 - g;
+        }
+      }
+  PRUNE = savedP;
+  fprintf(stderr, "al_gpu: PRUNE_SELFTEST %s checks=%ld bad=%ld (tables %ld, rule %ld, prefix %ld) H=%d P=%d Q=%d D=%d Lmax=%d Tbig=%d\n",
+          bad ? "FAIL" : "PASS", n, bad, b1, b2, bad - b1 - b2, pruneH, P, Q, D, Lmax, Tbig);
+  return bad ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+  pruneInit();
   if (!getenv("TREE")) return al_vec_main(argc, argv);
   P = atoi(argv[1]); Q = atoi(argv[2]); D = atoi(argv[3]); split = atoi(argv[4]); Lmax = atoi(argv[5]);
-  Tbig = atoi(argv[6]); int sample = atoi(argv[7]);
+  Tbig = atoi(argv[6]); pruneTab(Tbig); int sample = atoi(argv[7]);
   sscanf(getenv("TREE"), "%llu %d", &W0, &mmax);
   P3[0] = 1; for (int i = 1; i <= 40; i++) P3[i] = P3[i - 1] * 3;
   int off = getenv("OFFSET") ? atoi(getenv("OFFSET")) : 0;
@@ -568,6 +694,8 @@ int main(int argc, char **argv) {
     }
     dmaxv[w] = dm;
   }
+  buildPrune();
+  if (envi("PRUNE_SELFTEST", 0)) return pruneSelftest();
   // SKIP=<file> (resume after an interruption): the tasks whose root classes (level `split`) are
   // listed in the file, one per line, are not run, and the levels above `split` are not printed again
   const char *skipf = getenv("SKIP");
@@ -624,6 +752,7 @@ int main(int argc, char **argv) {
     GParams gp; memset(&gp, 0, sizeof gp);
     gp.P = P; gp.Q = Q; gp.D = D; gp.Lmax = Lmax; gp.split = split; gp.mmax = mmax;
     for (int w = 0; w < 64; w++) gp.dmax[w] = w <= Lmax ? dmaxv[w] : 0;
+    for (int w = 0; w < 64; w++) gp.dmax1[w] = w <= Lmax + 1 ? dm1v[w] : 0;
     for (int i = 0; i <= 40; i++) gp.P3[i] = P3[i];
     gp.M3 = M3g; memcpy(gp.P2M, P2Mg, sizeof P2Mg);
     u64 pool = getenv("GPU_REC") ? strtoull(getenv("GPU_REC"), 0, 10) : 8000000ULL;
