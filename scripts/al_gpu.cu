@@ -22,6 +22,9 @@
 //        CHECK=n re-runs al_vec's stage 1 (frontier + cover) on every n-th tree node and compares
 //                    T_v and the work; S2CAP=1 stops the stage-2 run of a node at W0 + 1 steps when
 //                    only `work > W0` is needed (split nodes); DUMP=file writes all summaries.
+//        HEARTBEAT=s (default 300; 0: off) one stderr line every s seconds: phase (gpu, gpu+retries,
+//                    cpuref, stage2), batches, finished tasks and CPU-reference tasks; the tasks that
+//                    do not fit the GPU are listed when they go to the CPU reference (stdout unchanged).
 //   All GPU memory is allocated once at the start (about 3.5 GB by default). On any CUDA error
 //   al_gpu does not exit: the remaining tasks get their stage 1 from the CPU reference instead.
 //

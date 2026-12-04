@@ -16,6 +16,26 @@
 #undef main
 #include "al_gpu.h"
 #include <stdint.h>
+#include <pthread.h>
+#include <unistd.h>
+
+// ---------- progress log (stderr only; stdout is unchanged) ----------
+// HEARTBEAT=s (default 300, 0: off): every s seconds one line with the current phase and the
+// counters, so that a long CPU fallback or retry loop can be told apart from a hang.
+static volatile const char *gPhase = "start";
+static volatile u64 hbTasksDone, hbCpuRefStarted, hbCpuRefDone, hbBatches;
+static double hbT0;
+static void *heartbeat(void *arg) {
+  int s = *(int *)arg;
+  for (;;) {
+    sleep(s);
+    fprintf(stderr, "al_gpu: [hb %.0fs] phase=%s batches=%llu tasks_done=%llu cpuref=%llu/%llu\n",
+            omp_get_wtime() - hbT0, (const char *)gPhase, (unsigned long long)hbBatches,
+            (unsigned long long)hbTasksDone, (unsigned long long)hbCpuRefDone,
+            (unsigned long long)hbCpuRefStarted);
+  }
+  return NULL;
+}
 
 static int dmaxv[64];
 static u64 M3g, P2Mg[DMAXG + 8]; // 3^K3 and 2^k mod 3^K3 (see al_gpu.h)
@@ -312,6 +332,7 @@ static void dumpTask(Task *t) {
 
 static u64 nFallback, nFail;
 static void finishTask(Task *t, Ad *a) {
+  __atomic_fetch_add(&hbTasksDone, 1, __ATOMIC_RELAXED);
   if (t->flags) {
     #pragma omp atomic
     nFallback++;
@@ -415,8 +436,19 @@ static int collect(Task **ts, int nt, Task **retry) {
 static void cpuRef(Task **ts, int n) {
   if (!n) return;
   nCpuRef += n;
+  fprintf(stderr, "al_gpu: %d task(s) do not fit the GPU, stage 1 by the CPU reference:", n);
+  for (int i = 0; i < n && i < 16; i++) fprintf(stderr, " r=%llu(n=%zu)", (unsigned long long)ts[i]->r, (size_t)ts[i]->n);
+  fprintf(stderr, n > 16 ? " ...\n" : "\n");
+  const char *ph = (const char *)gPhase; gPhase = "cpuref";
   #pragma omp parallel for schedule(dynamic, 1)
-  for (int i = 0; i < n; i++) { ts[i]->flags &= ~(unsigned)(TF_ARENA | TF_QUOTA); refTask(ts[i]); } // other flags: tree()
+  for (int i = 0; i < n; i++) {
+    __atomic_fetch_add(&hbCpuRefStarted, 1, __ATOMIC_RELAXED);
+    double t1 = omp_get_wtime();
+    ts[i]->flags &= ~(unsigned)(TF_ARENA | TF_QUOTA); refTask(ts[i]); // other flags: tree()
+    __atomic_fetch_add(&hbCpuRefDone, 1, __ATOMIC_RELAXED);
+    fprintf(stderr, "al_gpu: cpuref r=%llu done in %.0fs\n", (unsigned long long)ts[i]->r, omp_get_wtime() - t1);
+  }
+  gPhase = ph;
 }
 // run the tasks list[0..n) in launches of `group` tasks with min(blocks, group) blocks; the
 // flagged ones go to arena[] (TF_ARENA) or quota[] (TF_QUOTA, or not launchable), the tasks of a
@@ -614,6 +646,9 @@ int main(int argc, char **argv) {
     Task **ptr = malloc(sizeof(Task *) * (nt ? nt : 1));
     for (int i = 0; i < nt; i++) ptr[i] = &T[i];
     double tq = omp_get_wtime();
+    hbT0 = tq;
+    static int hbS; hbS = envi("HEARTBEAT", 300);
+    if (hbS > 0) { pthread_t th; if (pthread_create(&th, NULL, heartbeat, &hbS) == 0) pthread_detach(th); }
     // pipeline: prep(b+1) and stage 2 of b on the CPU while the GPU runs the next batch
     int lo = 0, n0 = nt ? (bmax < gBlocks ? bmax : gBlocks) : 0, b = 0, st = 0;
     if (n0 > nt) n0 = nt;
@@ -630,7 +665,9 @@ int main(int argc, char **argv) {
         for (int i = 0; i < n1; i++) prepTask(ptr[lo1 + i]);
       }
       double tw = omp_get_wtime();
+      gPhase = "gpu+retries";
       finishGPU(ptr + lo, n, st);
+      gPhase = "stage2";
       double tw2 = omp_get_wtime();
       for (int i = 0; i < n; i++) { free(ptr[lo + i]->x); free(ptr[lo + i]->mk); ptr[lo + i]->x = NULL; ptr[lo + i]->mk = NULL; }
       if (n1) st = launchTasks(ptr + lo1, n1, gBlocks);
@@ -643,7 +680,7 @@ int main(int argc, char **argv) {
         { tot.w1 += a.w1; tot.w2 += a.w2; tot.cw += a.cw; tot.chunks += a.chunks; tot.big += a.big; tot.fail += a.fail; }
       }
       fflush(stdout);
-      b++;
+      b++; hbBatches = b; gPhase = "gpu";
       fprintf(stderr, "al_gpu: batch %d tasks=%d done=%d/%d gpu=%.1fs(total) wait=%.1fs stage2=%.1fs summ=%llu classes=%llu hw=%llu (collect %.1fs) launches=%llu overflow=%llu retry=%llu cpuref=%llu fallback=%llu t=%.0fs\n",
               b, n, lo1, nt, gpuMs / 1000, tw2 - tw, omp_get_wtime() - tw2, gpuSumm, gpuClasses, gpuHw, tWaitCopy, nLaunch, nOverflow, nRetry, nCpuRef, nFallback, omp_get_wtime() - tq);
       lo = lo1; n0 = n1;
