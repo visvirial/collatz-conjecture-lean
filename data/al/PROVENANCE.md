@@ -59,8 +59,13 @@ committed trees (`H = 2`):
 | --- | --- | --- | --- | --- |
 | `4-9` | 4 636 128 | 418 072 | 366 676 | 1 |
 | `28-59` | 4 275 524 136 | 311 201 020 | 247 475 960 | 538 |
+| `14-29` | 99 614 855 878 | 6 423 811 558 | 4 608 987 205 | 10 526 |
 | `15-31` | 104 514 276 878 | 6 770 744 939 | 4 848 495 457 | 11 105 |
 | `31-64` | 107 560 039 093 | 6 938 626 414 | 4 978 823 543 | 11 383 |
+| `20-41` | 153 339 248 085 | 9 923 948 518 | 7 306 405 527 | 16 545 |
+| `22-45` | 251 295 255 804 | 17 768 572 949 | 13 278 145 290 | 29 982 |
+| `24-49` | 526 054 897 987 | 42 915 226 713 | 32 102 327 549 | 72 486 |
+| `26-53` | 1 286 611 689 899 | 108 374 289 152 | 79 810 534 297 | (printed by its generate job) |
 
 (budget and module costs in units of `v3steps + 2·scan`; all leaves `work_mismatch = 0`.)
 
@@ -113,6 +118,9 @@ is recorded under "Ratio 15/31" below.
 | `tree-15-31.txt.xz` | `0d769fd34f6b0d9d7f05063d69164b737ea26b3fc75dbadebc6a71ce7465a981` | `c62ac81` |
 | `tree-31-64.txt.xz` | `2ccb69a00dc723640e7ad493f59b19a83d6fd3dd354ffa4149f79f2082292aef` | `fabdf0d` |
 | `tree-20-41.txt.xz` | `8d1b2861c0979d6a00787cb7188a28b5603bddd498a8fd89959c7ebb2cbc7f6c` | `c16f6e4` |
+| `tree-22-45.txt.xz` (2 parts) | `fe6aac1555bf203bf4bbc90367d883b1d7cf56f6c229d467f495caae873b342c` | `d693ec2` |
+| `tree-24-49.txt.xz` (4 parts) | `72035c9015af88144c2fc86d9cf8461e4b959142d661241c44f5f7d38a5fcbd3` | `3533bc4` |
+| `tree-26-53.txt.xz` (9 parts) | `c64fec164bb30be02efb7cb346c2954cb689a445ccba42a72f01e2c4dc5bb545` | `1976c98` |
 
 ## Ratio 4/9 (`γ = 1/(log 2 - (4/9) log 3) ≈ 4.881`)
 
@@ -763,6 +771,10 @@ entries, largest hint 389. The uncompressed file (4 926 884 210 bytes) has sha25
 108 374 289 152, scan 79 810 534 297, `fail=0 work_mismatch=0` (2.53 times the v3 steps of 24/49).
 
 The `err` logs of the three runs and the root lists are kept with the other local evidence.
+
+The tree is not yet checked in Lean: its GitHub Actions check (run 47272232527, dispatched on
+2026-12-04 from commit `053e7ae` with `shards = 160`, `asm_shards = 24`, checker 4) was still
+running when this section was written.
 
 ## Claim checks against the hand-written statements
 

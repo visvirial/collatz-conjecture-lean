@@ -119,6 +119,8 @@ The ratio $15/31$ (Section~\ref{sec:1531}), beyond the Applegate--Lagarias value
 with version~3, with the chunks checked on GitHub Actions and the assembly on a local machine
 (it does not fit the memory of a GitHub runner in that format), and then re-checked end to end on
 GitHub Actions with version~4.
+The ratios $31/64$, $20/41$, $22/45$ and $24/49$ were then checked with version~4 entirely on
+GitHub Actions. The tree of $26/53$ is complete; its GitHub Actions check is still running.
 
 %=====================================================================
 \section{Introduction}
@@ -138,7 +140,8 @@ formalization in which the computation is part of the proof and is checked by th
 The headline theorem is \lean{Collatz.LSA.long_stopping_AL_14_29} (Section~\ref{sec:thm}). The
 same pipeline also proved the ratios $4/9$ and $28/59$, and, with checker version~3, the ratio
 $15/31$ beyond the Applegate--Lagarias value: $\sigma_T(n)>6.18962\log n$ for infinitely many $n$
-(Section~\ref{sec:1531}).
+(Section~\ref{sec:1531}). With version~4 it went on to $31/64$, $20/41$, $22/45$ and $24/49$, the
+last giving $\sigma_T(n)>6.44947\log n$.
 
 \paragraph{Contributions.}
 \begin{enumerate}
@@ -183,13 +186,15 @@ $15/31$ & $6.18963$ & beyond~\cite{AL03}; proved with checkers~3 and~4 (Section~
 $31/64$ & $6.21092$ & beyond~\cite{AL03}; checker~4 \\
 $20/41$ & $6.35976$ & beyond~\cite{AL03}; checker~4 \\
 $22/45$ & $6.40829$ & beyond~\cite{AL03}; checker~4 \\
-$24/49$ & $6.44948$ & beyond~\cite{AL03}; checker~4, the largest so far \\
+$24/49$ & $6.44948$ & beyond~\cite{AL03}; checker~4, the largest checked so far \\
+$26/53$ & $6.48486$ & tree complete, check running \\
 $1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21} \\
 \bottomrule
 \end{tabular}
 \end{center}
 The values were computed from the formula. The repository gives them as $\approx 4.881$,
-$\approx 5.8217$, $\approx 6.14316$ and $\approx 6.18963$ (\code{data/al/PROVENANCE.md}).
+$\approx 5.8217$, $\approx 6.14316$, $\approx 6.18963$, $\approx 6.21092$, $\approx 6.35976$,
+$\approx 6.40829$, $\approx 6.44948$ and $\approx 6.48486$ (\code{data/al/PROVENANCE.md}).
 
 \subsection{The Applegate--Lagarias method}
 Applegate and Lagarias~\cite{AL03} work in the backward $3x+1$ tree. Suppose every $3$-adic unit
@@ -618,10 +623,16 @@ $4/9$ & 60, 6, 40, 200, $10^5$, 34 & \code{al_vec}, 467\,s & 188 & 93 & 4\,636\,
 $28/59$ & 60, 11, 40, 420, $10^5$, 34 & \code{al_vec}, 28 thr., 7610\,s & 132\,636 & 66\,317 & 4\,275\,524\,136\\
 $14/29$ & 60, 12, 40, 200, $10^5$, 40 & 10 parts (see text) & 3\,016\,916 & 1\,508\,457 & 99\,614\,855\,878\\
 $15/31$ & 62, 12, 40, 200, $10^5$, 40 & \code{al_gpu}, RTX 3080, 850\,s & 3\,204\,682 & 1\,602\,340 & 104\,514\,276\,878\\
+$31/64$ & 64, 12, 40, 420, $10^5$, 40 & \code{al_gpu}, RTX 3080, 1629\,s & 3\,268\,316 & 1\,634\,157 & 107\,560\,039\,093\\
+$20/41$ & 67, 12, 40, 300, $10^5$, 40 & \code{al_gpu}, RTX 3080, 3677\,s & 4\,308\,246 & 2\,154\,122 & 153\,339\,248\,085\\
+$22/45$ & 67, 12, 40, 330, $10^5$, 40 & \code{al_gpu}, RTX 3090, 7493\,s & 6\,770\,962 & 3\,385\,480 & 251\,295\,255\,804\\
+$24/49$ & 67, 12, 40, 360, $10^5$, 40 & \code{al_gpu}, RTX 3090, 39\,072\,s & 13\,490\,116 & 6\,745\,057 & 526\,054\,897\,987\\
+$26/53$ & 67, 12, 40, 390, $10^5$, 40 & \code{al_gpu}, RTX 4090, 3 runs & 31\,622\,880 & 15\,811\,439 & 1\,286\,611\,689\,899\\
 \bottomrule
 \end{tabular}
 \end{center}
-Source: the header lines (\texttt{\# TREE}, \texttt{\# done}) and the checks recorded in
+Source: the header lines (\texttt{\# TREE}, \texttt{\# done}; the search time is its \code{time}
+field) and the checks recorded in
 \code{data/al/PROVENANCE.md}, which also lists the SHA-256 hash of each file.
 
 The $14/29$ tree was searched in ten parts (\code{sample} $=10$): offsets $0$--$3$ and $8$--$9$
@@ -1077,8 +1088,8 @@ recorded version~1 runs themselves, use \code{--checker 1}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
 \item Imported \code{.olean} files are trusted (item~4 of the trust base). For $14/29$, $15/31$,
   $31/64$, $20/41$ and $22/45$ the \code{K}, \code{A} and \code{Final} oleans of the version~4
-  runs were replayed outside GitHub with \code{leanchecker} (Section~\ref{sec:trustplan}); $28/59$
-  and $24/49$ have not been replayed.
+  runs were replayed outside GitHub with \code{leanchecker} (Section~\ref{sec:trustplan}); $4/9$,
+  $28/59$ and $24/49$ have not been replayed.
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached

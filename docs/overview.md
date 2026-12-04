@@ -14,14 +14,14 @@ distribution of stopping times and Lagarias' exponential tail bound, and Terras'
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method, exponent `0.4848`) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
-with ratios `28/59`, `14/29` and `15/31`, constants `5.82`, `6.14316` (Applegate and Lagarias' own) and `6.18962`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
+with ratios from `28/59` to `24/49`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.44947`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
 the Bernoulli isomorphism, the strong law, the central limit theorem, equidistribution,
 Lagarias' 2-adic form of the conjecture (`3Q(n) ∈ ℤ`), Bernstein's explicit formula for `Q⁻¹`
 and the Monks–Yazinski autoconjugacy `Ω`; and (vi) parts of two recent papers (Rozier–Terracol on
 paradoxical sequences, the elementary layer of Tao's Syracuse valuation analysis). The conjecture
 itself is not proved. All constants of the `Collatz` library (including auxiliary and generated
-ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_28_59`, `long_stopping_AL_14_29` and `long_stopping_AL_15_31(_paper, _paper_num)` use only the
+ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_<P>_<Q>(_paper, _paper_num)` of the ratios checked so far (28/59 to 24/49, 7.3) use only the
 axioms `propext`, `Classical.choice` and `Quot.sound`; there is no `sorry` and no `native_decide`.
 
 ## 1. Introduction
@@ -292,7 +292,7 @@ theorem al_paper_14_29 (hc : ALCover 14 29) :
 and `Real.log_three_gt_d9` (the `14/29` margin is about `8·10^-6` in `Q - c D`). `gen_al.py` emits
 `long_stopping_AL_<P>_<Q>_paper := al_paper (units_of_covered c_1_1 c_1_2) ..` in every `Final`
 with `0 < Q` and `2P ≤ Q` (all ratios run so far; for `1/2 < P/Q` nothing extra is emitted, although
-`al_paper_T` would still apply while `γ log 31 < 67`) (plus `_paper_num` from `al_paper_<P>_<Q>` for the three ratios above), each with its own
+`al_paper_T` would still apply while `γ log 31 < 67`) (plus `_paper_num` from `al_paper_<P>_<Q>` for the ratios with a hand-written claim, 28/59 to 26/53), each with its own
 `#guard_msgs` audit, after the unchanged `long_stopping_AL_<P>_<Q>`; the `4/9` tree was assembled
 end to end with it locally. The library instance `al_paper_25` applies it to the `2/5` covering.
 
@@ -331,7 +331,7 @@ read generated code, `Collatz/LSA/Claims.lean` states the numeric paper forms by
 `kstepT`, `step`, `Real.log` and `Set.Infinite`: `Claims.PaperNum a b` says that infinitely many
 `n` have total stopping time `> a log n` in `T`-steps and infinitely many have `> b log n` in
 standard steps, and `Claims.paperNum_<P>_<Q>` fixes the constants of each ratio (28/59, 14/29,
-15/31, 31/64, 20/41, 22/45, 24/49). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
+15/31, 31/64, 20/41, 22/45, 24/49, 26/53). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
 template, `theorem claim_check : Claims.paperNum_P_Q := long_stopping_AL_P_Q_paper_num`, with its
 own axiom audit; `Collatz/LongStopALCor.lean` checks the same for `al_paper_<P>_<Q>`. The check
 was tested to reject a wrong constant and a `sorry`.
@@ -460,6 +460,13 @@ in all): `long_stopping_AL_24_49`, `_paper` and `_paper_num` (`σ_T(n) > 6.44947
 of memory on the runner; commits `d18d4f7` and `78c3327` reduced its peak memory without changing
 the generated modules.
 
+The ratio `26/53` (`γ ≈ 6.48486`, claim `σ_T(n) > 6.48486 log n`, `σ(n) > 9.66611 log n`) has a
+complete tree: 31 622 880 leaves, `1.29·10^12` kernel steps (v2 estimate), searched on a rented
+RTX 4090 in three runs that were joined after a host reboot and an out-of-memory restart
+(`scripts/al_tree_recover.py` and the `SKIP` option of `al_gpu`); the compressed tree (592 MB) is
+committed in nine parts. Its check on GitHub Actions (run 47272232527, 160 chunk jobs) is not
+finished yet, so `long_stopping_AL_26_53` is not claimed here.
+
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
 (infinitely many `n` with `σ_T(n) > 6.18962 log n` and `σ(n) > 9.18460 log n`), each with a
@@ -474,10 +481,10 @@ Hashes, timings and the trust statement are in `data/al/PROVENANCE.md`. The re-c
 (run 46424372631: 16 chunk jobs of 85–128 min, 29.2 runner-hours, the assembly, 2 h 59 min in all)
 proves the same three theorems entirely on GitHub Actions, so the local assembly is no longer needed.
 
-The hand-written claims (7.1) were checked for all four ratios by assembly-only runs at commit
+The hand-written claims (7.1) were checked for 14/29, 15/31, 31/64 and 20/41 by assembly-only runs at commit
 `b59be9a` that reuse the chunk oleans of the checker 4 runs: 46458128976 (14/29), 46458147570
 (15/31), 46458167008 (31/64) and 46458186390 (20/41), 1 h 03 min to 1 h 19 min each; each printed
-"claim check for T<P>_<Q> passed".
+"claim check for T<P>_<Q> passed"; the 22/45 and 24/49 runs above include the claim check.
 
 The `K` and `A` oleans of the 14/29 checker 4 run (46343478655) were also replayed locally with
 `leanchecker` (lean4checker, shipped with the toolchain): all 10 526 `K` and 124 `A` modules and
@@ -487,7 +494,7 @@ The `K` and `A` oleans of the 14/29 checker 4 run (46343478655) were also replay
 The same replay was done for the checker 4 runs of 15/31, 31/64, 20/41 and 22/45: all 69 015 `K`
 modules (about 5 800 process-hours on two rented CPU machines), the 648 `A` modules, the four
 `Final` modules and the four claim checks passed (`data/al/PROVENANCE.md`, "Replay of 15/31,
-31/64, 20/41 and 22/45"). 28/59 and 24/49 have not been replayed.
+31/64, 20/41 and 22/45"). 4/9, 28/59 and 24/49 have not been replayed.
 
 ### 7.4 GPU search
 
@@ -521,7 +528,7 @@ classes with an empty frontier); on these samples the two-word build printed the
 `al_vec`, and for `D ≤ 64` the same lines as the one-word build (see `data/al/PROVENANCE.md`). The
 full `20/41` tree (`γ ≈ 6.35976`) needed more than its sample: `D = 65`, `Tbig = 270` leaves 45
 failing leaves, `D = 67`, `Tbig = 300` none (4 308 246 leaves, `1.53·10^11` kernel steps, about
-1 h on the RTX 3080; committed as `data/al/tree-20-41.txt.xz`, not yet checked in Lean).
+1 h on the RTX 3080; committed as `data/al/tree-20-41.txt.xz` and checked in run 46384851014, 7.3).
 
 ## 8. The 2-adic map
 
@@ -660,10 +667,10 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   Steiner and Simons–de Weger theorems.
 - `long_stopping_AL_28_59` and `long_stopping_AL_14_29(_paper, _paper_num)` are proved in generated modules that are checked on GitHub Actions; they
   are not part of `lake build` or `lake test`. The evidence is the workflow runs listed in 7.3.
-  `long_stopping_AL_15_31` is proved the same way, except that its assembly ran on a local
-  machine (too little memory on a runner); its evidence is the chunk run and the local assembly
-  recorded in `data/al/PROVENANCE.md`.
-- `31/64`, `20/41`, `22/45` and `24/49` are proved with checker 4 entirely on GitHub Actions (7.3). Natural
+  `long_stopping_AL_15_31` was first proved with checker 3 and a local assembly (too little memory
+  on a runner), then re-checked with checker 4 entirely on GitHub Actions (run 46424372631).
+- `31/64`, `20/41`, `22/45` and `24/49` are proved with checker 4 entirely on GitHub Actions (7.3);
+  the `26/53` tree is complete and its check is running. Natural
   extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
@@ -706,6 +713,6 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 | Library `Collatz/` (45 files, plus 246 in `Collatz/LS12/`, `LS15/`, `LSF/`, `LSA/`, mostly generated) | 9197 lines (excluding those directories) |
 | Tests `CollatzTest/` | 165 lines |
 | Generated chunks `CollatzBig/` | 10 267 chunk modules (about 2 MB of source), assemblies of 24 077 and 17 124 lines |
-| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules |
+| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules (checker 1), 10 526 and 124 (checker 4); 15/31: 11 105 and 134; 31/64: 11 383 and 134; 20/41: 16 545 and 150; 22/45: 29 982 and 230; 24/49: 72 486 and 436 (checker 4) |
 | Kernel certificates | numerals of up to 630 million bits (circuit), 270 million (m-cycles) |
-| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check |
+| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49) |
