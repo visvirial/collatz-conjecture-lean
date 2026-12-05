@@ -416,7 +416,9 @@ was tested to reject a wrong constant and a `sorry`.
    entries as checker 3); the statement is `V5.Ok P Q r m` for one leaf (grouping leaves slows the
    kernel). On 49 sampled `28/59` chunk modules, each run together with its checker 4 twin (the
    same leaves), checker 5 took 0.43 times the kernel time and 0.46 times the `lean -o` time, at
-   about 530 MB instead of 790 MB peak RSS, with about 1.7 times the `K` olean size.
+   about 530 MB instead of 790 MB peak RSS, with about 1.7 times the `K` olean size. In `al.yml`
+   it is `checker = 5` (generate job `al_cert … x7cost`, chunk jobs `al_cert … x7`, default
+   budget `4000000`, marker `v5`/`v5m`).
 5. **Module form.** `gen_al.py --form module` (the default; `--form classic` writes the earlier
    files byte for byte, and `AL_FORM` in `al.yml` selects the form) writes every generated file as
    a Lean `module`: library imports are `public`, the generated modules are imported privately, and
