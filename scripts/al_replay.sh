@@ -70,6 +70,7 @@ done
 nsums=0
 for s in "$D"/sums-*.txt; do
   [ -e "$s" ] || continue
+  [ -s "$s" ] || continue  # a shard without modules (more shards than chunk modules)
   (cd "$OUT" && sha256sum --quiet -c "$s") || { echo "REFUSED: hashes of $s do not match"; exit 1; }
   nsums=$((nsums + 1))
 done

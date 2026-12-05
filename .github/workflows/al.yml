@@ -255,7 +255,7 @@ jobs:
           if [ "$AL_FORM" = module ]; then EXT=".olean .olean.server .olean.private .ir .ir.sig"; else EXT=.olean; fi
           (cd out && while read -r m; do for e in $EXT; do
              f="$(echo "$m" | tr . /)$e"; test -s "$f" || { echo "missing $f" >&2; exit 1; }; echo "$f"; done
-           done < ../mine.txt | xargs sha256sum) > "out/ALGen/$TAG/sums-${{ matrix.shard }}.txt"
+           done < ../mine.txt | xargs -r sha256sum) > "out/ALGen/$TAG/sums-${{ matrix.shard }}.txt"
           echo "${{ steps.key.outputs.ck }}" > "out/ALGen/$TAG/checker-${{ matrix.shard }}.txt"
       # the assembly needs only the exported .olean (`al-*`); the private parts are for the replay
       - uses: actions/upload-artifact@v4

@@ -29,14 +29,22 @@ for s in $(seq 0 $((SHARDS - 1))); do
   [ "$(cat "$f")" = "$ck" ] || { echo "shard $s was checked with '$(cat "$f")'"; exit 1; }
 done
 echo "all $SHARDS shards were checked with this checker"
-# the exported K oleans (all the assembly reads of them) against the hashes their chunk jobs recorded
+# the exported K oleans (all the assembly reads of them) against the hashes their chunk jobs recorded;
+# every K module of modules.txt must be listed (a shard without modules has an empty sums file)
 if [ "${AL_FORM:-classic}" = module ]; then
   for s in $(seq 0 $((SHARDS - 1))); do
     f="out/ALGen/$TAG/sums-$s.txt"
-    test -s "$f" || { echo "shard $s: no $f"; exit 1; }
-    grep '\.olean$' "$f" | (cd out && sha256sum --quiet -c -) || { echo "shard $s: K oleans differ from $f"; exit 1; }
+    test -e "$f" || { echo "shard $s: no $f"; exit 1; }
+    if grep -q '\.olean$' "$f"; then
+      grep '\.olean$' "$f" | (cd out && sha256sum --quiet -c -) || { echo "shard $s: K oleans differ from $f"; exit 1; }
+    fi
   done
-  echo "the K oleans of all $SHARDS shards match their sums files"
+  cat out/ALGen/$TAG/sums-*.txt | awk '{print $2}' | grep '\.olean$' | sort -u > out/summed.txt
+  grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | cut -d' ' -f1 | sed 's|\.|/|g; s|$|.olean|' | sort -u \
+    | comm -23 - out/summed.txt > out/unsummed.txt
+  [ ! -s out/unsummed.txt ] || { echo "K oleans in no sums file:"; head out/unsummed.txt; exit 1; }
+  rm out/summed.txt out/unsummed.txt
+  echo "the K oleans of all $SHARDS shards match their sums files (every K module listed)"
 fi
 # the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB
 # (checkers 4, 5: one class per block, so far less; the same bound is kept)
