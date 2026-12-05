@@ -34,7 +34,8 @@ name: Applegate-Lagarias kernel search
 # Checker 5 (Collatz/LSA/V5.lean, on top of V4) has its own certificates, one bit stream per leaf
 # (scripts/al_cert.c modes x7cost for the costs in the cost jobs, x7 for the certificates in the
 # chunk jobs) and one chunk theorem `V5.Ok P Q r m` per leaf; packing, shards and assembly are those
-# of checker 4 (cost units of checker 4; default budget 4000000).
+# of checker 4 (cost units of checker 4; default budget 3400000: on coarse leaves, as in the 1/2
+# tree with W0 = 1e6, cost5 underestimates the kernel time by 11-26% relative to checker 4 units).
 #
 # All runs of a split check must be dispatched from the same commit: Lean does not re-check imported
 # theorems, so a chunk olean checked against another version of the checker would be trusted under
@@ -86,13 +87,13 @@ on:
         required: false
         default: ""
       budget:
-        description: "chunk module size: kernel steps (checker 1, 2), v3steps + 2*scan cost units (checker 3, 4) or checker 5 cost units; empty = 2000000 (checker 5: 4000000)"
+        description: "chunk module size: kernel steps (checker 1, 2), v3steps + 2*scan cost units (checker 3, 4) or checker 5 cost units; empty = 2000000 (checker 5: 3400000)"
         required: false
         default: ""
       checker:
         description: "kernel checker: 5 = Collatz/LSA/V5.lean (bit-stream certificates), 4 = Collatz/LSA/V4.lean (V3, compact), 3 = V3.lean (certificates), 2 = V2.lean, 1 = Basic.lean"
         required: true
-        default: "2"
+        default: "5"
       asm_shards:
         description: "checker 3, 4, 5: number of jobs for the bottom assembly modules (at most 256)"
         required: true
@@ -103,7 +104,7 @@ env:
   Q: ${{ inputs.q }}
   TAG: T${{ inputs.p }}_${{ inputs.q }}
   SHARDS: ${{ inputs.shards }}
-  BUDGET: ${{ inputs.budget != '' && inputs.budget || (inputs.checker == '5' && '4000000' || '2000000') }}
+  BUDGET: ${{ inputs.budget != '' && inputs.budget || (inputs.checker == '5' && '3400000' || '2000000') }}
   CHECKER: ${{ inputs.checker }}
   # checkers 3, 4, 5: the closer selection rule of scripts/al_cert.c (the same in all runs of a check) and
   # the fixed cost of a chunk module in the shard assignment (version 3 cost units)

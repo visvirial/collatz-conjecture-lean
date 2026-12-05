@@ -10,6 +10,9 @@
 //   runs), the `# done` line included (except time=). Without TREE, al_gpu runs al_vec's main.
 //   Measured on an RTX 3080 + 4 CPU threads: 28/59 full tree ("28 59 60 11 40 420 1", TREE="100000 34")
 //   105 s with S2CAP=1 (310 s without) vs 7610 s for al_vec on 28 threads, output identical.
+//   W0: the committed trees (4/9 to 26/53) use W0 = 100000 and are regenerated with it. For large
+//   trees (1/2) use W0 = 1000000: about 6x fewer leaves and smaller oleans for about the same kernel
+//   work (data/al/PROVENANCE.md), e.g. S2CAP=1 TREE="1000000 40" ./al_gpu 1 2 76 16 40 14 1.
 //   Env: GPU=0       stage 1 by the CPU reference (same records, one task per thread)
 //        GPU_BLOCKS  resident blocks (default 4 per SM = 272)
 //        GPU_ARENA_BLOCK arena entries (16 B, 24 B for D > 64) per block (default 600000: 2.6 GB for 272 blocks; the

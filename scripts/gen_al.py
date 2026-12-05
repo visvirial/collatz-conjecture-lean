@@ -122,9 +122,14 @@ GROUP4 = 8
 # of the same leaves, Ryzen 9 9950X): checker 4 about 11.1 us per unit + 1.0 s per module, checker 5
 # about 14.7 us per entry + 10.2 us per chain node + 0.7 s per module (R^2 = 0.98; processed entries
 # and the number of leaves add nothing significant). On a GitHub runner checker 4 takes about
-# 27.3 us per unit, so BUDGET5 = 4e6 units is about 1.8 min per chunk module there.
+# 27.3 us per unit. On coarser leaves the fit underestimates checker 5: 24/49 and 26/53 regions
+# (kanon, each module run interleaved with its checker 4 twin) took 1.11-1.12 (tree W0 = 1e5) and
+# 1.21-1.26 (W0 = 1e6, the setting for 1/2) times as long per cost5 unit as checker 4 per unit.
+# BUDGET5 = 3.4e6 = 4e6 / 1.18 keeps a chunk module at about 1.8 min on a runner for such trees.
+# (The coefficients are not refitted: the measurements give module totals only, not entries and
+# chain nodes separately, and a uniform factor is the same as a budget change.)
 ENT5, PROC5, NODE5, LEAF5 = 1.33, 0.0, 0.92, 0.0
-BUDGET5 = 4_000_000  # checker 5: the default BUDGET
+BUDGET5 = 3_400_000  # checker 5: the default BUDGET
 NAME4 = 4  # checker 4: assembly declarations at every NAME4-th level of a region
 NODES3 = 25000  # checker 3: at most this many classes (leaves and splits) per assembly module
 # (a 15/31 assembly module of 36697 classes took 133 s and 9.8 GB RSS in `lean -o`, of which about
