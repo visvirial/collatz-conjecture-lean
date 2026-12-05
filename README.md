@@ -273,8 +273,8 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   and `15/31` too (46424372631, 2 h 59 min, 29.2 runner-hours), so no local assembly is needed.
   Assembly-only runs at `b59be9a` (46458128976, 46458147570, 46458167008, 46458186390) passed the
   claim check for 14/29, 15/31, 31/64 and 20/41, the 22/45 run 46489185494 for 22/45 and the 24/49 run 46589969677 for 24/49. The `K`, `A` and `Final` oleans of the checker 4
-  runs of 4/9, 28/59, 14/29, 15/31, 31/64, 20/41 and 22/45 were replayed outside GitHub with `leanchecker`
-  (80 080 `K` and 782 `A` modules, all passed, and the claim checks); the replay of 24/49 is running. Details, hashes and the trust
+  runs of 4/9, 28/59, 14/29, 15/31, 31/64, 20/41, 22/45 and 24/49 were replayed outside GitHub with `leanchecker`
+  (152 566 `K` and 1 218 `A` modules, all passed, and the claim checks). Details, hashes and the trust
   statement are in `data/al/PROVENANCE.md`.
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks

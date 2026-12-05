@@ -902,6 +902,23 @@ The same on 2026-12-04 for the 4/9 run 47286902828 (its 1 `K` olean, 2 `A` olean
 (no claim check: 4/9 has no hand-written claim). Results in `leanchecker-replay-4-9.tar.xz` (sha256
 `4646e5c9bebf7be72bb2c237c4fdbb353a4c8ecf0eb98de7040d58178dde19a7`) of the release below.
 
+## Replay of 24/49 (checker 4) with `leanchecker`
+
+On 2026-12-04/05 the oleans of run 46589969677 (commit `d18d4f7`; artifacts `al-0` … `al-63`,
+72 486 `K` oleans, `asm-0` … `asm-11`, 436 `A` oleans, and `Final.lean` from `gen`, sha256
+`05cfef6e…` as above) were replayed on a rented 128-thread EPYC 7B12 (vast.ai) with the toolchain
+`leanprover/lean4:v4.36.0` and the library built there from `main`, one `leanchecker` process per
+module: all 72 486 `K` modules (96 at a time; 1 942 process-hours, longest 243 s) and all 436 `A`
+modules passed (status 0). `Final` compiled with `lean -o` (18 s, 28.9 GB peak memory; Final.olean
+sha256 `471e647e9a5960cbba833c8fff039aa4a90154fd5ee0e4393d95e9c0aa7e768d`), was replayed with
+`leanchecker` (status 0, 46 s, 28.3 GB), and the claim check file (`claim_check :
+Claims.paperNum_24_49 := long_stopping_AL_24_49_paper_num` with its axiom audit) compiled with an
+empty log. Unlike the earlier rented container, this one allowed enough memory maps for `Final`.
+The first two attempts at the `Final` steps failed before running Lean (`/usr/bin/time` was not
+installed, then the toolchain was not on `PATH`); the third passed. The result files, the
+nonempty logs and the scripts are in `leanchecker-replay-24-49.tar.xz` (sha256
+`40c33371a453f63f9e38df0cab2a31e3650bea5e4bc2208bc781d5b29f9ff0d9`) of the release below.
+
 ## Archived evidence
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
@@ -909,7 +926,7 @@ logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 4626755
 46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
 46489185494 (22/45), 46589969677 (24/49) and 47286902828 (4/9),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
-15/31, 31/64, 20/41 and 22/45, and of 4/9 and 28/59 are attached
+15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49 are attached
 to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`).

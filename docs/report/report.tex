@@ -1082,6 +1082,10 @@ item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
   \code{A} modules ($5.7$ process-hours on the local machine), \code{Final} and the claim check
   against \lean{Claims.paperNum_28_59}, which that run predates, all passed; likewise the
   $4/9$ run 47286902828 (one \code{K} and two \code{A} modules and \code{Final}).
+\item \emph{Done for $24/49$ (run 46589969677).} The $72\,486$ \code{K} and $436$ \code{A}
+  modules on a rented 128-thread machine (about $1\,940$ process-hours), \code{Final} ($18$\,s,
+  $28.9$\,GB) and the claim check, all passed; this container allowed enough memory maps for
+  \code{Final}.
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
@@ -1100,9 +1104,9 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
 \item Imported \code{.olean} files are trusted (item~4 of the trust base). For $4/9$, $28/59$, $14/29$,
-  $15/31$, $31/64$, $20/41$ and $22/45$ the \code{K}, \code{A} and \code{Final} oleans of the
+  $15/31$, $31/64$, $20/41$, $22/45$ and $24/49$ the \code{K}, \code{A} and \code{Final} oleans of the
   version~4 runs were replayed outside GitHub with \code{leanchecker}
-  (Section~\ref{sec:trustplan}); the replay of $24/49$ is running.
+  (Section~\ref{sec:trustplan}).
 \item The corollary in the exact form of~\cite{AL03}, without the additive constant, is not
   formalized (Section~\ref{sec:thm}).
 \item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached

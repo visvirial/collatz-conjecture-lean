@@ -496,7 +496,9 @@ modules (about 5 800 process-hours on two rented CPU machines), the 648 `A` modu
 `Final` modules and the four claim checks passed (`data/al/PROVENANCE.md`, "Replay of 15/31,
 31/64, 20/41 and 22/45"). The 28/59 checker 4 test run (46339250673) was replayed the same way on the local machine (538 `K`
 and 8 `A` modules, `Final` and the claim check, which that run predates), and so was a checker 4
-run of 4/9 (47286902828). The replay of 24/49 is running.
+run of 4/9 (47286902828). The 24/49 run 46589969677 was replayed on a rented 128-thread
+machine: all 72 486 `K` and 436 `A` modules (about 1 940 process-hours), `Final` (18 s, 28.9 GB)
+and the claim check passed.
 
 ### 7.4 GPU search
 
