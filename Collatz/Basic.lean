@@ -1,5 +1,10 @@
-import Mathlib
-import Collatz.Defs
+module
+
+public import Mathlib
+public import Collatz.Defs
+
+@[expose] public section
+
 
 /-!
 # The Collatz map: basic definitions

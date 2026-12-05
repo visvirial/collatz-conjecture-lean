@@ -1,5 +1,10 @@
-import Collatz.LongStop
-import Collatz.LSA.Basic
+module
+
+public import Collatz.LongStop
+public import Collatz.LSA.Basic
+
+@[expose] public section
+
 
 /-!
 # Long stopping times from an Applegate–Lagarias tree search (soundness)

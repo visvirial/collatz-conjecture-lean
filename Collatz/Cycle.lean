@@ -1,4 +1,9 @@
-import Collatz.Main
+module
+
+public import Collatz.Main
+
+@[expose] public section
+
 
 /-!
 # Constraints on Collatz cycles

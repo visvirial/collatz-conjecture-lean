@@ -1,4 +1,9 @@
-import Collatz.Korec
+module
+
+public import Collatz.Korec
+
+@[expose] public section
+
 
 /-!
 # The distribution of stopping times (Terras 1976)

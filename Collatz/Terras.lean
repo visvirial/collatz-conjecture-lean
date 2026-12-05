@@ -1,4 +1,9 @@
-import Collatz.Kernel
+module
+
+public import Collatz.Kernel
+
+@[expose] public section
+
 
 /-!
 # Terras' theorem: almost every integer descends

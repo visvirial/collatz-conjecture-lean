@@ -1,4 +1,9 @@
-import Collatz.LSA.V3
+module
+
+public import Collatz.LSA.V3
+
+@[expose] public section
+
 
 /-!
 # Applegate–Lagarias tree search in the kernel, version 4: compact statements (no Mathlib)

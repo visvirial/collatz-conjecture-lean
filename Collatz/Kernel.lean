@@ -1,4 +1,9 @@
-import Collatz.Cycle
+module
+
+public import Collatz.Cycle
+
+@[expose] public section
+
 
 /-!
 # Kernel-friendly verification

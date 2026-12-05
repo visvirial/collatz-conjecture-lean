@@ -1,4 +1,9 @@
-import Collatz.Terras
+module
+
+public import Collatz.Terras
+
+@[expose] public section
+
 
 /-!
 # Density form of Terras' theorem, and Korec's theorem
