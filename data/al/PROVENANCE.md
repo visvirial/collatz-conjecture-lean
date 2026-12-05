@@ -349,12 +349,15 @@ What this closes compared with the proof above: all `K` oleans come from one chu
 commit, with no cancelled or restored shards; the assembly refuses to run unless all 16 checker
 markers equal its own checker (`v3` and the sha256 of `lean-toolchain`, `V2.lean`, `V3.lean`); the
 assembly job uses no `actions/cache`, builds `Collatz` up to `LongStopAL3` from source, compiles
-all 596 `A` modules and `Final` itself and runs the `#guard_msgs` axiom audit, which also walks the
-constants of the imported `K` proofs; and the checker is the independent V3 with certificates
+all 596 `A` modules and `Final` itself and runs the `#guard_msgs` axiom audit (in Lean v4.36
+`#print axioms` does not walk the bodies of imported constants: it uses the per-declaration axiom
+lists that each module stored in its olean when it was compiled, `exportedAxiomsExt` in
+`Lean/Util/CollectAxioms.lean`, so the axioms of the `K` proofs reach the audit through the lists
+written by the chunk jobs); and the checker is the independent V3 with certificates
 (`V3.chunkN_sound'`) instead of v1. What stays trusted: the Lean toolchain and kernel, the Mathlib
 oleans from `lake exe cache get`, that each chunk job really produced its `K` oleans with `lean -o`
 (Lean does not re-check imported oleans; the `A` modules only check the types of the `K`
-theorems), and GitHub's runners and artifact storage. The markers are not attestations: the job
+theorems, and the axiom audit relies on the axiom lists stored in the `K` oleans), and GitHub's runners and artifact storage. The markers are not attestations: the job
 writes them itself, also on a cache hit, and they bind the checker version, not the commit (nor
 does the cache key); this is why the cache precondition above is needed. "Check this shard's
 oleans" only tests that the olean files are non-empty.
