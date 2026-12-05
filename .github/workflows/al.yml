@@ -12,12 +12,19 @@ name: Applegate-Lagarias kernel search
 # before the assembly. Runs with `assemble` off only check their shards. At most 14 chunk (and
 # assemble1) jobs run at a time, which leaves room under the account's limit of 20 concurrent jobs.
 #
+# Nothing holds the whole tree in memory (1/2 has about 1.9e8 leaves; a runner has 16 GB): the
+# tree job sorts the tree into depth-first preorder (scripts/gen_al.py --sort, GNU sort with bounded
+# memory), the generate job streams it (scripts/gen_al.py --plan: the assembly, modules.txt and per
+# shard the tree lines of its chunk modules, sh-<shard>.txt.gz), and each chunk job writes the chunk
+# modules of its own shard file only (scripts/gen_al.py --shard). The generated files are those of
+# the whole-tree generation, byte for byte.
+#
 # Checker 3 (Collatz/LSA/V3.lean) needs a certificate per leaf (scripts/al_cert.c, selection rule
-# AL_CERT_H). They are too large to pass around, so the generate job runs al_cert over the whole tree
-# for the costs only (gen/costs.txt), packs the modules by these costs and writes the assembly; each
-# chunk job builds al_cert, computes the certificates of the leaves of its own modules and writes
-# these modules (scripts/gen_al.py --leaves / --only). Everything is deterministic, so all runs of a
-# split check see the same modules.
+# AL_CERT_H). They are too large to pass around, so the cost jobs run al_cert over ranges of the
+# sorted tree for the costs only, the generate job packs the modules by these costs and writes the
+# assembly; each chunk job builds al_cert, computes the certificates of the leaves of its shard file
+# and writes its modules. Everything is deterministic, so all runs of a split check see the same
+# modules.
 #
 # Checker 4 (Collatz/LSA/V4.lean, on top of V3) runs exactly the checker 3 jobs (same costs,
 # certificates, chunk modules and shards) but states one compact theorem per block
@@ -25,7 +32,7 @@ name: Applegate-Lagarias kernel search
 # the final assembly imports are several times smaller (no per-leaf declarations or lists).
 #
 # Checker 5 (Collatz/LSA/V5.lean, on top of V4) has its own certificates, one bit stream per leaf
-# (scripts/al_cert.c modes x7cost for the costs in the generate job, x7 for the certificates in the
+# (scripts/al_cert.c modes x7cost for the costs in the cost jobs, x7 for the certificates in the
 # chunk jobs) and one chunk theorem `V5.Ok P Q r m` per leaf; packing, shards and assembly are those
 # of checker 4 (cost units of checker 4; default budget 4000000).
 #
@@ -102,6 +109,9 @@ env:
   # the fixed cost of a chunk module in the shard assignment (version 3 cost units)
   AL_CERT_H: "2"
   AL3_MODCOST: "30000"
+  # checkers 3, 4, 5: leaves per cost job (the costs of 1/2, about 1.9e8 leaves, take about 80
+  # thread-hours of al_cert; at most 64 cost jobs)
+  AL_COST_LEAVES: "2000000"
   # module (Lean module system) or classic; the same in all runs of a split check (the marker says)
   AL_FORM: module
 
@@ -110,11 +120,14 @@ permissions:
   actions: read
 
 jobs:
-  generate:
+  # The tree in depth-first preorder (scripts/gen_al.py --sort: GNU sort, bounded memory), so that
+  # every later step streams it; checkers 3, 4, 5: the number of cost jobs (one per AL_COST_LEAVES
+  # leaves, at most 64).
+  tree:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
     outputs:
-      shards: ${{ steps.s.outputs.shards }}
-      ashards: ${{ steps.s.outputs.ashards }}
+      cjobs: ${{ steps.c.outputs.cjobs }}
     steps:
       - uses: actions/checkout@v4
       - name: Join a split tree
@@ -125,40 +138,150 @@ jobs:
             cat "$t".part* > "$t"
             sha256sum -c "$t.sha256"
           fi
-      - name: Generate the Lean modules
+      - name: Sort the tree
+        id: c
         run: |
+          mkdir -p srt
+          python3 scripts/gen_al.py --sort data/al/tree-$P-$Q.txt.xz srt/tree.zst
+          n=$(zstd -dcq srt/tree.zst | grep -c '^L ' || true)
+          echo "$n leaves"; echo "$n" > srt/leaves.txt; ls -l srt
           if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then
-            # the costs of all leaves (no certificates; version 3 costs, checker 5: x7 costs), the
-            # assembly and modules.txt
-            gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
-            mkdir -p gen
-            if [ "$CHECKER" = 5 ]; then MODE=x7cost; else MODE=cost; fi
-            xz -dc data/al/tree-$P-$Q.txt.xz | ./al_cert $P $Q $AL_CERT_H $MODE > gen/costs.txt
-            python3 scripts/gen_al.py --form $AL_FORM --checker $CHECKER --costs gen/costs.txt \
-              data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
+            echo "cjobs=$(jq -nc --argjson n "$n" --argjson c "$AL_COST_LEAVES" \
+              '[range([[($n + $c - 1) / $c | floor, 64] | min, 1] | max)]')" >> "$GITHUB_OUTPUT"
           else
-            python3 scripts/gen_al.py --form $AL_FORM --checker $CHECKER data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
+            echo "cjobs=[]" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sorted
+          path: srt
+          compression-level: 0
+          retention-days: 7
+
+  # Checkers 3, 4, 5: the costs of the leaves (scripts/al_cert.c, no certificates), each job a
+  # contiguous range of the sorted leaves; the generate job joins them in order.
+  costs:
+    needs: tree
+    if: needs.tree.outputs.cjobs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: true
+      max-parallel: 14
+      matrix:
+        cjob: ${{ fromJSON(needs.tree.outputs.cjobs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sorted
+          path: srt
+      - name: The costs of this job's leaves
+        env:
+          NJ: ${{ strategy.job-total }}
+          J: ${{ matrix.cjob }}
+        run: |
+          gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
+          if [ "$CHECKER" = 5 ]; then MODE=x7cost; else MODE=cost; fi
+          n=$(cat srt/leaves.txt); lo=$((n * J / NJ)); hi=$((n * (J + 1) / NJ))
+          echo "leaves $lo..$((hi - 1)) of $n"
+          mkdir -p co
+          zstd -dcq srt/tree.zst | awk -v lo="$lo" -v hi="$hi" '/^L / { if (k >= lo && k < hi) print; k++ }' \
+            | ./al_cert $P $Q $AL_CERT_H $MODE | zstd -q -o co/costs-$J.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: co-${{ matrix.cjob }}
+          path: co
+          compression-level: 0
+          retention-days: 7
+
+  # The plan (scripts/gen_al.py --plan, streaming over the sorted tree and the costs): the assembly
+  # (A modules, Final, modules.txt: artifact `gen`), modules.txt and Final.lean for the chunk jobs
+  # (`plan`), and per shard the lines of its chunk modules, sh-<shard>.txt.gz, in 16 artifacts
+  # `sh-<shard mod 16>` (an artifact is downloaded whole; one per shard would need one upload step
+  # per shard).
+  generate:
+    needs: [tree, costs]
+    if: >-
+      always() && needs.tree.result == 'success' &&
+      (needs.costs.result == 'success' || needs.costs.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+      ashards: ${{ steps.s.outputs.ashards }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sorted
+          path: srt
+      - uses: actions/download-artifact@v4
+        if: needs.costs.result == 'success'
+        with:
+          pattern: co-*
+          merge-multiple: true
+          path: co
+      - name: Generate the assembly and the shards
+        run: |
+          COSTS=(); MC=1000000
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then
+            # the cost jobs' files in order
+            nj=$(ls co/costs-*.zst | wc -l)
+            for j in $(seq 0 $((nj - 1))); do zstd -dcq co/costs-$j.zst; done | zstd -q -o srt/costs.zst
+            COSTS=(--costs srt/costs.zst); MC=$AL3_MODCOST
+          fi
+          python3 scripts/gen_al.py --form $AL_FORM --checker $CHECKER "${COSTS[@]}" --plan $SHARDS $MC shards \
+            srt/tree.zst $P $Q gen $TAG $BUDGET 1000
+          rm -rf srt co
           tar cJf gen.tar.xz gen
           sha256sum gen.tar.xz
+          mkdir -p plan/gen/ALGen/$TAG
+          cp gen/ALGen/$TAG/modules.txt gen/ALGen/$TAG/Final.lean plan/gen/ALGen/$TAG/
+          for s in $(seq 0 $((SHARDS - 1))); do
+            mkdir -p up/g$((s % 16)); mv shards/sh-$s.txt.gz up/g$((s % 16))/
+          done
+          du -sh gen.tar.xz up
       - uses: actions/upload-artifact@v4
         with:
           name: gen
           path: gen.tar.xz
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan
+          retention-days: 7
+      - {uses: actions/upload-artifact@v4, with: {name: sh-0, path: up/g0, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-1, path: up/g1, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-2, path: up/g2, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-3, path: up/g3, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-4, path: up/g4, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-5, path: up/g5, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-6, path: up/g6, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-7, path: up/g7, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-8, path: up/g8, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-9, path: up/g9, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-10, path: up/g10, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-11, path: up/g11, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-12, path: up/g12, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-13, path: up/g13, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-14, path: up/g14, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
+      - {uses: actions/upload-artifact@v4, with: {name: sh-15, path: up/g15, if-no-files-found: ignore, compression-level: 0, retention-days: 7}}
       - id: s
         env:
           FIRST: ${{ inputs.first }}
           COUNT: ${{ inputs.count }}
           ASHARDS: ${{ inputs.asm_shards }}
         run: |
+          # matrix entries {shard, grp}: grp = shard mod 16, the artifact holding the shard's file
           echo "shards=$(jq -nc --argjson f "$FIRST" --argjson c "$COUNT" --argjson n "$SHARDS" \
-            '[range($f; [$f + $c, $n] | min)]')" >> "$GITHUB_OUTPUT"
+            '[range($f; [$f + $c, $n] | min) | {shard: ., grp: (. % 16)}]')" >> "$GITHUB_OUTPUT"
           echo "ashards=$(jq -nc --argjson a "$ASHARDS" '[range($a)]')" >> "$GITHUB_OUTPUT"
 
   chunks:
     needs: generate
-    if: needs.generate.outputs.shards != '[]'
+    if: always() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -166,20 +289,16 @@ jobs:
       # the account runs at most 20 jobs at once: leave room for the other workflows
       max-parallel: 14
       matrix:
-        shard: ${{ fromJSON(needs.generate.outputs.shards) }}
+        include: ${{ fromJSON(needs.generate.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Join a split tree
-        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
-        run: |
-          t=data/al/tree-$P-$Q.txt.xz
-          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
-            cat "$t".part* > "$t"
-            sha256sum -c "$t.sha256"
-          fi
       - uses: actions/download-artifact@v4
         with:
-          name: gen
+          name: plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: sh-${{ matrix.grp }}
+          path: shards
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
@@ -188,8 +307,8 @@ jobs:
       - name: Select this shard and compute its cache key
         id: key
         run: |
-          tar xJf gen.tar.xz
           mkdir -p core/Collatz/LSA out
+          SH=shards/sh-${{ matrix.shard }}.txt.gz
           if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then
             # the Mathlib-free kernel checker (V3 imports V2, V4 imports V3, V5 imports V4)
             CK="Collatz/LSA/V2.lean Collatz/LSA/V3.lean"; V=v3
@@ -203,30 +322,31 @@ jobs:
             if [ "$CHECKER" = 5 ]; then
               LEAN_PATH=$PWD/core lean -o core/Collatz/LSA/V5.olean Collatz/LSA/V5.lean
             fi
-            # the same deterministic assignment as scripts/al_build.sh with AL_MODCOST=$AL3_MODCOST
-            grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | sort -k2,2nr -k1,1 \
-              | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" -v mc="$AL3_MODCOST" '
-                { best = 0; for (i = 1; i < n; i++) if (load[i] < load[best]) best = i;
-                  load[best] += $2 + mc; if (best == s) print $1 }' > mine.txt
-            # the certificates of the leaves of this shard's modules, and these modules
-            gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
-            python3 scripts/gen_al.py --checker $CHECKER --costs gen/costs.txt --leaves mine.txt \
-              data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000 > leaves.txt
-            if [ "$CHECKER" = 5 ]; then MODE=x7; else MODE=; fi
-            ./al_cert $P $Q $AL_CERT_H $MODE < leaves.txt > cert.txt
-            python3 scripts/gen_al.py --form $AL_FORM --checker $CHECKER --costs gen/costs.txt --cert cert.txt --only mine.txt \
-              data/al/tree-$P-$Q.txt.xz $P $Q gen $TAG $BUDGET 1000
-            rm leaves.txt cert.txt
+            MC=$AL3_MODCOST
           else
             # the Mathlib-free kernel checker the chunk modules import
             if [ "$CHECKER" = 1 ]; then CK=Collatz/LSA/Basic.lean; V=v1; else CK=Collatz/LSA/V2.lean; V=v2; fi
             lean -o core/${CK%.lean}.olean $CK
-            # the same deterministic assignment as scripts/al_build.sh
-            grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | sort -k2,2nr -k1,1 \
-              | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" '
-                { best = 0; for (i = 1; i < n; i++) if (load[i] < load[best]) best = i;
-                  load[best] += $2 + 1000000; if (best == s) print $1 }' > mine.txt
+            MC=1000000
           fi
+          # the same deterministic assignment as scripts/al_build.sh (AL_MODCOST = MC); the shard
+          # file of the generate job must hold exactly these modules
+          grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | sort -k2,2nr -k1,1 \
+            | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" -v mc="$MC" '
+              { best = 0; for (i = 1; i < n; i++) if (load[i] < load[best]) best = i;
+                load[best] += $2 + mc; if (best == s) print $1 }' > mine.txt
+          gzip -dc $SH | awk -v t="$TAG" '/^K / { printf "ALGen.%s.K%05d\n", t, $2 }' | sort > shard-mods.txt
+          sort mine.txt | cmp - shard-mods.txt || { echo "the shard file does not match modules.txt"; exit 1; }
+          # this shard's chunk modules (checkers 3-5: with the certificates of its leaves)
+          CERT=()
+          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then
+            gcc -O2 -fopenmp -o al_cert scripts/al_cert.c
+            if [ "$CHECKER" = 5 ]; then MODE=x7; else MODE=; fi
+            gzip -dc $SH | ./al_cert $P $Q $AL_CERT_H $MODE > cert.txt
+            CERT=(--cert cert.txt)
+          fi
+          python3 scripts/gen_al.py --form $AL_FORM --checker $CHECKER "${CERT[@]}" --shard $SH $P $Q gen $TAG
+          rm -f cert.txt
           # module form: marker and cache key end in `m` (v4m); the checker sources are modules then
           if [ "$AL_FORM" = module ]; then V=${V}m; fi
           h=$(cat lean-toolchain $CK \

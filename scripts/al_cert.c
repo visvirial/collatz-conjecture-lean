@@ -23,7 +23,9 @@
 //   With the argument `cost`, only the heads `C r m v2steps v3steps scan` are printed (no masks,
 //   no tree): the version 3 costs that scripts/gen_al.py --costs packs the modules by. The
 //   output is deterministic: it depends only on the input lines, P, Q and H (not on the number
-//   of threads). Exit status 1 if a leaf fails or its v2steps differs from its `work`.
+//   of threads). Exit status 1 if a leaf fails or its v2steps differs from its `work`. The leaves
+//   are processed in batches of BATCH, so the memory is bounded independently of the input size
+//   (a bad input line stops the run with exit status 2, after the lines of the earlier batches).
 // Modes x7 and x7cost (checker 5, Collatz/LSA/V5.lean): the same search and the same needed
 //   entries (with the same H), written as the version 5 certificate stream. One line per leaf:
 //     C r m v2steps v3steps scan ent proc nodes bits | 0x<stream>      (x7)
@@ -333,6 +335,9 @@ static void x7hex(Bits *b, Buf *o) {
 
 typedef struct { u64 r; int m; u64 work; int ts[64]; int nts; } Leaf;
 
+// leaves are read and processed in batches of BATCH (in parallel within a batch, printed in input
+// order), so the memory does not grow with the input
+#define BATCH 65536
 int main(int argc, char **argv) {
   if (argc < 4 || argc > 5 ||
       (argc == 5 && strcmp(argv[4], "cost") && strcmp(argv[4], "x7") && strcmp(argv[4], "x7cost")) ||
@@ -342,67 +347,72 @@ int main(int argc, char **argv) {
   X7 = argc == 5 && argv[4][0] == 'x';
   int costonly = argc == 5 && !X7, x7cost = X7 && argv[4][2] == 'c';
   MOD = 1; for (int i = 0; i < 74; i++) MOD *= 3;
-  int nl = 0, cap = 1024; Leaf *L = malloc(sizeof(Leaf) * cap);
+  Leaf *L = malloc(sizeof(Leaf) * BATCH);
+  char **out = calloc(BATCH, sizeof(char *));
   char *line = NULL; size_t ll = 0;
-  while (getline(&line, &ll, stdin) > 0) {
-    if (line[0] != 'L' || line[1] != ' ') continue;
-    if (nl == cap) { cap *= 2; L = realloc(L, sizeof(Leaf) * cap); }
-    Leaf *x = &L[nl]; int ok, off;
-    if (sscanf(line + 2, "%llu %d %d %llu %n", &x->r, &x->m, &ok, &x->work, &off) < 4 || ok != 1) {
-      fprintf(stderr, "bad leaf line: %s", line); return 2; }
-    // digits and bands are kept in fixed arrays of 64 (= FUEL); r < 2^64 has at most 41 digits
-    if (x->m < 1 || x->m > 41) { fprintf(stderr, "leaf depth out of range: %s", line); return 2; }
-    char *t = line + 2 + off; x->nts = 0;
-    while (*t && *t != '\n') {
-      if (x->nts == 64) { fprintf(stderr, "more than 64 bands: %s", line); return 2; }
-      x->ts[x->nts++] = (int)strtol(t, &t, 10); if (*t == ',') t++; }
-    while (x->nts > 1 && x->ts[x->nts - 1] == 0 && x->ts[x->nts - 2] == 0) x->nts--;
-    nl++;
-  }
-  char **out = calloc(nl, sizeof(char *));
-  St tot = {0}; u64 nfail = 0, nmis = 0; XSt xtot = {0}; u64 xbits = 0;
-  #pragma omp parallel for schedule(dynamic, 16)
-  for (int i = 0; i < nl; i++) {
-    Leaf *x = &L[i];
-    int ds[64]; u64 r = x->r;
-    for (int q = 0; q < x->m; q++) { ds[q] = r % 3; r /= 3; }
-    St s = {0};
-    Ent root = {ds[0], 1, 0};
-    char need = 0;
-    CN *c;
-    if (x->m == 1) c = solve(&root, 1, NULL, 0, x->ts, x->nts, &need, &s);
-    else c = solve(&root, 1, ds + 1, x->m - 1, x->ts, x->nts, &need, &s);
-    Buf b = {0}, *bp = costonly || X7 ? NULL : &b;
-    char hd[128]; bput(&b, "");
-    St s2 = {0};
-    if (x->m == 1) { bput(bp, " |"); emit(c, bp, 0, &s2); } else emit(c, bp, 1, &s2);
-    snprintf(hd, sizeof hd, costonly ? "C %llu %d %llu %llu %llu" : "C %llu %d %llu %llu %llu |",
-             x->r, x->m, s.v2, s2.v3, s2.scan);
-    if (costonly) b.n = 0;
-    XSt xs = {0}; Bits xb = {0};
-    if (X7) {  // heads `C r m v2 v3 scan ent proc nodes bits`, then (mode x7) `| 0x<stream>`
-      if (!s.fail) x7leaf(c, &xb, &xs);
-      snprintf(hd, sizeof hd, "C %llu %d %llu %llu %llu %llu %llu %llu %llu", x->r, x->m, s.v2,
-               s2.v3, s2.scan, xs.ent, xs.proc, xs.nodes, (u64)xb.n);
-      bput(&b, "");
-      b.n = 0; b.s[0] = 0;
-      if (!x7cost) { bput(&b, " |"); x7hex(&xb, &b); }
-      free(xb.w);
+  St tot = {0}; u64 nfail = 0, nmis = 0, ntot = 0; XSt xtot = {0}; u64 xbits = 0;
+  int eof = 0;
+  while (!eof) {
+    int nl = 0;
+    while (nl < BATCH) {
+      if (getline(&line, &ll, stdin) <= 0) { eof = 1; break; }
+      if (line[0] != 'L' || line[1] != ' ') continue;
+      Leaf *x = &L[nl]; int ok, off;
+      if (sscanf(line + 2, "%llu %d %d %llu %n", &x->r, &x->m, &ok, &x->work, &off) < 4 || ok != 1) {
+        fprintf(stderr, "bad leaf line: %s", line); return 2; }
+      // digits and bands are kept in fixed arrays of 64 (= FUEL); r < 2^64 has at most 41 digits
+      if (x->m < 1 || x->m > 41) { fprintf(stderr, "leaf depth out of range: %s", line); return 2; }
+      char *t = line + 2 + off; x->nts = 0;
+      while (*t && *t != '\n') {
+        if (x->nts == 64) { fprintf(stderr, "more than 64 bands: %s", line); return 2; }
+        x->ts[x->nts++] = (int)strtol(t, &t, 10); if (*t == ',') t++; }
+      while (x->nts > 1 && x->ts[x->nts - 1] == 0 && x->ts[x->nts - 2] == 0) x->nts--;
+      nl++;
     }
-    size_t hl = strlen(hd);
-    out[i] = malloc(hl + b.n + 2); memcpy(out[i], hd, hl); memcpy(out[i] + hl, b.s, b.n); out[i][hl + b.n] = 0;
-    free(b.s); cn_free(c);
-    #pragma omp critical
-    {
-      tot.v2 += s.v2; tot.v3 += s2.v3; tot.scan += s2.scan; tot.edges += s2.edges; tot.kept += s2.kept;
-      tot.ent += s.ent; tot.bits += s2.bits;
-      nfail += s.fail; nmis += s.v2 != x->work;
-      xtot.ent += xs.ent; xtot.proc += xs.proc; xtot.nodes += xs.nodes; xtot.kids += xs.kids; xbits += xb.n;
+    #pragma omp parallel for schedule(dynamic, 16)
+    for (int i = 0; i < nl; i++) {
+      Leaf *x = &L[i];
+      int ds[64]; u64 r = x->r;
+      for (int q = 0; q < x->m; q++) { ds[q] = r % 3; r /= 3; }
+      St s = {0};
+      Ent root = {ds[0], 1, 0};
+      char need = 0;
+      CN *c;
+      if (x->m == 1) c = solve(&root, 1, NULL, 0, x->ts, x->nts, &need, &s);
+      else c = solve(&root, 1, ds + 1, x->m - 1, x->ts, x->nts, &need, &s);
+      Buf b = {0}, *bp = costonly || X7 ? NULL : &b;
+      char hd[128]; bput(&b, "");
+      St s2 = {0};
+      if (x->m == 1) { bput(bp, " |"); emit(c, bp, 0, &s2); } else emit(c, bp, 1, &s2);
+      snprintf(hd, sizeof hd, costonly ? "C %llu %d %llu %llu %llu" : "C %llu %d %llu %llu %llu |",
+               x->r, x->m, s.v2, s2.v3, s2.scan);
+      if (costonly) b.n = 0;
+      XSt xs = {0}; Bits xb = {0};
+      if (X7) {  // heads `C r m v2 v3 scan ent proc nodes bits`, then (mode x7) `| 0x<stream>`
+        if (!s.fail) x7leaf(c, &xb, &xs);
+        snprintf(hd, sizeof hd, "C %llu %d %llu %llu %llu %llu %llu %llu %llu", x->r, x->m, s.v2,
+                 s2.v3, s2.scan, xs.ent, xs.proc, xs.nodes, (u64)xb.n);
+        bput(&b, "");
+        b.n = 0; b.s[0] = 0;
+        if (!x7cost) { bput(&b, " |"); x7hex(&xb, &b); }
+        free(xb.w);
+      }
+      size_t hl = strlen(hd);
+      out[i] = malloc(hl + b.n + 2); memcpy(out[i], hd, hl); memcpy(out[i] + hl, b.s, b.n); out[i][hl + b.n] = 0;
+      free(b.s); cn_free(c);
+      #pragma omp critical
+      {
+        tot.v2 += s.v2; tot.v3 += s2.v3; tot.scan += s2.scan; tot.edges += s2.edges; tot.kept += s2.kept;
+        tot.ent += s.ent; tot.bits += s2.bits;
+        nfail += s.fail; nmis += s.v2 != x->work;
+        xtot.ent += xs.ent; xtot.proc += xs.proc; xtot.nodes += xs.nodes; xtot.kids += xs.kids; xbits += xb.n;
+      }
     }
+    for (int i = 0; i < nl; i++) { puts(out[i]); free(out[i]); }
+    ntot += nl;
   }
-  for (int i = 0; i < nl; i++) { puts(out[i]); free(out[i]); }
-  fprintf(stderr, "leaves=%d v2=%llu v3=%llu (%.4f) scan=%llu edges=%llu kept=%llu ent=%llu maskbits=%llu fail=%llu work_mismatch=%llu\n",
-          nl, tot.v2, tot.v3, (double)tot.v3 / tot.v2, tot.scan, tot.edges, tot.kept, tot.ent, tot.bits, nfail, nmis);
+  fprintf(stderr, "leaves=%llu v2=%llu v3=%llu (%.4f) scan=%llu edges=%llu kept=%llu ent=%llu maskbits=%llu fail=%llu work_mismatch=%llu\n",
+          ntot, tot.v2, tot.v3, (double)tot.v3 / tot.v2, tot.scan, tot.edges, tot.kept, tot.ent, tot.bits, nfail, nmis);
   if (X7)
     fprintf(stderr, "x7: ent=%llu proc=%llu nodes=%llu kids=%llu bits=%llu\n",
             xtot.ent, xtot.proc, xtot.nodes, xtot.kids, xbits);
