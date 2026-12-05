@@ -24,6 +24,7 @@ import Collatz.LongStopAL
 import Collatz.LongStopAL2
 import Collatz.LongStopAL3
 import Collatz.LongStopAL4
+import Collatz.LongStopAL5
 import Collatz.LongStopALCor
 import Collatz.LSA.Claims
 import Collatz.Haar

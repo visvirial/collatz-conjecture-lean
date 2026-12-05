@@ -108,6 +108,21 @@ generate 675 s (artifact 91 MB, 11 105 chunk modules, 635 assembly modules), sha
 oleans per shard. The full `15/31` check (chunks on GitHub Actions, assembly on a local machine)
 is recorded under "Ratio 15/31" below.
 
+Checker 5 (`Collatz/LSA/V5.lean`, soundness `V5.ok_sound` in `Collatz/LongStopAL5.lean`): one
+certificate bit stream per leaf (`al_cert P Q H x7`, the same needed entries as checker 3) checked
+in continuation-passing style, one leaf per chunk theorem `V5.Ok P Q r m`; `gen_al.py --checker 5`
+packs leaves by the cost `1.33 ent + 0.92 nodes` (`al_cert ... x7cost`, in checker 4 units),
+default budget `4·10^6`. Local validation (Ryzen 9 9950X, shared, `nice 19`, 4 `lean` processes,
+`scripts/al_build.sh`, 2026-12-05): `4/9` (1 chunk module, 2 assembly modules, `Final` with its
+audit) and `28/59` (121 chunk modules, 20 assembly modules, `Final` with the audits of
+`long_stopping_AL_28_59`, `_paper`, `_paper_num`, and the claim check against
+`Claims.paperNum_28_59`) passed; the `28/59` chunk modules took 18 min wall on 4 processes, 272 MB
+of `K` and 63 MB of `A` oleans. A stream with one flipped bit makes its chunk module fail (`4/9`
+and `28/59`). On 49 sampled `28/59` chunk modules of checker 4 (`--group 8`), each compiled at
+the same time as a checker 5 module of the same leaves: kernel time 0.43, `lean -o` time 0.46,
+peak RSS 528 MB vs 785 MB, `K` olean size 1.7 times. Not yet run on GitHub Actions (`al.yml`
+has no checker 5 option yet).
+
 ## Files
 
 | file | sha256 | commit |
