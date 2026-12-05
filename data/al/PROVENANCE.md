@@ -849,7 +849,13 @@ the toolchain `leanprover/lean4:v4.36.0`:
 What this adds. The chunk and assembly theorems of the 14/29 checker 4 run were checked by the
 kernel a second time, on our own machines, from the oleans GitHub produced. Not replayed: the
 library and Mathlib oleans (the library built locally by `lake build`, Mathlib from
-`lake exe cache get`).
+`lake exe cache get`). What this does not add: `leanchecker` replays the declarations against
+whatever axioms they use, so a `K` proof that used `sorryAx` would replay with status 0, and the
+axiom audit of `Final` (also in the local compile above) reads the per-declaration axiom lists
+stored in the downloaded `K` and `A` oleans (see the 14/29 section above) instead of the replayed
+proofs. The absence of axioms other than the three in the `K` proofs therefore still rests on the
+oleans' stored axiom lists, as written by the chunk jobs. This applies to every `leanchecker` replay
+below.
 
 ## Replay of 15/31, 31/64, 20/41 and 22/45 (checker 4) with `leanchecker`
 
