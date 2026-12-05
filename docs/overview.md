@@ -429,7 +429,13 @@ was tested to reject a wrong constant and a `sorry`.
    theorems and definitions, `Final` and the claim check are replayed against the exported parts of
    their imports, and the axioms are collected from the proof terms (stopping at other generated
    modules, which are audited themselves; library constants use the lists stored by the local
-   build).
+   build). Lean's `#print axioms`, and so the `#guard_msgs` audits, read the axiom lists stored in
+   the imported oleans in classic form too: a chunk olean with a `sorry` proof whose stored list
+   omits `sorryAx` passed `leanchecker` and the audits of `Final` in a test, and `alcheck` rejected
+   it. On `28/59` (one process at a time, local machine) the module form compiled `Final` in 1.8 s
+   with 4.6 GB peak memory instead of 2.3 s and 7.4 GB, the `A` modules with 4.6–4.8 GB instead of
+   7.2–7.4 GB; `Final` opened no `K` olean, and the assembly read 17.6 MB of exported `K` oleans
+   instead of 166 MB (the private parts are 143 MB).
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.

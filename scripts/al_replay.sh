@@ -26,7 +26,8 @@
 #   ALL: all three, then the closure check: every generated module imported by an audited module
 #      is itself audited (the audit of a module stops at constants of other generated modules).
 # Results (resumable: modules with status 0 in a result file are skipped) in OLEANDIR/replay-TAG/:
-# res-leanchecker.txt and res-alcheck.txt (`<module> <status> <seconds>`), alcheck.txt (its OK and
+# res-leanchecker.txt and res-alcheck.txt (`<module> <status> <seconds>`; for alcheck the seconds of
+# its whole batch), alcheck.txt (its OK and
 # FAIL lines), log/.
 #
 # What a pass relies on (trusted, not checked here): the Lean toolchain (olean reader, kernel,

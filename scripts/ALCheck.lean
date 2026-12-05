@@ -72,9 +72,6 @@ unsafe def storedAxioms (env : Environment) : Std.HashMap Name (Array Name) := I
           m := m.insert n axs
   return m
 
-def dbg (s : String) : IO Unit := do
-  if (← IO.getEnv "ALCHECK_DEBUG").isSome then IO.eprintln s
-
 unsafe def checkModule (o : Opts) (module : Name) : CheckM (Nat × Bool × Array String) := do
   let mFile ← findOLean module
   unless ← mFile.pathExists do throw s!"{mFile} does not exist"
@@ -91,91 +88,80 @@ unsafe def checkModule (o : Opts) (module : Name) : CheckM (Nat × Bool × Array
         if ← f.pathExists then throw s!"{f} exists, but the module is checked in classic form"
       pure #[mFile]
   let parts ← readModuleDataParts fnames
-  dbg "parts read"
-  try
-    for (d, _) in parts do
-      if d.isModule != isMod then
-        throw s!"module flag {d.isModule} in a part, expected {isMod} (--form {o.form})"
-      if d.constNames.size != d.constants.size then throw "constNames and constants differ in size"
-      for n in d.constNames, c in d.constants do
-        if n != c.name then throw s!"constNames entry {n} names constant {c.name}"
-    let some (prv, _) := parts.back? | throw "no data"
-    let mut pm : Std.HashMap Name ConstantInfo := {}
-    for c in prv.constants do pm := pm.insert c.name c
-    -- 2. consistency of the exported and server parts with the private part
-    for (d, _) in parts.pop do
-      for c in d.constants do
-        let some p := pm[c.name]? | throw s!"{c.name}: in a public part, not in the private part"
-        if c == p then continue
-        if c.levelParams != p.levelParams || c.type != p.type then
-          throw s!"{c.name}: exported type differs from the private one"
-        match c, p with
-        | .axiomInfo a, .thmInfo _ => if a.isUnsafe then throw s!"{c.name}: unsafe axiom exported"
-        | _, _ => throw s!"{c.name}: exported {kindOf c} differs from private {kindOf p}"
-    dbg "consistency done"
-    -- 3. kinds
-    for c in prv.constants do
-      match c with
-      | .thmInfo _ => pure ()
-      | .defnInfo v => if v.safety != .safe then throw s!"{c.name}: {repr v.safety} definition"
-      | _ => throw s!"{c.name}: {kindOf c} (only theorems and safe definitions are allowed)"
-    -- the environment of the imports
-    let level := o.level.getD (if isMod then .exported else .private)
-    if !isMod && level != .private then throw "classic form: only --level private"
-    let (_, s) ← importModulesCore prv.imports (globalLevel := level) |>.run
-    let env ← finalizeImport s prv.imports {} 0 false false (level := level)
-      (isModule := level != .private)
-    dbg "imported"
-    try
-      -- 4. replay
-      if o.replay then
-        discard <| env.toKernelEnv.replay pm
-      dbg "replayed"
-      -- 5. axiom audit
-      let stored := storedAxioms env
-      if stored.isEmpty then throw "no stored axiom lists in the imported oleans"
-      dbg s!"stored {stored.size}"
-      let kenv := env.toKernelEnv
-      let mut axioms : NameSet := {}
-      let mut seen : NameSet := {}
-      let mut stack : Array Name := prv.constants.map (·.name)
-      let mut genImports : NameSet := {}
-      while h : stack.size > 0 do
-        let n := stack.back
-        stack := stack.pop
-        if seen.contains n then continue
-        seen := seen.insert n
-        if let some c := pm[n]? then
-          for e in [c.type] ++ (valueOf c).toList do
-            for d in e.getUsedConstants do
-              unless seen.contains d do stack := stack.push d
-          continue
-        let some idx := env.getModuleIdxFor? n
-          | throw s!"{n}: used, but neither in the module nor imported"
-        let mod := env.header.moduleNames[idx.toNat]!
-        if o.gen.isPrefixOf mod && !o.gen.isAnonymous then
-          genImports := genImports.insert mod
-          continue
-        match stored[n]? with
-        | some axs => for a in axs do axioms := axioms.insert a
-        | none =>
-          -- the stored lists cover the exported constants of a module; anything else must be one
-          -- of the core axioms (core oleans list them too) or is an error
-          match kenv.find? n with
-          | some (.axiomInfo _) => axioms := axioms.insert n
-          | _ => throw s!"{n} (module {mod}): no stored axiom list"
-      let bad := axioms.toList.filter (!o.allowed.contains ·)
-      unless bad.isEmpty do throw s!"uses the axioms {bad}"
-      let imps := prv.imports.filter (o.gen.isPrefixOf ·.module) |>.map (·.module)
-      for m in genImports.toList do
-        unless imps.contains m do throw s!"uses constants of {m}, which it does not import"
-      return (prv.constants.size, o.replay, imps.map toString)
-    finally
-      -- the compacted regions of the oleans are not freed (freeing them while the runtime still
-      -- holds references into them crashes); a process checks a few modules and exits
-      pure ()
-  finally
-    pure ()
+  -- the compacted regions of the oleans read here are never freed (the runtime may still hold
+  -- references into them); a process checks a few modules and exits
+  for (d, _) in parts do
+    if d.isModule != isMod then
+      throw s!"module flag {d.isModule} in a part, expected {isMod} (--form {o.form})"
+    if d.constNames.size != d.constants.size then throw "constNames and constants differ in size"
+    for n in d.constNames, c in d.constants do
+      if n != c.name then throw s!"constNames entry {n} names constant {c.name}"
+  let some (prv, _) := parts.back? | throw "no data"
+  let mut pm : Std.HashMap Name ConstantInfo := {}
+  for c in prv.constants do pm := pm.insert c.name c
+  -- 2. consistency of the exported and server parts with the private part
+  for (d, _) in parts.pop do
+    for c in d.constants do
+      let some p := pm[c.name]? | throw s!"{c.name}: in a public part, not in the private part"
+      if c == p then continue
+      if c.levelParams != p.levelParams || c.type != p.type then
+        throw s!"{c.name}: exported type differs from the private one"
+      match c, p with
+      | .axiomInfo a, .thmInfo _ => if a.isUnsafe then throw s!"{c.name}: unsafe axiom exported"
+      | _, _ => throw s!"{c.name}: exported {kindOf c} differs from private {kindOf p}"
+  -- 3. kinds
+  for c in prv.constants do
+    match c with
+    | .thmInfo _ => pure ()
+    | .defnInfo v => if v.safety != .safe then throw s!"{c.name}: {repr v.safety} definition"
+    | _ => throw s!"{c.name}: {kindOf c} (only theorems and safe definitions are allowed)"
+  -- the environment of the imports
+  let level := o.level.getD (if isMod then .exported else .private)
+  if !isMod && level != .private then throw "classic form: only --level private"
+  let (_, s) ← importModulesCore prv.imports (globalLevel := level) |>.run
+  let env ← finalizeImport s prv.imports {} 0 false false (level := level)
+    (isModule := level != .private)
+  -- 4. replay
+  if o.replay then
+    discard <| env.toKernelEnv.replay pm
+  -- 5. axiom audit
+  let stored := storedAxioms env
+  if stored.isEmpty then throw "no stored axiom lists in the imported oleans"
+  let kenv := env.toKernelEnv
+  let mut axioms : NameSet := {}
+  let mut seen : NameSet := {}
+  let mut stack : Array Name := prv.constants.map (·.name)
+  let mut genImports : NameSet := {}
+  while h : stack.size > 0 do
+    let n := stack.back
+    stack := stack.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    if let some c := pm[n]? then
+      for e in [c.type] ++ (valueOf c).toList do
+        for d in e.getUsedConstants do
+          unless seen.contains d do stack := stack.push d
+      continue
+    let some idx := env.getModuleIdxFor? n
+      | throw s!"{n}: used, but neither in the module nor imported"
+    let mod := env.header.moduleNames[idx.toNat]!
+    if o.gen.isPrefixOf mod && !o.gen.isAnonymous then
+      genImports := genImports.insert mod
+      continue
+    match stored[n]? with
+    | some axs => for a in axs do axioms := axioms.insert a
+    | none =>
+      -- the stored lists cover the exported constants of a module; anything else must be one
+      -- of the core axioms (core oleans list them too) or is an error
+      match kenv.find? n with
+      | some (.axiomInfo _) => axioms := axioms.insert n
+      | _ => throw s!"{n} (module {mod}): no stored axiom list"
+  let bad := axioms.toList.filter (!o.allowed.contains ·)
+  unless bad.isEmpty do throw s!"uses the axioms {bad}"
+  let imps := prv.imports.filter (o.gen.isPrefixOf ·.module) |>.map (·.module)
+  for m in genImports.toList do
+    unless imps.contains m do throw s!"uses constants of {m}, which it does not import"
+  return (prv.constants.size, o.replay, imps.map toString)
 
 def parseLevel : String → Option OLeanLevel
   | "exported" => some .exported | "server" => some .server | "private" => some .private
