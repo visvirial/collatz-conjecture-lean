@@ -7,8 +7,9 @@
 // task subtree once and returns per-class summaries (T_v and stage-1 work of tree(X) for every
 // class X), and treeG() replays tree() on them: same S / L decisions, same hints, same stage-2
 // runs (al_vec's cover2), same counters. A task with a failure is rerun by al_vec's tree(); a
-// task the GPU cannot fit (after the retries in finishGPU), or every task after a CUDA error, gets
-// its stage 1 from refTask on the CPU instead.
+// task the GPU cannot fit (after the retries in finishGPU) is split into the tasks of its children
+// (splitTasks, GPU_SPLIT) or, with GPU_SPLIT=0 and for every task after a CUDA error,
+// gets its stage 1 from refTask on the CPU instead.
 // Batches: the summaries of a launch are gathered per task on the GPU and copied once into a
 // pinned batch store (no host-side scatter); the next batch runs on the GPU during stage 2.
 #define main al_vec_main
@@ -40,6 +41,7 @@ static void *heartbeat(void *arg) {
 static int dmaxv[64], dm1v[64]; // dm1v: the threshold of a type-1 chain step (see buildPrune)
 static u64 M3g, P2Mg[DMAXG + 8]; // 3^K3 and 2^k mod 3^K3 (see al_gpu.h)
 static int useGPU = 1, checkN = 0, s2cap = 0;
+static int gSplit = 2, splitDepth = 8; static unsigned long long nSplit, nSplitKids; // GPU_SPLIT, GPU_SPLIT_DEPTH (see splitTasks)
 static FILE *dumpf;
 
 // ---------- the record semantics (CPU reference, mirrored by kTasks in al_gpu.cu) ----------
@@ -71,7 +73,7 @@ static inline int chainCount(unsigned x9, int k, int w, int j, int dm, int dm1, 
 }
 
 typedef struct { u64 *x; u128 *m; size_t n, cap; } Buf;
-typedef struct { Summ *s; size_t ns, cap; unsigned flags; int task; u64 classes; Buf b[MAXLV][3]; } Ref;
+typedef struct { Summ *s; size_t ns, cap; unsigned flags; int task, m0; u64 classes; Buf b[MAXLV][3]; } Ref;
 
 static void refEmit(Ref *R, u64 r, int m, u64 w1rel, int flags, const short *tv) {
   if (R->ns == R->cap) { R->cap = R->cap ? 2 * R->cap : 256; R->s = realloc(R->s, sizeof(Summ) * R->cap); }
@@ -87,7 +89,7 @@ static void bufPush(Buf *b, u64 x, u128 m) {
 
 // the class r mod 3^m (level d = m - split below the task root) with frontier X/M[0..n)
 static void refClass(Ref *R, int d, u64 r, const u64 *X, const u128 *M, size_t n, u64 pathWork, u64 *subOut, short *tvOut) {
-  int w = split - 1 + d, m = split + d, dm = dmaxv[w + 1], dm1 = dm1v[w + 1];
+  int w = R->m0 - 1 + d, m = R->m0 + d, dm = dmaxv[w + 1], dm1 = dm1v[w + 1];
   u64 wk[3] = {0, 0, 0}, key[3] = {~0ULL, ~0ULL, ~0ULL};
   R->classes++;
   for (int j = 0; j < 3; j++) R->b[d][j].n = 0;
@@ -141,7 +143,7 @@ static void refClass(Ref *R, int d, u64 r, const u64 *X, const u128 *M, size_t n
 
 // ---------- tasks ----------
 typedef struct {
-  int c; u64 r; unsigned n; u64 rootWork;
+  int c, m0; u64 r; unsigned n; u64 rootWork; // m0: the root level (split, deeper for split tasks)
   u64 *x; u128 *mk;     // root frontier (freed after the upload)
   unsigned flags;
   Summ *s; size_t ns;   // summaries, sorted by (m, r)
@@ -149,16 +151,17 @@ typedef struct {
   u64 hw, classes;
 } Task;
 
+static int envi(const char *n, int dflt) { const char *s = getenv(n); return s ? atoi(s) : dflt; }
 static void die(const char *m) { fprintf(stderr, "al_gpu: %s\n", m); exit(2); }
 
 // root frontier of the task with al_vec's frontier(), converted to {x, mask}
 static void prepTask(Task *t) {
   St s = {0}; Ent *f;
-  int n = frontier(t->r, split, &f, &s, 1);
+  int n = frontier(t->r, t->m0, &f, &s, 1);
   t->rootWork = s.work; t->x = NULL; t->mk = NULL; t->n = 0;
   if (n == -1) die("task closed above split");
   if (n == 0) { t->flags |= TF_FAIL; free(f); return; }
-  int w = split - 1;
+  int w = t->m0 - 1;
   t->x = malloc(8 * n); t->mk = malloc(sizeof(u128) * n); t->n = n;
   for (int i = 0; i < n; i++) {
     Ent *e = &f[i];
@@ -355,7 +358,7 @@ static void finishTask(Task *t, Ad *a) {
 static void refTask(Task *t) {
   if (t->flags) return;
   Ref *R = calloc(1, sizeof(Ref));
-  R->task = 0;
+  R->task = 0; R->m0 = t->m0;
   u64 sub; short tv[TVN];
   refClass(R, 0, t->r, t->x, t->mk, t->n, 0, &sub, tv);
   t->flags |= R->flags; t->s = R->s; t->ns = R->ns; t->classes = R->classes;
@@ -363,11 +366,79 @@ static void refTask(Task *t) {
   free(R);
 }
 
-static int envi(const char *n, int dflt) { const char *s = getenv(n); return s ? atoi(s) : dflt; }
+// ---------- the classes above `split`, in parallel (al_vec's top(), same order and lines) ----------
+// al_vec's top() recomputes frontier(r, m) from the root at every class, serially: for 1/2 at
+// split = 16 that takes most of an hour. topInc() extends the parent's frontier by one ext() per
+// child instead (the same calls frontier() makes last), and topFast() runs the subtrees below
+// level min(split, TOPPAR) in parallel, concatenating their task lists in top()'s order. The S
+// lines and the leaves of classes closed above `split` are those of top() (in another order), and
+// tk[] is the same list (TOPCHECK=1 compares it with top()'s).
+typedef struct { u64 *v; int *n; size_t cnt, cap; } UL;
+static void ulPush(UL *l, u64 x, int n) {
+  if (l->cnt == l->cap) { l->cap = l->cap ? 2 * l->cap : 256; l->v = realloc(l->v, 8 * l->cap); l->n = realloc(l->n, sizeof(int) * l->cap); }
+  l->v[l->cnt] = x; l->n[l->cnt++] = n;
+}
+static int *tkn; // the root frontier size of every task (from topFast)
+// f: the frontier of the open class r mod 3^m (weight m - 1); stops at level `stop` (pushing r)
+static void topInc(Ent *f, int n, u64 r, int m, int stop, int emit, Ad *a, UL *out) {
+  if (m == stop) { ulPush(out, r, n); return; }
+  if (emit) {
+    #pragma omp critical
+    printf("S %llu %d\n", r, m);
+  }
+  int cap = 64; Ent *g = malloc(sizeof(Ent) * cap);
+  for (int j = 0; j < 3; j++) {
+    u64 c = r + (u64)j * P3[m];
+    St s = {0}; int gn;
+    if (ext(f, n, j, m - 1, bandAt(m, 1), &g, &gn, &cap, &s, 1)) {
+      if (emit) { int tb[LW]; for (int v = 0; v < LW; v++) tb[v] = s.Tv[v];
+        St s2 = {0}; int ok2 = cover2(c, m + 1, tb, &s2); a->w2 += s2.work; a->chunks++; a->fail += !ok2;
+        emitLeaf(c, m + 1, tb, ok2, s2.work); }
+      continue;
+    }
+    Ent *h = malloc(sizeof(Ent) * (gn ? gn : 1)); memcpy(h, g, sizeof(Ent) * gn);
+    topInc(h, gn, c, m + 1, stop, emit, a, out);
+    free(h);
+  }
+  free(g);
+}
+static void topFast(int emit, Ad *tot) {
+  int pl = envi("TOPPAR", 10); if (pl > split) pl = split; if (pl < 1) pl = 1;
+  UL mid = {0};
+  for (u64 r0 = 1; r0 <= 2; r0++) { // level 1: the classes 1, 2 mod 3 (never closed at level 1)
+    Ent *f = calloc(1, sizeof(Ent)); f[0].x = r0; f[0].p = 1;
+    topInc(f, 1, r0, 1, pl, emit, tot, &mid);
+    free(f);
+  }
+  UL *sub = calloc(mid.cnt ? mid.cnt : 1, sizeof(UL));
+  #pragma omp parallel
+  {
+    Ad a = {0};
+    #pragma omp for schedule(dynamic, 1)
+    for (size_t i = 0; i < mid.cnt; i++) {
+      St s = {0}; Ent *f; int n = frontier(mid.v[i], pl, &f, &s, 1);
+      if (n == -1) die("topFast: a class closed above its level");
+      topInc(f, n, mid.v[i], pl, split, emit, &a, &sub[i]);
+      free(f);
+    }
+    #pragma omp critical
+    { tot->w2 += a.w2; tot->chunks += a.chunks; tot->fail += a.fail; }
+  }
+  for (size_t i = 0; i < mid.cnt; i++) {
+    for (size_t q = 0; q < sub[i].cnt; q++) {
+      if (ntk == tkcap) { tkcap = tkcap ? 2 * tkcap : 1024; tk = realloc(tk, 8 * tkcap); tkn = realloc(tkn, sizeof(int) * tkcap); }
+      tkn[ntk] = sub[i].n[q]; tk[ntk++] = sub[i].v[q];
+    }
+    free(sub[i].v); free(sub[i].n);
+  }
+  free(sub); free(mid.v); free(mid.n);
+}
+
 
 #ifndef NOGPU
 // launch the tasks t[0..nt) on the GPU (asynchronously); returns gpu_launch's status
 static TaskIn *bTin; static u64 *bX, *bM, *bMH; static size_t bTcap, bXcap;
+static int gTcapH, gSummM = 64; static u64 gInCapH, nSlow; // the task and input capacity of a launch (GPU_BATCH, GPU_INCAP)
 static int gBlocks, gpuDead, gWideH; // gWideH: D > 64, the GPU reads the high mask words
 static int launchTasks(Task **ts, int nt, int blocks) {
   if (gpuDead) return 2;
@@ -378,7 +449,7 @@ static int launchTasks(Task **ts, int nt, int blocks) {
   size_t o = 0;
   for (int i = 0; i < nt; i++) {
     Task *t = ts[i];
-    bTin[i].r = t->r; bTin[i].inOff = o; bTin[i].n = t->n; bTin[i].pad = 0;
+    bTin[i].r = t->r; bTin[i].inOff = o; bTin[i].n = t->n; bTin[i].m0 = (unsigned)t->m0;
     if (t->n) memcpy(bX + o, t->x, 8 * t->n);
     for (unsigned q = 0; q < t->n; q++) bM[o + q] = (u64)t->mk[q];
     if (gWideH) for (unsigned q = 0; q < t->n; q++) bMH[o + q] = (u64)(t->mk[q] >> 64);
@@ -426,11 +497,12 @@ static int collect(Task **ts, int nt, Task **retry) {
   free(off); free(num);
   tWaitCopy += omp_get_wtime() - tc;
   int nr = 0;
+  for (int i = 0; i < nt; i++) if (ts[i]->flags & TF_SLOW) nSlow++;
   for (int i = 0; i < nt; i++) {
     Task *t = ts[i];
     gpuClasses += t->classes;
     if (!t->flags) { gpuSumm += t->ns; gpuDone++; continue; }
-    if ((t->flags & (TF_ARENA | TF_QUOTA)) && !(t->flags & (TF_FAIL | TF_OVF))) { retry[nr++] = t; }
+    if ((t->flags & TF_RETRY) && !(t->flags & (TF_FAIL | TF_OVF))) { retry[nr++] = t; }
   }
   return nr;
 }
@@ -446,22 +518,25 @@ static void cpuRef(Task **ts, int n) {
   for (int i = 0; i < n; i++) {
     __atomic_fetch_add(&hbCpuRefStarted, 1, __ATOMIC_RELAXED);
     double t1 = omp_get_wtime();
-    ts[i]->flags &= ~(unsigned)(TF_ARENA | TF_QUOTA); refTask(ts[i]); // other flags: tree()
+    ts[i]->flags &= ~(unsigned)TF_RETRY; refTask(ts[i]); // other flags: tree()
     __atomic_fetch_add(&hbCpuRefDone, 1, __ATOMIC_RELAXED);
     fprintf(stderr, "al_gpu: cpuref r=%llu done in %.0fs\n", (unsigned long long)ts[i]->r, omp_get_wtime() - t1);
   }
   gPhase = ph;
 }
-// run the tasks list[0..n) in launches of `group` tasks with min(blocks, group) blocks; the
+// run the tasks list[0..n) in launches of `group` tasks with `blocks` blocks; the
 // flagged ones go to arena[] (TF_ARENA) or quota[] (TF_QUOTA, or not launchable), the tasks of a
 // failed GPU to cpu[]
 static void runGroups(Task **list, int n, int group, int blocks, Task **arena, int *na, Task **quota, int *nq, Task **cpu, int *nc) {
   Task **tmp = malloc(sizeof(Task *) * (size_t)(n > 0 ? n : 1));
-  for (int g0 = 0; g0 < n; g0 += group) {
-    int gn = n - g0 < group ? n - g0 : group;
+  for (int g0 = 0, gn; g0 < n; g0 += gn) {
+    // at most `group` tasks and (unless a single task) at most gInCapH input entries
+    u64 in = list[g0]->n; gn = 1;
+    while (g0 + gn < n && gn < group && in + list[g0 + gn]->n <= gInCapH) in += list[g0 + gn++]->n;
     Task **L = list + g0;
-    for (int i = 0; i < gn; i++) L[i]->flags &= ~(unsigned)(TF_ARENA | TF_QUOTA); // prepTask's flags stay
-    int rc = launchTasks(L, gn, blocks < gn ? blocks : gn), nr = 0;
+    for (int i = 0; i < gn; i++) L[i]->flags &= ~(unsigned)TF_RETRY; // prepTask's flags stay
+    // all `blocks` even for a few tasks: the idle blocks exit at once, and GPU_SLOW_MS sees them
+    int rc = launchTasks(L, gn, blocks), nr = 0;
     if (rc == 1) { for (int i = 0; i < gn; i++) quota[(*nq)++] = L[i]; continue; }
     if (rc == 0) nr = collect(L, gn, tmp);
     if (rc || nr < 0) { for (int i = 0; i < gn; i++) cpu[(*nc)++] = L[i]; continue; }
@@ -469,17 +544,134 @@ static void runGroups(Task **list, int n, int group, int blocks, Task **arena, i
   }
   free(tmp);
 }
+// ---------- tasks that do not fit the GPU: split into the tasks of their children ----------
+// A task (root r mod 3^m0) that does not fit even one block's whole arena (TF_ARENA with 1 block)
+// or the whole summary pool (TF_QUOTA alone) is replaced by the tasks of its open children
+// r + j 3^m0 mod 3^(m0 + 1) (root frontiers by al_vec's frontier(), as for the tasks at `split`),
+// which run on the GPU like any task (and are split again if they do not fit either). The
+// summaries of the task are then rebuilt exactly as refClass/kTasks would give them:
+//   - a child c closed at level m0 + 1: Tv = the closing path's deficits (frontier()'s s.Tv, the
+//     same best entry as ext), w1rel = its root descent work minus the task's (= wk[j]);
+//   - every summary of a child task, with w1rel shifted by the child's root work minus the task's;
+//   - the task root: Tv = max over its children, w1rel = sum_j wk[j] + the open children's w1rel.
+// A failure (an empty open child, or weight Lmax reached) flags the task TF_FAIL as refClass does,
+// and finishTask() then reruns it with al_vec's tree(). GPU_SPLIT=0: the old behaviour (stage 1 of
+// such tasks by the CPU reference refTask, single-threaded).
+static void finishGPU(Task **ts, int nt, int launched, int blocks0, int top);
+// the children of the split tasks ts[0..n), all run together on the GPU (in launches of at most
+// gTcap tasks); per task: up to 3 child tasks and the summaries of its closed children
+typedef struct { Task kid[3]; Summ cl[3]; int nk, ncl; unsigned fl; u64 sub; short tv[TVN]; } Split;
+
+static void splitTasks(Task **ts, int n) {
+  if (!n) return;
+  nSplit += n;
+  fprintf(stderr, "al_gpu: split %d task(s) into their children:", n);
+  for (int i = 0; i < n && i < 8; i++) fprintf(stderr, " r=%llu/m%d(n=%u,f%u)", (unsigned long long)ts[i]->r, ts[i]->m0, ts[i]->n, ts[i]->flags);
+  fprintf(stderr, n > 8 ? " ...\n" : "\n");
+  Split *X = calloc(n, sizeof(Split));
+  if (!X) die("out of memory (split)");
+  #pragma omp parallel for schedule(dynamic, 1)
+  for (int i = 0; i < n; i++) {
+    Task *t = ts[i]; Split *x = &X[i]; int m0 = t->m0;
+    for (int j = 0; j < 3 && !x->fl; j++) {
+      u64 c = t->r + (u64)j * P3[m0];
+      St st = {0}; Ent *f;
+      int nn = frontier(c, m0 + 1, &f, &st, 1);
+      free(f);
+      if (st.work < t->rootWork) die("split: child root work below the task's");
+      u64 wk = st.work - t->rootWork;
+      x->sub += wk;
+      if (nn == -1) { // closed at level m0 + 1: refClass's closed j
+        short ctv[TVN]; memset(ctv, 0, sizeof ctv);
+        for (int v = 1; v <= TVN && v < LW; v++) ctv[v - 1] = (short)st.Tv[v];
+        for (int q = 0; q < TVN; q++) if (ctv[q] > x->tv[q]) x->tv[q] = ctv[q];
+        if (m0 + 1 <= mmax) {
+          Summ *y = &x->cl[x->ncl++]; memset(y, 0, sizeof *y);
+          y->r = c; y->m = m0 + 1; y->flags = SF_CLOSED; y->w1rel = wk; memcpy(y->Tv, ctv, sizeof ctv);
+        }
+        continue;
+      }
+      if (nn == 0 || m0 >= Lmax) { x->fl |= TF_FAIL; break; } // refClass: no children, or w + 1 >= Lmax
+      Task *k = &x->kid[x->nk++]; k->c = t->c; k->r = c; k->m0 = m0 + 1;
+      prepTask(k);
+      if (k->rootWork != st.work) die("split: child root work differs");
+      if (k->flags) x->fl |= TF_FAIL; // an empty or too deep root frontier: the task fails as in refClass
+    }
+  }
+  int nk = 0;
+  for (int i = 0; i < n; i++) if (!X[i].fl) nk += X[i].nk;
+  Task **kp = malloc(sizeof(Task *) * (nk ? nk : 1));
+  nk = 0;
+  for (int i = 0; i < n; i++) if (!X[i].fl) for (int q = 0; q < X[i].nk; q++) kp[nk++] = &X[i].kid[q];
+  nSplitKids += nk;
+  size_t store0 = bStoreN;
+  for (int g0 = 0, gn; g0 < nk; g0 += gn) { // children's summaries go to the store after store0
+    u64 in = kp[g0]->n; gn = 1;
+    while (g0 + gn < nk && gn < gTcapH && in + kp[g0 + gn]->n <= gInCapH) in += kp[g0 + gn++]->n;
+    finishGPU(kp + g0, gn, launchTasks(kp + g0, gn, gBlocks), gBlocks, 0);
+  }
+  // a later group may have moved the store: the pointers of all the groups again
+  for (int i = 0; i < nk; i++) if (kp[i]->inStore) kp[i]->s = bStore + kp[i]->soff;
+  for (int i = 0; i < n; i++) {
+    Task *t = ts[i]; Split *x = &X[i]; int m0 = t->m0;
+    for (int q = 0; q < x->nk && !x->fl; q++) {
+      if (x->kid[q].flags) x->fl |= TF_FAIL;
+      t->classes += x->kid[q].classes; if (x->kid[q].hw > t->hw) t->hw = x->kid[q].hw;
+    }
+    if (!x->fl) {
+      size_t tot = x->ncl + 1;
+      for (int q = 0; q < x->nk; q++) tot += x->kid[q].ns;
+      Summ *S = malloc(sizeof(Summ) * tot);
+      if (!S) die("out of memory (split summaries)");
+      size_t o = 0;
+      for (int q = 0; q < x->ncl; q++) S[o++] = x->cl[q];
+      for (int q = 0; q < x->nk; q++) {
+        Task *k = &x->kid[q]; int root = 0;
+        u64 sh = k->rootWork - t->rootWork;
+        for (size_t e = 0; e < k->ns; e++) {
+          Summ y = k->s[e];
+          if (y.m == m0 + 1 && y.r == k->r) {
+            root = 1; x->sub += y.w1rel;
+            for (int v = 0; v < TVN; v++) if (y.Tv[v] > x->tv[v]) x->tv[v] = y.Tv[v];
+          }
+          y.w1rel += sh; y.task = 0; S[o++] = y;
+        }
+        if (!root) die("split: a child task has no root summary");
+      }
+      if (m0 <= mmax) {
+        Summ *y = &S[o++]; memset(y, 0, sizeof *y);
+        y->r = t->r; y->m = m0; y->w1rel = x->sub; memcpy(y->Tv, x->tv, sizeof x->tv);
+      }
+      t->s = S; t->ns = o; t->inStore = 0;
+      t->flags &= ~(unsigned)TF_RETRY;
+    } else t->flags |= TF_FAIL;
+    for (int q = 0; q < x->nk; q++) {
+      Task *k = &x->kid[q];
+      if (!k->inStore) free(k->s);
+      free(k->x); free(k->mk);
+    }
+  }
+  free(kp); free(X);
+  bStoreN = store0; // the children's summaries were copied out
+}
+static int splittable(Task *t) {
+  // the children's root summaries (level m0 + 1) must come from the GPU: m0 < gSummM <= mmax
+  return gSplit && !gpuDead && !(t->flags & ~(unsigned)TF_RETRY) && t->m0 < gSummM && t->m0 < Lmax;
+}
+
 // finish a batch (launched: its launch status): collect, then rerun the flagged tasks.
 // TF_QUOTA (the summary pool, shared by the launch, overflowed): all of them again with all the
 // blocks (each launch completes about a pool of summaries); the group size is halved only when
 // a launch completes none of them. TF_ARENA: with 4x fewer blocks (4x the arena per block).
 // Tasks that still do not fit (one task over the pool, or over the whole arena), and all tasks
 // after a GPU error, get their stage 1 from the CPU reference.
-static void finishGPU(Task **ts, int nt, int launched) {
+// blocks0: the blocks of the launch (top = 1: a batch of the run; 0: the children of a split task,
+// whose summaries are appended to the batch store)
+static void finishGPU(Task **ts, int nt, int launched, int blocks0, int top) {
   size_t sz = sizeof(Task *) * (size_t)(nt > 0 ? nt : 1);
   Task **ar = malloc(sz), **qu = malloc(sz), **cp = malloc(sz), **ar2 = malloc(sz), **qu2 = malloc(sz);
   int na = 0, nq = 0, nc = 0;
-  bStoreN = 0; // the previous batch is finished
+  if (top) bStoreN = 0; // the previous batch is finished
   if (launched == 0) {
     Task **tmp = malloc(sz);
     int nr = collect(ts, nt, tmp);
@@ -488,17 +680,32 @@ static void finishGPU(Task **ts, int nt, int launched) {
     free(tmp);
   } else if (launched == 1) { for (int i = 0; i < nt; i++) qu[nq++] = ts[i]; }
   else for (int i = 0; i < nt; i++) cp[nc++] = ts[i];
-  int group = nt, blocks = gBlocks;
+  int group = nt, blocks = blocks0 < gBlocks ? blocks0 : gBlocks;
   for (int round = 0; (na || nq) && round < 200; round++) {
     nRetry += na + nq;
+    if (envi("GPU_VERBOSE", 0)) fprintf(stderr, "al_gpu: retry round %d: arena %d (blocks %d -> %d) quota %d (group %d)\n", round, na, blocks, na ? (blocks / 4 > 0 ? blocks / 4 : 1) : blocks, nq, group);
     int na2 = 0, nq2 = 0;
+    if (nq && gSplit >= 2 && 2 * nq < gBlocks) {
+      // GPU_SPLIT=2: too few tasks left to fill the GPU (a task runs on one block): split them
+      int k = 0;
+      for (int i = 0; i < nq; i++) { if (splittable(qu[i])) cp[nc++] = qu[i]; else qu[k++] = qu[i]; }
+      nq = k;
+    }
     if (nq) {
       int g = group < nq ? group : nq;
       runGroups(qu, nq, g, gBlocks, ar2, &na2, qu2, &nq2, cp, &nc);
       if (nq2 == nq) { // no progress
-        if (g == 1) { for (int i = 0; i < nq2; i++) cp[nc++] = qu2[i]; nq2 = 0; }
+        if (g == 1 || gSplit >= 2) { for (int i = 0; i < nq2; i++) cp[nc++] = qu2[i]; nq2 = 0; } // GPU_SPLIT=2: split them
         else group = g / 2;
       }
+    }
+    if (na && gSplit >= 2) { // GPU_SPLIT=2: split at once (with all the blocks for the children)
+      // unless the task is already GPU_SPLIT_DEPTH levels below `split`: then fewer blocks
+      int k = 0;
+      for (int i = 0; i < na; i++) {
+        if (splittable(ar[i]) && ar[i]->m0 - split < splitDepth) cp[nc++] = ar[i]; else ar[k++] = ar[i];
+      }
+      na = k;
     }
     if (na) {
       if (blocks == 1) { for (int i = 0; i < na; i++) cp[nc++] = ar[i]; }
@@ -513,7 +720,14 @@ static void finishGPU(Task **ts, int nt, int launched) {
   }
   for (int i = 0; i < na; i++) cp[nc++] = ar[i];
   for (int i = 0; i < nq; i++) cp[nc++] = qu[i];
-  cpuRef(cp, nc);
+  // the store pointers first: splitTasks's children append to the store (it may move)
+  for (int i = 0; i < nt; i++) if (ts[i]->inStore) ts[i]->s = NULL;
+  int ncp = 0, nsp = 0;
+  Task **sp = malloc(sz);
+  for (int i = 0; i < nc; i++) { if (splittable(cp[i])) sp[nsp++] = cp[i]; else cp[ncp++] = cp[i]; }
+  splitTasks(sp, nsp);
+  free(sp);
+  cpuRef(cp, ncp);
   for (int i = 0; i < nt; i++) if (ts[i]->inStore) ts[i]->s = bStore + ts[i]->soff;
   free(ar); free(qu); free(cp); free(ar2); free(qu2);
 }
@@ -538,6 +752,7 @@ static int cmpTaskN(const void *a, const void *b) {
   const Task *x = a, *y = b;
   return x->n > y->n ? -1 : x->n < y->n;
 }
+static int cmpTaskNAsc(const void *a, const void *b) { return -cmpTaskN(a, b); }
 
 // ---------- Amano lookahead tables (PRUNE, PRUNE_H, PRUNE_SELFTEST) ----------
 // G_h(x) = max over edge paths of length <= h from x of the prefix maximum of Q #odd - P #edges
@@ -679,7 +894,7 @@ int main(int argc, char **argv) {
   P2Mg[0] = 1; for (int i = 1; i < DMAXG + 8; i++) P2Mg[i] = 2 * P2Mg[i - 1] % M3g;
   if (Lmax > TVN + 1 || Lmax + 1 >= 64 || Lmax - split + 2 > MAXLV || split < 2) die("needs split >= 2, Lmax <= TVN + 1, Lmax - split + 2 <= MAXLV");
   if (Q <= P || mmax > 40) die("needs Q > P, mmax <= 40");
-  useGPU = envi("GPU", 1); checkN = envi("CHECK", 0); s2cap = envi("S2CAP", 0);
+  useGPU = envi("GPU", 1); checkN = envi("CHECK", 0); s2cap = envi("S2CAP", 0); gSplit = envi("GPU_SPLIT", 2); splitDepth = envi("GPU_SPLIT_DEPTH", 8);
   if (getenv("DUMP")) dumpf = fopen(getenv("DUMP"), "w");
 #ifdef NOGPU
   useGPU = 0;
@@ -698,7 +913,11 @@ int main(int argc, char **argv) {
   if (envi("PRUNE_SELFTEST", 0)) return pruneSelftest();
   // SKIP=<file> (resume after an interruption): the tasks whose root classes (level `split`) are
   // listed in the file, one per line, are not run, and the levels above `split` are not printed again
-  const char *skipf = getenv("SKIP");
+  // ONLY=<file>: the opposite (only the tasks of the listed roots run, nothing above `split` is printed;
+  // `sample`/OFFSET still apply first). For tests against al_vec's tree() on chosen roots.
+  const char *skipf = getenv("SKIP"), *onlyf = getenv("ONLY");
+  if (skipf && onlyf) die("SKIP and ONLY exclude each other");
+  if (onlyf) skipf = onlyf;
   u64 *skip = NULL; size_t nskip = 0;
   if (skipf) {
     FILE *f = fopen(skipf, "r");
@@ -712,16 +931,62 @@ int main(int argc, char **argv) {
     fclose(f);
     qsort(skip, nskip, sizeof(u64), cmpU64);
   }
-  top(1, 1, off == 0 && !skipf, &tot); top(2, 1, off == 0 && !skipf, &tot);
+  double ttop = omp_get_wtime();
+  if (getenv("TASKS_IN") && !(off == 0 && !skipf)) { // the task list of TASKS_OUT (nothing above split to print)
+    FILE *f = fopen(getenv("TASKS_IN"), "r");
+    if (!f) die("cannot open TASKS_IN");
+    int i, n; unsigned long long r;
+    while (fscanf(f, "%d %llu %d", &i, &r, &n) == 3) {
+      if (i != ntk) die("TASKS_IN: indices not 0, 1, 2, ...");
+      if (ntk == tkcap) { tkcap = tkcap ? 2 * tkcap : 1024; tk = realloc(tk, 8 * tkcap); tkn = realloc(tkn, sizeof(int) * tkcap); }
+      tk[ntk] = r; tkn[ntk++] = n;
+    }
+    fclose(f);
+  } else topFast(off == 0 && !skipf, &tot);
+  fprintf(stderr, "al_gpu: %d tasks at level %d (top %.1fs)\n", ntk, split, omp_get_wtime() - ttop);
+  if (envi("TOPCHECK", 0)) { // al_vec's own top(), serially, without output
+    u64 *t1 = tk; int n1 = ntk; tk = NULL; ntk = tkcap = 0; Ad dummy = {0};
+    top(1, 1, 0, &dummy); top(2, 1, 0, &dummy);
+    if (n1 != ntk || memcmp(t1, tk, 8 * (size_t)ntk)) die("TOPCHECK: the task lists differ");
+    fprintf(stderr, "al_gpu: TOPCHECK ok (%d tasks)\n", ntk);
+    free(t1);
+  }
+  if (getenv("TASKS_OUT")) { // all tasks: index, root, root frontier size
+    FILE *f = fopen(getenv("TASKS_OUT"), "w");
+    if (!f) die("cannot write TASKS_OUT");
+    for (int i = 0; i < ntk; i++) fprintf(f, "%d %llu %d\n", i, (unsigned long long)tk[i], tkn[i]);
+    fclose(f);
+  }
   fflush(stdout);
   int nt = 0;
   for (int c = off; c < ntk; c += sample) nt++;
+  // ALSO=<file>: the tasks of the listed roots are run too (besides every `sample`-th from OFFSET)
+  u64 *also = NULL; size_t nalso = 0;
+  if (getenv("ALSO")) {
+    FILE *f = fopen(getenv("ALSO"), "r");
+    if (!f) die("cannot open the ALSO file");
+    size_t cap = 1024; unsigned long long v; also = malloc(8 * cap);
+    while (fscanf(f, "%llu", &v) == 1) { if (nalso == cap) { cap *= 2; also = realloc(also, 8 * cap); } also[nalso++] = v; }
+    fclose(f);
+    qsort(also, nalso, 8, cmpU64);
+    for (int c = 0; c < ntk; c++) if (!(c >= off && (c - off) % sample == 0) && bsearch(&tk[c], also, nalso, 8, cmpU64)) nt++;
+  }
   Task *T = calloc(nt ? nt : 1, sizeof(Task));
-  for (int i = 0; i < nt; i++) { T[i].c = off + i * sample; T[i].r = tk[off + i * sample]; }
+  {
+    int i = 0;
+    for (int c = 0; c < ntk; c++) {
+      int in = c >= off && (c - off) % sample == 0;
+      if (!in && also && bsearch(&tk[c], also, nalso, 8, cmpU64)) in = 1;
+      if (in) { T[i].c = c; T[i].r = tk[c]; T[i].m0 = split; i++; }
+    }
+    if (i != nt) die("task selection");
+    if (also) fprintf(stderr, "al_gpu: ALSO %zu roots listed, %d tasks in all\n", nalso, nt);
+    free(also);
+  }
   if (skipf) {
     int k = 0;
-    for (int i = 0; i < nt; i++) if (!bsearch(&T[i].r, skip, nskip, sizeof(u64), cmpU64)) T[k++] = T[i];
-    fprintf(stderr, "al_gpu: SKIP %zu roots listed, %d of %d tasks skipped, %d to run\n", nskip, nt - k, nt, k);
+    for (int i = 0; i < nt; i++) if (!bsearch(&T[i].r, skip, nskip, sizeof(u64), cmpU64) == !onlyf) T[k++] = T[i];
+    fprintf(stderr, "al_gpu: %s %zu roots listed, %d of %d tasks skipped, %d to run\n", onlyf ? "ONLY" : "SKIP", nskip, nt - k, nt, k);
     nt = k;
   }
   double tp = omp_get_wtime(); (void)tp;
@@ -742,15 +1007,35 @@ int main(int argc, char **argv) {
 #ifndef NOGPU
   else {
     // order: largest root frontier first (sizes from a first pass)
-    #pragma omp parallel for schedule(dynamic, 16)
-    for (int i = 0; i < nt; i++) { St s = {0}; Ent *f; int n = frontier(T[i].r, split, &f, &s, 1); free(f); T[i].n = n > 0 ? n : 0; }
-    qsort(T, nt, sizeof(Task), cmpTaskN);
+    for (int i = 0; i < nt; i++) T[i].n = tkn[T[i].c] > 0 ? tkn[T[i].c] : 0; // sizes from topFast
+    // GPU_ORDER: 0 (default) largest root frontier first, 1 smallest first (for 1/2 the heavy tasks
+    // have small root frontiers), 2 task order
+    int order = envi("GPU_ORDER", 0);
+    Task *Tc = order == 2 ? malloc(sizeof(Task) * (nt ? nt : 1)) : NULL;
+    if (Tc) memcpy(Tc, T, sizeof(Task) * nt);
+    qsort(T, nt, sizeof(Task), cmpTaskN); // largest first: the input capacity below
     int bmax = envi("GPU_BATCH", 1024); if (bmax < 1) bmax = 1;
+    gTcapH = bmax;
     u64 inCap = 0; // the largest batch input: the first bmax tasks (largest first)
     for (int i = 0; i < nt && i < bmax; i++) inCap += T[i].n;
+    if (order == 1) qsort(T, nt, sizeof(Task), cmpTaskNAsc);
+    if (Tc) { memcpy(T, Tc, sizeof(Task) * nt); free(Tc); }
+    // room for the children of split tasks (a launch over this is relaunched in smaller groups)
+    u64 inMin = getenv("GPU_INCAP") ? strtoull(getenv("GPU_INCAP"), 0, 10) : 4000000ULL;
+    if (inCap < inMin) inCap = inMin;
+    gInCapH = inCap;
     for (int i = 0; i < nt; i++) T[i].n = 0;
     GParams gp; memset(&gp, 0, sizeof gp);
     gp.P = P; gp.Q = Q; gp.D = D; gp.Lmax = Lmax; gp.split = split; gp.mmax = mmax;
+    // GPU_SUMM_M=k: the GPU returns the summaries of the classes of level <= k only (default mmax).
+    // A class below it that tree() reaches is done by al_vec's own tree() (counted as missing):
+    // the output is the same, only the time changes. For 1/2 the deepest leaves are at about level
+    // 25-30 while the task subtrees go to level 40, so most summaries are never read.
+    int summM = envi("GPU_SUMM_M", mmax);
+    if (summM < split) summM = split;
+    if (summM < mmax) gp.mmax = summM;
+    gSummM = gp.mmax;
+    gp.slowNs = (u64)envi("GPU_SLOW_MS", 0) * 1000000ULL;
     for (int w = 0; w < 64; w++) gp.dmax[w] = w <= Lmax ? dmaxv[w] : 0;
     for (int w = 0; w < 64; w++) gp.dmax1[w] = w <= Lmax + 1 ? dm1v[w] : 0;
     for (int i = 0; i <= 40; i++) gp.P3[i] = P3[i];
@@ -795,7 +1080,7 @@ int main(int argc, char **argv) {
       }
       double tw = omp_get_wtime();
       gPhase = "gpu+retries";
-      finishGPU(ptr + lo, n, st);
+      finishGPU(ptr + lo, n, st, gBlocks, 1);
       gPhase = "stage2";
       double tw2 = omp_get_wtime();
       for (int i = 0; i < n; i++) { free(ptr[lo + i]->x); free(ptr[lo + i]->mk); ptr[lo + i]->x = NULL; ptr[lo + i]->mk = NULL; }
@@ -817,7 +1102,10 @@ int main(int argc, char **argv) {
   }
 #endif
   if (dumpf) fclose(dumpf);
-  fprintf(stderr, "al_gpu: fallback tasks=%llu (fail %llu) missing=%llu check=%llu bad=%llu\n", nFallback, nFail, nMissing, nCheck, nCheckBad);
+  fprintf(stderr, "al_gpu: fallback tasks=%llu (fail %llu) missing=%llu check=%llu bad=%llu split=%llu (children %llu)\n", nFallback, nFail, nMissing, nCheck, nCheckBad, nSplit, nSplitKids);
+#ifndef NOGPU
+  fprintf(stderr, "al_gpu: slow-stopped tasks=%llu\n", nSlow);
+#endif
   printf("# done tasks=%d stage1=%llu kernel=%llu leaves=%llu overW0=%llu fail=%llu time=%.0fs\n",
          ntk, tot.w1, tot.w2, tot.chunks, tot.big, tot.fail, omp_get_wtime() - t0);
   return tot.fail || nCheckBad ? 1 : 0;

@@ -31,16 +31,20 @@ typedef struct {
 } Summ;
 #define SF_CLOSED 1
 
-// task input: the root frontier (weight split - 1) of class r mod 3^split, entries {x mod 3^K3, mask}
+// task input: the root frontier (weight m0 - 1) of class r mod 3^m0, entries {x mod 3^K3, mask}
 // at xin/min/mhin[inOff .. inOff + n) (min: mask bits 0..63, mhin: bits 64..127, only for D > 64).
-// mask: bit k_v - 1 for the k of the entry made by the v-th odd move.
-typedef struct { u64 r, inOff; unsigned n, pad; } TaskIn;
+// mask: bit k_v - 1 for the k of the entry made by the v-th odd move. m0 = split for the tasks of
+// the run; a task that does not fit the GPU is split into tasks at level m0 + 1 (see splitTasks in al_gpu_host.c).
+typedef struct { u64 r, inOff; unsigned n, m0; } TaskIn;
 typedef struct { unsigned flags, nsumm; u64 hw, classes; } TaskOut;
-enum { TF_FAIL = 1, TF_ARENA = 2, TF_QUOTA = 4, TF_OVF = 8 };
+// TF_SLOW (always with TF_QUOTA): the task was stopped because it ran longer than GPU_SLOW_MS while
+// at least half the blocks had no task left (GPU_SPLIT then splits it); TF_RETRY: rerun or split
+enum { TF_FAIL = 1, TF_ARENA = 2, TF_QUOTA = 4, TF_OVF = 8, TF_SLOW = 16 };
+#define TF_RETRY (TF_ARENA | TF_QUOTA | TF_SLOW)
 
 // dmax[w]: useful(d, w, Tbig) <=> 1 <= d <= dmax[w]; dmax1[w] (<= dmax[w]): the same threshold for a
 // chain child made at a node 2 mod 9 (Amano lookahead, see PRUNE in al_gpu.cu)
-typedef struct { int P, Q, D, Lmax, split, mmax; int dmax[64]; int dmax1[64]; u64 P3[41]; u64 M3, P2M[DMAXG + 8]; } GParams;
+typedef struct { int P, Q, D, Lmax, split, mmax; int dmax[64]; int dmax1[64]; u64 P3[41]; u64 M3, P2M[DMAXG + 8]; u64 slowNs; } GParams;
 
 #ifdef __cplusplus
 extern "C" {
