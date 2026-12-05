@@ -408,6 +408,15 @@ was tested to reject a wrong constant and a `sorry`.
    to the chunk theorems; on `28/59` the `K` oleans shrank from 390 MB to 166 MB and the `A`
    oleans from 374 MB to 18 MB, at about 19% more kernel time. With it the `14/29` assembly runs
    on a runner (run 46343478655).
+   Checker 5 (`Collatz/LSA/V5.lean`, soundness `V5.ok_sound` in `Collatz/LongStopAL5.lean`)
+   reads each leaf's certificate as one bit stream in continuation-passing style: a class's
+   frontier holds only the entries used below it, and per processed entry the stream says which
+   nodes of its even chain give a child (no bands, no masks over a longer list, no decoding of
+   fields). The certificates come from `scripts/al_cert.c` (modes `x7`, `x7cost`, the same needed
+   entries as checker 3); the statement is `V5.Ok P Q r m` for one leaf (grouping leaves slows the
+   kernel). On 49 sampled `28/59` chunk modules, each run together with its checker 4 twin (the
+   same leaves), checker 5 took 0.43 times the kernel time and 0.46 times the `lean -o` time, at
+   about 530 MB instead of 790 MB peak RSS, with about 1.7 times the `K` olean size.
 5. **Module form.** `gen_al.py --form module` (the default; `--form classic` writes the earlier
    files byte for byte, and `AL_FORM` in `al.yml` selects the form) writes every generated file as
    a Lean `module`: library imports are `public`, the generated modules are imported privately, and

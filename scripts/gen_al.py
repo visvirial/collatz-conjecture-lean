@@ -24,7 +24,7 @@ The generation is deterministic. Hints only steer the kernel search: a wrong hin
 `decide +kernel` fail, never succeed (Collatz.LSA.chunk_sound holds for all hints).
 
 usage: gen_al.py [--form module|classic] [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
-       gen_al.py [--form module|classic] --checker 3|4 [--group N] [--costs COSTS] [--cert CERT]
+       gen_al.py [--form module|classic] --checker 3|4|5 [--group N] [--costs COSTS] [--cert CERT]
                  [--only LIST | --leaves LIST] [--partial] TREE P Q OUT TAG [BUDGET] [FANIN]
 
 --form module (the default) writes every generated file as a Lean `module` (module system): the
@@ -71,6 +71,16 @@ for every leaf, its bands (`pack_bands`) and checker 3 certificate. `V4.blk` che
 `V4.chunkR`, i.e. `V3.chunkN` with the arguments of checker 3. The statement holds no list and no
 certificate, so the assembly does not repeat them: a unit is `V4.ok_sound k_m_r`, and an assembly
 module states only its root and every NAME4-th level of splits as theorems (the rest inline).
+
+--checker 5 (Collatz/LSA/V5.lean, soundness in Collatz/LongStopAL5.lean) checks every leaf with its
+own certificate, one bit stream (`al_cert P Q H x7`, lines `C r m ... | 0x<stream>`, as CERT; the
+costs from `al_cert P Q H x7cost` or from CERT): about 0.45 times the kernel time of checker 4 for
+the same leaves. One chunk theorem per leaf (grouping leaves makes the kernel slower):
+`V5.Ok P Q r m`, proved by `V5.ok_intro n (by decide +kernel)` with the stream `n`. Blocks,
+chunk modules and shards are packed as for checker 4 (the same options, --group excepted), by the
+checker 5 cost of a leaf (`cost5`, in the units of checker 4: about the same `lean -o` time per
+unit; default BUDGET BUDGET5, about 1.8 min per chunk module on a GitHub runner); the assembly is
+that of checker 4 with units of one leaf (`V5.ok_sound k_m_r`).
 """
 import io
 import lzma
@@ -91,6 +101,15 @@ FUEL4 = 64  # checker 4: the fuel (maximal depth) of `V4.blk` (fixed in `V4.Ok`,
 # declaration (28/59 sample, `lean -o` time relative to one leaf per theorem: 4 leaves +12%,
 # 8 leaves +22%, 16 leaves +33%, whole blocks +70% and up to 6 GB RSS)
 GROUP4 = 8
+# checker 5: the cost of a leaf (al_cert x7cost heads: entries read, processed, chain nodes read),
+# in the units of checkers 3 and 4, i.e. about the same `lean -o` time per unit as checker 4. Fitted
+# to `lean -o` times of 49 sampled 28/59 chunk modules (each run together with its checker 4 twin
+# of the same leaves, Ryzen 9 9950X): checker 4 about 11.1 us per unit + 1.0 s per module, checker 5
+# about 14.7 us per entry + 10.2 us per chain node + 0.7 s per module (R^2 = 0.98; processed entries
+# and the number of leaves add nothing significant). On a GitHub runner checker 4 takes about
+# 27.3 us per unit, so BUDGET5 = 4e6 units is about 1.8 min per chunk module there.
+ENT5, PROC5, NODE5, LEAF5 = 1.33, 0.0, 0.92, 0.0
+BUDGET5 = 4_000_000  # checker 5: the default BUDGET
 NAME4 = 4  # checker 4: assembly declarations at every NAME4-th level of a region
 NODES3 = 25000  # checker 3: at most this many classes (leaves and splits) per assembly module
 # (a 15/31 assembly module of 36697 classes took 133 s and 9.8 GB RSS in `lean -o`, of which about
@@ -185,6 +204,29 @@ def read_cert(path):
     return C
 
 
+def read_cert5(path):
+    """`C r m ... | 0x<stream>` lines (`al_cert P Q H x7`) -> {code(r, m): the stream of `V5.chunkR`}."""
+    op = lzma.open if path.endswith(".xz") else open
+    C = {}
+    with op(path, "rt") as f:
+        for line in f:
+            if not line.startswith("C "):
+                continue
+            head, n = line.split("|")
+            t = head.split()
+            C[code(int(t[1]), int(t[2]))] = int(n, 16)
+    return C
+
+
+def cost5(t):
+    """Checker 5: the estimated cost of a leaf from the head `C r m v2 v3 scan ent proc nodes bits`
+    of `al_cert P Q H x7cost` (or `x7`)."""
+    if len(t) < 10:
+        sys.exit("checker 5 needs the costs of `al_cert P Q H x7cost` (C heads with 10 fields)")
+    ent, proc, nodes = int(t[6]), int(t[7]), int(t[8])
+    return round(ENT5 * ent + PROC5 * proc + NODE5 * nodes + LEAF5)
+
+
 class Bits:
     """A bit string, least significant bit first (Collatz/LSA/V3.lean, `chunkN`)."""
 
@@ -247,7 +289,7 @@ def pack_bands(ts):
     return v
 
 
-def read_costs(path, L):
+def read_costs(path, L, checker=3):
     """`C r m v2 v3 scan ...` heads (al_cert, with or without `cost`): the version 3 cost of each
     leaf goes into its `L` value (no separate dictionary, to save memory). The v2steps of a head
     must equal the work of the leaf; heads of other classes are ignored, and every leaf must get a
@@ -265,7 +307,8 @@ def read_costs(path, L):
             if int(t[3]) != lwork(e):
                 sys.exit(f"leaf {rm(v)}: v2steps {int(t[3])} of the costs differs from its work "
                          f"{lwork(e)}")
-            L[v] = e[:9] + struct.pack("<q", int(t[4]) + SCAN3 * int(t[5]) + LEAF3) + e[17:]
+            c = cost5(t) if checker == 5 else int(t[4]) + SCAN3 * int(t[5]) + LEAF3
+            L[v] = e[:9] + struct.pack("<q", c) + e[17:]
     for v, e in L.items():
         if lcost(e) < 0:
             sys.exit(f"leaf {rm(v)} has no version 3 cost")
@@ -301,34 +344,39 @@ def main():
         else:
             leavesf = argv[1]
         argv = argv[2:]
-    if checker not in (1, 2, 3, 4):
-        sys.exit("--checker must be 1, 2, 3 or 4")
+    if checker not in (1, 2, 3, 4, 5):
+        sys.exit("--checker must be 1, 2, 3, 4 or 5")
     if form not in ("module", "classic"):
         sys.exit("--form must be module or classic")
     modsys = form == "module"
-    c3 = checker in (3, 4)  # certificate checkers (4: checker 3 with compact statements)
+    # certificate checkers (4: checker 3 with compact statements; 5: its own certificates, packed
+    # and assembled as checker 4 with one leaf per unit)
+    c3 = checker in (3, 4, 5)
     if not c3 and (certf or costf or onlyf or leavesf or partial):
-        sys.exit("--cert, --costs, --only, --leaves and --partial are only used with --checker 3, 4")
+        sys.exit("--cert, --costs, --only, --leaves and --partial are only used with --checker 3, 4, 5")
     if group != GROUP4 and checker != 4:
         sys.exit("--group is only used with --checker 4")
+    if checker == 5:  # one leaf per chunk theorem
+        group = 1
     if c3 and not (certf or costf):
         sys.exit(f"--checker {checker} needs --costs or --cert")
     if (onlyf and leavesf) or ((onlyf or partial) and not certf) or (leavesf and partial):
         sys.exit("--only needs --cert; --leaves excludes --only and --partial")
     tree, P, Q, out, tag = argv[0], int(argv[1]), int(argv[2]), argv[3], argv[4]
-    budget = int(argv[5]) if len(argv) > 5 else 2_000_000
+    budget = int(argv[5]) if len(argv) > 5 else (BUDGET5 if checker == 5 else 2_000_000)
     fanin = int(argv[6]) if len(argv) > 6 else 1000
     # the kernel checker: module of the definitions, its prefix in the statements, soundness
     kmod, kpre, smod = {1: ("Collatz.LSA.Basic", "", "Collatz.LongStopAL"),
                         2: ("Collatz.LSA.V2", "V2.", "Collatz.LongStopAL2"),
                         3: ("Collatz.LSA.V3", "V3.", "Collatz.LongStopAL3"),
-                        4: ("Collatz.LSA.V4", "V4.", "Collatz.LongStopAL4")}[checker]
+                        4: ("Collatz.LSA.V4", "V4.", "Collatz.LongStopAL4"),
+                        5: ("Collatz.LSA.V5", "V5.", "Collatz.LongStopAL5")}[checker]
     if checker == 4 and F != 64:
         sys.exit("checker 4: V4.Ok fixes the chain fuel 64")
     S, L = read_tree(tree)
-    cert = read_cert(certf) if certf and not leavesf else None
+    cert = (read_cert5 if checker == 5 else read_cert)(certf) if certf and not leavesf else None
     if c3:
-        read_costs(costf or certf, L)
+        read_costs(costf or certf, L, checker)
     P3 = [3 ** i for i in range(64)]
 
     def children(v):  # 3^(m+1) + r + j 3^m = v + (2 + j) 3^m
@@ -370,7 +418,7 @@ def main():
                 work[v] = sum(W(c) for c in cs)
                 if checker == 3:  # checker 4 recomputes `size` over the blocks
                     size[v] = 1 + sum(SZ(c) for c in cs)
-                if checker == 4:  # only compared with `group` (units)
+                if checker in (4, 5):  # only compared with `group` (units)
                     nleaf[v] = min(group + 1, sum(NL(c) for c in cs))
             else:
                 stack.append((v, True))
@@ -456,7 +504,7 @@ def main():
     def units(b):
         """Checker 4: the roots of the chunk theorems of the block `b` (DFS order): its maximal
         subtrees with at most `group` leaves."""
-        if checker != 4:
+        if checker not in (4, 5):
             return [b]
         out, stack = [], [b]
         while stack:
@@ -545,6 +593,13 @@ def main():
                                 f"  V4.ok_intro {witness(block_number(u))} (by decide +kernel)\n")
                         kof[u] = kname
                     continue
+                if checker == 5:  # one theorem per leaf
+                    for u in units(b):
+                        r, m = rm(u)
+                        f.write(f"theorem k_{m}_{r} : V5.Ok {P} {Q} {r} {m} :=\n"
+                                f"  V5.ok_intro {witness(cert[u])} (by decide +kernel)\n")
+                        kof[u] = kname
+                    continue
                 stack = [b]
                 while stack:
                     v = stack.pop()
@@ -603,8 +658,8 @@ def main():
     amods = []
     # the classes of the assembly modules: checker 4 has one per block (its root), not the leaves
     # and splits inside it
-    aleaf = blockset if checker == 4 else L
-    if checker == 4:
+    aleaf = blockset if checker in (4, 5) else L
+    if checker in (4, 5):
         size = {}
         stack = [(v, False) for v in roots]
         while stack:
@@ -634,7 +689,7 @@ def main():
                 return name(x)
             r, m = rm(x)
             if x in aleaf:
-                return f"V4.ok_sound k_{m}_{r}"
+                return f"{kpre}ok_sound k_{m}_{r}"
             a, b, c = (term(y, False) for y in children(x))
             return (f"covered_split (P := {P}) (Q := {Q}) (r := {r}) (M := {P3[m]})\n    ({a})\n"
                     f"    ({b})\n    ({c})")
@@ -674,7 +729,7 @@ def main():
                 stack.extend((c, False) for c in reversed(children(x)))
         with open(os.path.join(d, mn + ".lean"), "w") as f:
             f.write(import_lines([smod], imports) + "\n" + head)
-            if checker == 4:
+            if checker in (4, 5):
                 emit_region4(f, v, nodes)
             else:
                 for x in nodes:

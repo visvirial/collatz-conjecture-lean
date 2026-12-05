@@ -5,7 +5,8 @@
 # OLEANDIR/ALGen/TAG, then `scripts/al_build.sh GENDIR TAG OLEANDIR 2 A` (compiles only Final and
 # the claim check, whose #guard_msgs audits must pass), then this script. Run from the repository
 # root after `lake build Collatz.LongStopAL4 Collatz.LongStopALCor alcheck` (the library of the
-# checker; LongStopAL, AL2, AL3 for checkers 1-3). JOBS processes run in parallel.
+# checker; LongStopAL, AL2, AL3 for checkers 1-3, LongStopAL5 for checker 5). JOBS processes run in
+# parallel.
 #
 # The form (module or classic) is read from the header of GENDIR/ALGen/TAG/Final.lean. Before
 # anything runs, every module of modules.txt (and the claim check, if present) must be complete:
