@@ -524,7 +524,7 @@ static void cpuRef(Task **ts, int n) {
   }
   gPhase = ph;
 }
-// run the tasks list[0..n) in launches of `group` tasks with min(blocks, group) blocks; the
+// run the tasks list[0..n) in launches of `group` tasks with `blocks` blocks; the
 // flagged ones go to arena[] (TF_ARENA) or quota[] (TF_QUOTA, or not launchable), the tasks of a
 // failed GPU to cpu[]
 static void runGroups(Task **list, int n, int group, int blocks, Task **arena, int *na, Task **quota, int *nq, Task **cpu, int *nc) {
@@ -535,7 +535,8 @@ static void runGroups(Task **list, int n, int group, int blocks, Task **arena, i
     while (g0 + gn < n && gn < group && in + list[g0 + gn]->n <= gInCapH) in += list[g0 + gn++]->n;
     Task **L = list + g0;
     for (int i = 0; i < gn; i++) L[i]->flags &= ~(unsigned)TF_RETRY; // prepTask's flags stay
-    int rc = launchTasks(L, gn, blocks < gn ? blocks : gn), nr = 0;
+    // all `blocks` even for a few tasks: the idle blocks exit at once, and GPU_SLOW_MS sees them
+    int rc = launchTasks(L, gn, blocks), nr = 0;
     if (rc == 1) { for (int i = 0; i < gn; i++) quota[(*nq)++] = L[i]; continue; }
     if (rc == 0) nr = collect(L, gn, tmp);
     if (rc || nr < 0) { for (int i = 0; i < gn; i++) cpu[(*nc)++] = L[i]; continue; }
@@ -607,8 +608,7 @@ static void splitTasks(Task **ts, int n) {
   for (int g0 = 0, gn; g0 < nk; g0 += gn) { // children's summaries go to the store after store0
     u64 in = kp[g0]->n; gn = 1;
     while (g0 + gn < nk && gn < gTcapH && in + kp[g0 + gn]->n <= gInCapH) in += kp[g0 + gn++]->n;
-    int bl = gn < gBlocks ? gn : gBlocks;
-    finishGPU(kp + g0, gn, launchTasks(kp + g0, gn, bl), bl, 0);
+    finishGPU(kp + g0, gn, launchTasks(kp + g0, gn, gBlocks), gBlocks, 0);
   }
   // a later group may have moved the store: the pointers of all the groups again
   for (int i = 0; i < nk; i++) if (kp[i]->inStore) kp[i]->s = bStore + kp[i]->soff;
