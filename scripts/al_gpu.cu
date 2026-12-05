@@ -40,6 +40,37 @@
 //        HEARTBEAT=s (default 300; 0: off) one stderr line every s seconds: phase (gpu, gpu+retries,
 //                    cpuref, stage2), batches, finished tasks and CPU-reference tasks; the tasks that
 //                    do not fit the GPU are listed when they go to the CPU reference (stdout unchanged).
+//        GPU_SPLIT   1 (and 2): a task that does not fit the GPU even after the retries (its
+//                    DFS needs more than the whole arena with one block, or more summaries than the
+//                    pool) is split into the tasks of its children one level deeper, which run on the
+//                    GPU in turn (and are split again if needed); the host rebuilds the task's
+//                    summaries from theirs (splitTasks in al_gpu_host.c), so the output is unchanged.
+//                    With GPU_SPLIT=0 such a task gets its stage 1 from the CPU reference (one thread).
+//        GPU_SPLIT   2 (the default): also split at once a task that overflows its block's arena
+//                    (up to GPU_SPLIT_DEPTH levels below `split`, default 8; deeper ones are retried
+//                    with fewer blocks) and the tasks of a launch that completes none of them because
+//                    of the summary pool, or that are fewer than half the blocks (the GPU would be
+//                    mostly idle), instead of retrying them with fewer blocks or alone (a lone
+//                    task uses one SM: for 1/2 a heavy task would run for hours on 1/68 of the GPU).
+//        GPU_ORDER   0 (default): the tasks by decreasing root frontier size; 1: increasing (for 1/2
+//                    the heavy tasks have small root frontiers, so they start first); 2: task order.
+//        GPU_SUMM_M=k the GPU returns summaries for the classes of level <= k only (default mmax); a
+//                    deeper class that tree() reaches anyway is done by al_vec's tree() on the CPU
+//                    (reported as missing=): same output, fewer summaries (for 1/2: k = 32).
+//        GPU_SLOW_MS=t (default 0: off) a task that has run t ms while at least half the blocks have
+//                    no task left is stopped (TF_SLOW) and, with GPU_SPLIT=2, split: its children then
+//                    run on many blocks (a heavy 1/2 task alone on one block leaves the GPU idle).
+//        GPU_INCAP   minimal input capacity of a launch in frontier entries (default 4000000).
+//        GPU_VERBOSE=1 one stderr line per retry round.
+//        TOPPAR=l    the classes above `split` are enumerated serially down to level l (default 10),
+//                    below it in parallel (topFast in al_gpu_host.c; TOPCHECK=1 compares the task list
+//                    with al_vec's top()). TASKS_OUT=file writes "index root n" for every task;
+//                    TASKS_IN=file reads that list instead of enumerating (only when nothing above
+//                    `split` is printed: OFFSET > 0, SKIP or ONLY; the file must be of the same P Q D
+//                    split Lmax Tbig).
+//        SKIP=file / ONLY=file: the tasks of the listed roots (level `split`) are not run / are the
+//                    only ones run; in both cases nothing above `split` is printed.
+//        ALSO=file   the tasks of the listed roots run too (besides every `sample`-th from OFFSET).
 //   All GPU memory is allocated once at the start (about 3.5 GB by default). On any CUDA error
 //   al_gpu does not exit: the remaining tasks get their stage 1 from the CPU reference instead.
 //
@@ -60,7 +91,9 @@
 //   24 B per entry, GPU_ARENA_BLOCK entries cost 1.5x the memory); the host uses u128 masks.
 //   The host (al_gpu_host.c) turns the summaries into exactly al_vec's tree() decisions; tasks
 //   with a failure (an empty or too deep open class) are rerun by al_vec's own tree() on the CPU;
-//   tasks that do not fit the GPU resources even after the retries go to the CPU reference.
+//   tasks that do not fit the GPU resources even after the retries are split into deeper tasks
+//   (GPU_SPLIT) or go to the CPU reference. A task's root level m0 (TaskIn.m0) is `split` for the
+//   tasks of the run and deeper for the tasks of a split.
 #include <cstdio>
 #include <cstdlib>
 #include <cub/block/block_scan.cuh>
@@ -72,6 +105,7 @@ __constant__ int cP, cQ, cLmax, cSplit, cMmax;
 __constant__ int cDmax[64], cDmax1[64];
 __constant__ u64 cP3[41];
 __constant__ u64 cM3, cP2M[DMAXG + 8]; // 3^K3 and 2^k mod 3^K3
+__constant__ u64 cSlowNs; // GPU_SLOW_MS in ns (0: off)
 __constant__ int cI0[9] = {0, 1, 0, 0, 1, 2, 0, 3, 0};
 
 enum { CS_NONE = 0, CS_OPEN = 1, CS_CLOSED = 2 };
@@ -93,7 +127,8 @@ struct Sh {
   unsigned cnt[3];
   unsigned flags, tot, nsumm;
   u64 hw, classes;
-  int go, task;
+  int go, task, base; // base: the task's root level m0
+  u64 t0; // the task's start (globaltimer, ns)
   typename Scan::TempStorage scan;
 };
 
@@ -153,7 +188,7 @@ __device__ void expand(Sh &sh, int d, u64 *X, u64 *M, u64 *MH, u64 E, Summ *pool
   int tid = threadIdx.x;
   Lv &L = sh.lv[d];
   const unsigned off = L.off, n = L.n;
-  const int w = cSplit - 1 + d, m = cSplit + d;
+  const int w = sh.base - 1 + d, m = sh.base + d;
   const int dm = cDmax[w + 1], dm1 = cDmax1[w + 1];
   if (tid < 3) { sh.work[tid] = 0; sh.key[tid] = ~0ULL; sh.cnt[tid] = 0; }
   __syncthreads();
@@ -296,6 +331,8 @@ __global__ void __launch_bounds__(BT) kTasks(int nt, const TaskIn *__restrict__ 
       sh.flags = (u64)ti.n > E ? TF_ARENA : 0; sh.hw = ti.n; sh.classes = 0; sh.nsumm = 0;
       // the pool is already full: the task would be flagged at its first summary anyway
       if (*(volatile unsigned long long *)poolCnt >= cap) sh.flags |= TF_QUOTA;
+      sh.base = (int)ti.m0;
+      asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(sh.t0));
       Lv &L = sh.lv[0];
       L.r = ti.r; L.pathWork = 0; L.subWork = 0; L.off = 0; L.n = ti.n; L.nextj = 2;
     }
@@ -311,6 +348,13 @@ __global__ void __launch_bounds__(BT) kTasks(int nt, const TaskIn *__restrict__ 
       // (go: 0 = class done, 1 = descend, 2 = stop on a flag)
       for (;;) {
         if (tid == 0) {
+          if (!sh.flags && cSlowNs) { // GPU_SLOW_MS: stop a long task once half the blocks are idle
+            u64 now; asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(now));
+            if (now - sh.t0 > cSlowNs) {
+              unsigned jc = *(volatile unsigned *)jobCnt; // jc - nt blocks have found no task and exited
+              if (jc >= (unsigned)nt && jc - (unsigned)nt >= gridDim.x / 2) sh.flags |= TF_QUOTA | TF_SLOW;
+            }
+          }
           if (sh.flags) sh.go = 2;
           else {
             Lv &L = sh.lv[d];
@@ -318,12 +362,12 @@ __global__ void __launch_bounds__(BT) kTasks(int nt, const TaskIn *__restrict__ 
             while (L.nextj >= 0) { int jj = L.nextj--; if (L.cst[jj] == CS_OPEN) { j = jj; break; } }
             if (j >= 0) {
               Lv &C = sh.lv[d + 1];
-              C.r = L.r + (u64)j * cP3[cSplit + d]; C.pathWork = L.pathWork + L.cwork[j]; C.subWork = 0;
+              C.r = L.r + (u64)j * cP3[sh.base + d]; C.pathWork = L.pathWork + L.cwork[j]; C.subWork = 0;
               C.off = L.coff[j]; C.n = L.cn[j]; C.nextj = 2;
               sh.go = 1;
             } else {
               sh.go = 0;
-              if (cSplit + d <= cMmax) emitSumm(sh, pool, cap, poolCnt, task, L.r, cSplit + d, L.pathWork + L.subWork, 0, sh.tv[d]);
+              if (sh.base + d <= cMmax) emitSumm(sh, pool, cap, poolCnt, task, L.r, sh.base + d, L.pathWork + L.subWork, 0, sh.tv[d]);
               if (d > 0) sh.lv[d - 1].subWork += L.subWork;
             }
           }
@@ -386,7 +430,7 @@ extern "C" int gpu_init(const GParams *g, u64 arenaTotal, u64 perBlock, int bloc
   CR(cudaMemcpyToSymbol(cMmax, &g->mmax, sizeof(int)));
   CR(cudaMemcpyToSymbol(cDmax, g->dmax, sizeof(int) * 64)); CR(cudaMemcpyToSymbol(cDmax1, g->dmax1, sizeof(int) * 64));
   CR(cudaMemcpyToSymbol(cP3, g->P3, sizeof(u64) * 41));
-  CR(cudaMemcpyToSymbol(cM3, &g->M3, sizeof(u64))); CR(cudaMemcpyToSymbol(cP2M, g->P2M, sizeof(u64) * (DMAXG + 8)));
+  CR(cudaMemcpyToSymbol(cM3, &g->M3, sizeof(u64))); CR(cudaMemcpyToSymbol(cSlowNs, &g->slowNs, sizeof(u64))); CR(cudaMemcpyToSymbol(cP2M, g->P2M, sizeof(u64) * (DMAXG + 8)));
   gWide = g->D > 64; gEB = gWide ? 24 : 16;
   gPoolCap = poolCap;
   CR(cudaMalloc(&dPool, sizeof(Summ) * poolCap));
