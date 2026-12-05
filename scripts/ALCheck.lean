@@ -30,10 +30,15 @@ found on `LEAN_PATH`, as for `leanchecker`). Used by `scripts/al_replay.sh`; for
    own module is audited by its own run (the driver checks that every generated import is audited).
    For any other imported constant (the library, Mathlib, core) the axiom list that Lean stored in
    that module's olean (`Lean.exportedAxiomsExt`, computed when the library was built locally) is
-   used. Every axiom found must be `propext`, `Classical.choice` or `Quot.sound`. The axiom lists
-   that Lean stores in the generated oleans themselves are never read.
+   used, and only the list stored by the module that defines the constant (a generated olean
+   could store an entry such as `sorryAx ↦ []` for a constant of another module). An imported
+   axiom counts as itself (at the exported level: unless its own module's list says it is a
+   theorem exported as an axiom, see `checkModule`). Every axiom found must be `propext`,
+   `Classical.choice` or `Quot.sound`. The axiom lists that Lean stores in the generated oleans
+   themselves are never used.
 
-Output: one line per module, `OK <module> consts=<n> replay=<yes|no> imports=<generated imports>`
+Output: one line per module, `OK <module> consts=<n> replay=<yes|no> imports=<generated imports>
+axioms=<axioms found>`
 or `FAIL <module>: <reason>`; the exit status is 0 only if every module passed. Trusted: the Lean
 toolchain (olean reader, kernel), the oleans of the library and its dependencies (the axiom lists
 of step 5 included), and the driver's bookkeeping (which modules to check, the generated-import
@@ -60,19 +65,24 @@ def valueOf : ConstantInfo → Option Expr
   | .defnInfo v => some v.value | .thmInfo v => some v.value | .opaqueInfo v => some v.value
   | _ => none
 
-/-- The axiom lists stored by `Lean.exportedAxiomsExt` in the imported modules (step 5). -/
+/-- The axiom lists stored by `Lean.exportedAxiomsExt` in the imported modules (step 5). An entry
+counts only if the module that stores it is the module that defines the constant (as in
+`ExportedAxiomsState.find?`): otherwise an imported olean (e.g. a generated one) could store a list
+for a constant of another module, such as `sorryAx ↦ []`, and override that module's list. -/
 unsafe def storedAxioms (env : Environment) : Std.HashMap Name (Array Name) := Id.run do
   let mut m : Std.HashMap Name (Array Name) := {}
-  for data in env.header.moduleData do
+  for data in env.header.moduleData, i in [0:env.header.moduleData.size] do
     for (ext, es) in data.entries do
       -- the extension's (private) name in Lean/Util/CollectAxioms.lean
       if toString ext == "_private.Lean.Util.CollectAxioms.0.Lean.exportedAxiomsExt" then
         for e in es do
           let (n, axs) : Name × Array Name := unsafeCast e
-          m := m.insert n axs
+          if (env.getModuleIdxFor? n).map (·.toNat) == some i then
+            m := m.insert n axs
   return m
 
-unsafe def checkModule (o : Opts) (module : Name) : CheckM (Nat × Bool × Array String) := do
+unsafe def checkModule (o : Opts) (module : Name) :
+    CheckM (Nat × Bool × Array String × Array String) := do
   let mFile ← findOLean module
   unless ← mFile.pathExists do throw s!"{mFile} does not exist"
   let sFile := OLeanLevel.server.adjustFileName mFile
@@ -148,20 +158,30 @@ unsafe def checkModule (o : Opts) (module : Name) : CheckM (Nat × Bool × Array
     if o.gen.isPrefixOf mod && !o.gen.isAnonymous then
       genImports := genImports.insert mod
       continue
+    -- an imported axiom is reported as itself (an axiom either in the environment or in the data
+    -- of the module that defines the name). Imports loaded at the private level (classic form, as
+    -- `leanchecker`): the kind is the real one, whatever any stored list says. At the exported
+    -- level, a theorem of a `module` is an axiom of the same type (Lean exports a theorem as an
+    -- axiom), and Lean stored for it the axioms of its proof, while the list it stores for a real
+    -- axiom `a` is `[a]` (`CollectAxioms.collect`): there, an axiom whose own module's list (see
+    -- `storedAxioms`) does not contain itself is such a theorem, and that list counts.
+    let isAxKind := (kenv.find? n matches some (.axiomInfo _)) ||
+      env.header.moduleData[idx.toNat]!.constants.any (fun c => c.name == n && c matches .axiomInfo _)
+    let isAx := isAxKind &&
+      (level == .private || match stored[n]? with | some axs => axs.contains n | none => true)
+    if isAx then
+      axioms := axioms.insert n
+      continue
     match stored[n]? with
     | some axs => for a in axs do axioms := axioms.insert a
-    | none =>
-      -- the stored lists cover the exported constants of a module; anything else must be one
-      -- of the core axioms (core oleans list them too) or is an error
-      match kenv.find? n with
-      | some (.axiomInfo _) => axioms := axioms.insert n
-      | _ => throw s!"{n} (module {mod}): no stored axiom list"
+    | none => throw s!"{n} (module {mod}): no stored axiom list"
   let bad := axioms.toList.filter (!o.allowed.contains ·)
   unless bad.isEmpty do throw s!"uses the axioms {bad}"
   let imps := prv.imports.filter (o.gen.isPrefixOf ·.module) |>.map (·.module)
   for m in genImports.toList do
     unless imps.contains m do throw s!"uses constants of {m}, which it does not import"
-  return (prv.constants.size, o.replay, imps.map toString)
+  return (prv.constants.size, o.replay, imps.map toString,
+    (axioms.toList.map toString).toArray.qsort (· < ·))
 
 def parseLevel : String → Option OLeanLevel
   | "exported" => some .exported | "server" => some .server | "private" => some .private
@@ -188,9 +208,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   for m in mods do
     let r ← (checkModule o m.toName).run.toBaseIO
     match r with
-    | .ok (.ok (n, rp, imps)) =>
+    | .ok (.ok (n, rp, imps, axs)) =>
       IO.println s!"OK {m} consts={n} replay={if rp then "yes" else "no"} \
-        imports={",".intercalate imps.toList}"
+        imports={",".intercalate imps.toList} axioms={",".intercalate axs.toList}"
     | .ok (.error e) => IO.println s!"FAIL {m}: {e}"; ok := false
     | .error e => IO.println s!"FAIL {m}: {e}"; ok := false
   return if ok then 0 else 1

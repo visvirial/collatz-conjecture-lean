@@ -19,7 +19,8 @@
 # assembly used. AL_REQUIRE_SUMS=1 also requires every part of every K module to be listed.
 #   K: `leanchecker ALGen.TAG.Kxxxxx` (one process per module; replays the private part against the
 #      imports loaded in full), then `alcheck` (scripts/ALCheck.lean: the three parts, consistency
-#      of the exported part with the private one, declaration kinds, axiom audit), 32 per process;
+#      of the exported part with the private one, declaration kinds, axiom audit), 8 per process
+#      (AL_ALCHECK_BATCH);
 #   A: the same for the assembly modules, one process each;
 #   F: Final and the claim check: `alcheck --replay` (the imports loaded as a `module` compile loads
 #      them: the exported parts of the A modules, no K olean), plus stock `leanchecker` on Final in
@@ -39,7 +40,9 @@
 # generated olean (K, A, Final, claim check), including the axiom lists Lean stores in them. Note
 # that `#print axioms`, so the `#guard_msgs` audits of Final and the claim check, reads those stored
 # lists for imported declarations (in classic form too): a chunk olean whose proof uses `sorry` and
-# whose stored list omits `sorryAx` passes `leanchecker` and Final's audit; `alcheck` rejects it.
+# whose stored list omits `sorryAx` passes `leanchecker` and Final's audit; `alcheck` rejects it,
+# also when a generated olean stores a list for a constant of another module (`sorryAx ↦ []`):
+# alcheck uses only the list stored by the module that defines the constant.
 set -euo pipefail
 GEN=$1; TAG=$2; OUT=$3; JOBS=$4; WHAT=${5:-ALL}
 LIST=$GEN/ALGen/$TAG/modules.txt
@@ -117,7 +120,10 @@ stage() {  # stage NAME REGEX BATCH: leanchecker per module, then alcheck in bat
   echo "$1: alcheck on $(wc -l < "$R/todo.txt") modules"
   xargs -r -P "$JOBS" -n "$3" bash -c 'ac "$@"' _ < "$R/todo.txt"
 }
-if [ "$WHAT" = K ] || [ "$WHAT" = ALL ]; then stage K "\.K[0-9]+$" 32; fi
+# K modules per alcheck process (AL_ALCHECK_BATCH, default 8): a process never frees the oleans it
+# has read, and loads the imports again for every module (classic form, 28/59: about 0.4 GB more per
+# K module, so 3 GB for 8)
+if [ "$WHAT" = K ] || [ "$WHAT" = ALL ]; then stage K "\.K[0-9]+$" "${AL_ALCHECK_BATCH:-8}"; fi
 if [ "$WHAT" = A ] || [ "$WHAT" = ALL ]; then stage A "\.A[0-9]+$" 1; fi
 if [ "$WHAT" = F ] || [ "$WHAT" = ALL ]; then
   if [ "$FORM" = classic ] || [ "${AL_FINAL_LEANCHECKER:-0}" = 1 ]; then
