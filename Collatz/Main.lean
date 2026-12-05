@@ -1,4 +1,9 @@
-import Collatz.Verify
+module
+
+public import Collatz.Verify
+
+@[expose] public section
+
 
 /-!
 # Main reduction theorem

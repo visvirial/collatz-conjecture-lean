@@ -1,4 +1,9 @@
-import Collatz.Descent
+module
+
+public import Collatz.Descent
+
+@[expose] public section
+
 
 /-!
 # Residue-class descent certificates (Terras-style)

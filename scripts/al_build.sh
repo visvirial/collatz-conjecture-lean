@@ -14,6 +14,15 @@
 #   ALL: both. JOBS lean processes run in parallel (each up to ~4 GB).
 # The shard assignment adds AL_MODCOST (default 1000000) to the estimated steps of every module, its
 # fixed cost (checkers 3 and 4 use a smaller value, as al.yml).
+#
+# Module form (gen_al.py --form module, the default; detected from the `module` header of each
+# generated file): `lean -o M.olean` also writes M.olean.server, M.olean.private (the proofs),
+# M.ir and M.ir.sig; all five must be present after a compile. A generated module that imports
+# generated modules (A, Final, the claim check) is compiled with `lean --setup` naming only the
+# exported part M'.olean of each generated import, so the assembly never reads the private part of
+# a chunk olean (an assembly job only needs the K*.olean files; the other parts are kept for the
+# kernel replay, scripts/al_replay.sh). Final and the claim check load no chunk olean at all (the
+# assembly modules import them privately).
 set -euo pipefail
 GEN=$1; TAG=$2; OUT=$3; JOBS=$4; WHAT=${5:-ALL}; SHARD=${6:-0}; NSH=${7:-1}; MC=${AL_MODCOST:-1000000}
 LIST=$GEN/ALGen/$TAG/modules.txt
@@ -21,12 +30,35 @@ mkdir -p "$OUT/ALGen/$TAG"
 # AL_LEAN_PATH (e.g. a directory holding Collatz/LSA/V2.olean or Basic.olean) avoids `lake env` for the
 # Mathlib-free chunk modules; the assembly needs the full library path from `lake env`.
 if [ -n "${AL_LEAN_PATH:-}" ]; then export LEAN_PATH="$AL_LEAN_PATH:$OUT"
-else export LEAN_PATH="$(lake env printenv LEAN_PATH):$OUT"; fi
+else export LEAN_PATH="$(env -u LEAN_PATH lake env printenv LEAN_PATH):$OUT"; fi
 src() { echo "$GEN/$(echo "$1" | tr . /).lean"; }
 obj() { echo "$OUT/$(echo "$1" | tr . /).olean"; }
-export -f src obj; export GEN OUT
-comp() { lean -R "$GEN" -o "$(obj "$1")" "$(src "$1")" > "$(obj "$1").log" 2>&1 || { cat "$(obj "$1").log"; echo "FAILED $1"; return 1; }; }
-export -f comp
+export -f src obj; export GEN OUT LIST
+PARTS=".olean .olean.server .olean.private .ir .ir.sig"
+export PARTS
+# the files of a compiled module: all five parts in module form, the .olean in classic form
+done_ok() { local o; o=$(obj "$1"); if [ "$(head -n1 "$(src "$1")")" = module ]; then
+  for e in $PARTS; do test -s "${o%.olean}$e" || return 1; done; else test -s "$o"; fi; }
+# --setup file of a module-form file: the exported .olean of each generated (ALGen.*) import
+setup() { local f=$1 o; shift; o=$f; printf '{"name": "%s", "isModule": true, "importArts": {' "$f"
+  local sep=""; for i in "$@"; do case $i in ALGen.*)
+    printf '%s"%s": [["%s"]]' "$sep" "$i" "$(realpath "$(obj "$i")")"; sep=", ";; esac; done; echo '}, "dynlibs": [], "plugins": [], "options": {}}'; }
+comp() {
+  local o; o=$(obj "$1")
+  if [ "$(head -n1 "$(src "$1")")" = module ] && grep -q "^import ALGen\." "$(src "$1")"; then
+    setup "$1" $(grep "^$1 " "$LIST" | cut -d' ' -f3-) > "$o.setup.json"
+    lean -R "$GEN" --setup "$o.setup.json" -o "$o" "$(src "$1")" > "$o.log" 2>&1
+  else lean -R "$GEN" -o "$o" "$(src "$1")" > "$o.log" 2>&1; fi \
+    || { cat "$o.log"; echo "FAILED $1"; return 1; }
+  done_ok "$1" || { echo "FAILED $1: missing olean parts"; return 1; }
+}
+export -f comp done_ok setup
+# module form: the library modules the generated files import must be modules themselves (a new
+# checker's files are converted by scripts/lean_modularize.py)
+if [ "$(head -n1 "$GEN/ALGen/$TAG/Final.lean")" = module ]; then
+  python3 scripts/lean_modularize.py --check $(awk '{for (i = 3; i <= NF; i++) if ($i !~ /^ALGen\./) print $i}' "$LIST" | sort -u) \
+    || { echo "module form: convert these library files first (scripts/lean_modularize.py)"; exit 1; }
+fi
 if [ "$WHAT" = K ] || [ "$WHAT" = ALL ]; then
   # longest-processing-time assignment of the K modules to NSH shards (deterministic)
   grep -E '^[^ ]*\.K[0-9]+ ' "$LIST" | sort -k2,2nr -k1,1 | awk -v n="$NSH" -v s="$SHARD" -v mc="$MC" '
@@ -34,7 +66,7 @@ if [ "$WHAT" = K ] || [ "$WHAT" = ALL ]; then
       load[best] += $2 + mc; if (best == s) print $1 }' > "$OUT/mine-$TAG.txt"
   echo "$(wc -l < "$OUT/mine-$TAG.txt") chunk modules"
   xargs -P "$JOBS" -I{} bash -c 'comp {}' < "$OUT/mine-$TAG.txt" || { echo "chunk modules failed"; exit 1; }
-  while read -r m; do test -s "$(obj "$m")"; done < "$OUT/mine-$TAG.txt"
+  while read -r m; do done_ok "$m" || { echo "incomplete $m"; exit 1; }; done < "$OUT/mine-$TAG.txt"
 fi
 if [ "$WHAT" = A1 ]; then
   # longest-processing-time assignment of the bottom assembly modules to NSH shards (deterministic)
@@ -46,14 +78,14 @@ if [ "$WHAT" = A1 ]; then
   while read -r m w imps; do for i in $imps; do case $i in ALGen.*)
     test -s "$(obj "$i")" || { echo "missing $i"; exit 1; };; esac; done; done < "$OUT/mineA-$TAG.txt"
   cut -d' ' -f1 "$OUT/mineA-$TAG.txt" | xargs -P "$JOBS" -I{} bash -c 'comp {}' || { echo "assembly modules failed"; exit 1; }
-  cut -d' ' -f1 "$OUT/mineA-$TAG.txt" | while read -r m; do test -s "$(obj "$m")"; done
+  cut -d' ' -f1 "$OUT/mineA-$TAG.txt" | while read -r m; do done_ok "$m" || { echo "incomplete $m"; exit 1; }; done
 fi
 if [ "$WHAT" = A ] || [ "$WHAT" = ALL ]; then
   grep -E '^[^ ]*\.K[0-9]+ ' "$LIST" | while read -r m _; do
     test -s "$(obj "$m")" || { echo "missing $m"; exit 1; }; done
   # assembly modules level by level: a module is ready when all its imports are compiled
   grep -vE '^[^ ]*\.K[0-9]+ ' "$LIST" | while read -r m rest; do
-    test -s "$(obj "$m")" || echo "$m $rest"; done > "$OUT/asm-$TAG.txt"
+    done_ok "$m" || echo "$m $rest"; done > "$OUT/asm-$TAG.txt"
   echo "$(wc -l < "$OUT/asm-$TAG.txt") assembly modules to build"
   while [ -s "$OUT/asm-$TAG.txt" ]; do
     : > "$OUT/ready-$TAG.txt"; : > "$OUT/rest-$TAG.txt"
@@ -72,11 +104,21 @@ if [ "$WHAT" = A ] || [ "$WHAT" = ALL ]; then
   P=${TAG#T}; Q=${P#*_}; P=${P%_*}
   if grep -q "^def paperNum_${P}_${Q} " Collatz/LSA/Claims.lean; then
     C=$OUT/ClaimCheck_$TAG.lean
-    cat > "$C" <<EOF
+    if [ "$(head -n1 "$(src "ALGen.$TAG.Final")")" = module ]; then
+      # module form: Final imported privately (only the proof uses it), the claim publicly
+      setup ClaimCheck_$TAG "ALGen.$TAG.Final" > "$C.setup.json"
+      LC=(--setup "$C.setup.json" -o "$OUT/ClaimCheck_$TAG.olean"); HDR="module
+
 import ALGen.$TAG.Final
+public import Collatz.LSA.Claims
+
+public theorem claim_check"
+    else LC=(); HDR="import ALGen.$TAG.Final
 import Collatz.LSA.Claims
 
-theorem claim_check : Collatz.LSA.Claims.paperNum_${P}_${Q} :=
+theorem claim_check"; fi
+    cat > "$C" <<EOF
+$HDR : Collatz.LSA.Claims.paperNum_${P}_${Q} :=
   Collatz.LSA.long_stopping_AL_${P}_${Q}_paper_num
 
 /--
@@ -85,7 +127,7 @@ info: 'claim_check' depends on axioms: [propext, Classical.choice, Quot.sound]
 #guard_msgs in
 #print axioms claim_check
 EOF
-    lean "$C" > "$C.log" 2>&1 || { cat "$C.log"; echo "claim check for $TAG FAILED"; exit 1; }
+    lean "${LC[@]}" "$C" > "$C.log" 2>&1 || { cat "$C.log"; echo "claim check for $TAG FAILED"; exit 1; }
     echo "claim check for $TAG passed: long_stopping_AL_${P}_${Q}_paper_num proves Claims.paperNum_${P}_${Q} (axiom audit included)"
   else
     echo "no hand-written claim for $TAG in Collatz/LSA/Claims.lean"

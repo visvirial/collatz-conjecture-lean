@@ -17,6 +17,12 @@ name = "CollatzTest"
 name = "collatz"
 root = "Main"
 
+# checks of generated AL oleans for scripts/al_replay.sh (module parts, consistency, axiom audit)
+[[lean_exe]]
+name = "alcheck"
+srcDir = "scripts"
+root = "ALCheck"
+
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"

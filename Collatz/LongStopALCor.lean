@@ -1,5 +1,10 @@
-import Collatz.LongStopAL
-import Collatz.LSA.Claims
+module
+
+public import Collatz.LongStopAL
+public import Collatz.LSA.Claims
+
+@[expose] public section
+
 
 /-!
 # The Applegate–Lagarias lower bound in the paper's form

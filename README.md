@@ -276,6 +276,18 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   runs of 4/9, 28/59, 14/29, 15/31, 31/64, 20/41, 22/45 and 24/49 were replayed outside GitHub with `leanchecker`
   (152 566 `K` and 1 218 `A` modules, all passed, and the claim checks). Details, hashes and the trust
   statement are in `data/al/PROVENANCE.md`.
+  The generated files are now Lean `module`s (`gen_al.py --form module`, the default; `--form
+  classic` writes the earlier files byte for byte), and so are the 22 library files they import
+  (converted by `scripts/lean_modularize.py`). An assembly module imports its chunk modules
+  privately, so `Final` and the claim check load no chunk olean at all; the assembly jobs download
+  only the exported part `K*.olean` of each chunk olean, and the proofs (`.olean.private`) are kept
+  as separate artifacts for the replay. `scripts/al_replay.sh` replays a check module by module with
+  `leanchecker` and `alcheck` (`scripts/ALCheck.lean`, `lake build alcheck`): it refuses unless all
+  three olean parts of every module are present (`leanchecker` passes a module whose private part is
+  missing without checking any proof), checks that each exported part is a weakening of its private
+  part, replays `Final` against the exported parts, and audits the axioms from the proof terms
+  themselves, since Lean's `#print axioms` (and so the `#guard_msgs` audit in `Final`) reads the
+  axiom lists stored in the imported oleans.
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
   it about 2.8 times faster with about 35% less memory. `gen_al.py` and `al.yml` use it by

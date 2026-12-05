@@ -1,4 +1,9 @@
-import Collatz.Basic
+module
+
+public import Collatz.Basic
+
+@[expose] public section
+
 
 /-!
 # Reduction to descent

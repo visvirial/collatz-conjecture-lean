@@ -1,3 +1,8 @@
+module
+
+
+@[expose] public section
+
 /-!
 # Computational definitions (no Mathlib)
 

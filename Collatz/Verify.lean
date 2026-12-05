@@ -1,4 +1,9 @@
-import Collatz.Residue
+module
+
+public import Collatz.Residue
+
+@[expose] public section
+
 
 /-!
 # Finite verification

@@ -408,6 +408,34 @@ was tested to reject a wrong constant and a `sorry`.
    to the chunk theorems; on `28/59` the `K` oleans shrank from 390 MB to 166 MB and the `A`
    oleans from 374 MB to 18 MB, at about 19% more kernel time. With it the `14/29` assembly runs
    on a runner (run 46343478655).
+5. **Module form.** `gen_al.py --form module` (the default; `--form classic` writes the earlier
+   files byte for byte, and `AL_FORM` in `al.yml` selects the form) writes every generated file as
+   a Lean `module`: library imports are `public`, the generated modules are imported privately, and
+   the theorems are public, so a statement is in the exported part `M.olean` and its proof only in
+   `M.olean.private`. Its library closure (22 files, from `Collatz.Defs` to `Collatz.LongStopALCor`)
+   was converted mechanically by `scripts/lean_modularize.py` (`module`, `public import`, the whole
+   file in `@[expose] public section`). An `A` module imports its `K` modules privately, so `Final`,
+   which imports the `A` modules, and the claim check open no `K` olean at all; Lean still reports
+   the axioms of the `K` proofs, from the axiom lists it stores per declaration in each olean. A
+   chunk job uploads the exported `K*.olean` with its marker (`v4m …`) and `sums-<shard>.txt`
+   (sha256 of all parts) as `al-<shard>`, and `.olean.server`, `.olean.private`, `.ir`, `.ir.sig` as
+   `alx-<shard>`; the assembly jobs download only `al-*`, check the hashes and compile every `A`
+   module, `Final` and the claim check with `lean --setup` naming only the exported part of each
+   generated import (`scripts/al_build.sh`). The replay (`scripts/al_replay.sh`) needs all parts:
+   it refuses unless every module has `.olean`, `.olean.server` and `.olean.private` and the hashes
+   match, runs `leanchecker` on every `K` and `A` module, and `alcheck` (`scripts/ALCheck.lean`) on
+   every module: the exported part must be a weakening of the private part (a theorem exported as
+   an axiom of the same type, everything else identical), the private part may hold only safe
+   theorems and definitions, `Final` and the claim check are replayed against the exported parts of
+   their imports, and the axioms are collected from the proof terms (stopping at other generated
+   modules, which are audited themselves; library constants use the lists stored by the local
+   build). Lean's `#print axioms`, and so the `#guard_msgs` audits, read the axiom lists stored in
+   the imported oleans in classic form too: a chunk olean with a `sorry` proof whose stored list
+   omits `sorryAx` passed `leanchecker` and the audits of `Final` in a test, and `alcheck` rejected
+   it. On `28/59` (one process at a time, local machine) the module form compiled `Final` in 1.8 s
+   with 4.6 GB peak memory instead of 2.3 s and 7.4 GB, the `A` modules with 4.6–4.8 GB instead of
+   7.2–7.4 GB; `Final` opened no `K` olean, and the assembly read 17.6 MB of exported `K` oleans
+   instead of 166 MB (the private parts are 143 MB).
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.

@@ -1,5 +1,10 @@
-import Collatz.LongStopAL
-import Collatz.LSA.V2
+module
+
+public import Collatz.LongStopAL
+public import Collatz.LSA.V2
+
+@[expose] public section
+
 
 /-!
 # Soundness of the version 2 kernel search (`Collatz/LSA/V2.lean`)

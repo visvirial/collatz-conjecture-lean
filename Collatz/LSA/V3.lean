@@ -1,4 +1,9 @@
-import Collatz.LSA.V2
+module
+
+public import Collatz.LSA.V2
+
+@[expose] public section
+
 
 /-!
 # Applegate–Lagarias tree search in the kernel, version 3: certificate checking (no Mathlib)

@@ -23,9 +23,19 @@ Output (under OUT/ALGen/<tag>/, module prefix ALGen.<tag>):
 The generation is deterministic. Hints only steer the kernel search: a wrong hint makes a
 `decide +kernel` fail, never succeed (Collatz.LSA.chunk_sound holds for all hints).
 
-usage: gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
-       gen_al.py --checker 3|4 [--group N] [--costs COSTS] [--cert CERT]
+usage: gen_al.py [--form module|classic] [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]
+       gen_al.py [--form module|classic] --checker 3|4 [--group N] [--costs COSTS] [--cert CERT]
                  [--only LIST | --leaves LIST] [--partial] TREE P Q OUT TAG [BUDGET] [FANIN]
+
+--form module (the default) writes every generated file as a Lean `module` (module system): the
+library modules are `public import`ed, the generated modules are imported privately (plain
+`import`), and the declarations are public (`public section`), so their statements are exported and
+their proofs stay in the private part (`.olean.private`) of the olean. An assembly module imports
+its chunk modules privately, so Final, which imports the assembly modules, loads no chunk olean at
+all; it still sees the axioms of the chunk proofs (Lean stores the axioms of every exported
+declaration in the olean). The library closure must be in module form
+(scripts/lean_modularize.py). --form classic writes the files of earlier versions of this script
+(plain `import`, no module system), byte for byte.
 
 --checker 2 (the default) emits `V2.chunk` theorems (Collatz/LSA/V2.lean, soundness in
 Collatz/LongStopAL2.lean): the same search, about 2.8 times faster in the kernel. --checker 1 emits
@@ -269,9 +279,9 @@ def read_list(path):
 def main():
     argv = sys.argv[1:]
     checker, certf, partial, costf, onlyf, leavesf = 2, None, False, None, None, None
-    group = GROUP4
+    group, form = GROUP4, "module"
     while argv[:1] in (["--checker"], ["--cert"], ["--partial"], ["--costs"], ["--only"],
-                       ["--leaves"], ["--group"]):
+                       ["--leaves"], ["--group"], ["--form"]):
         if argv[0] == "--partial":
             partial = True
             argv = argv[1:]
@@ -286,11 +296,16 @@ def main():
             onlyf = argv[1]
         elif argv[0] == "--group":
             group = int(argv[1])
+        elif argv[0] == "--form":
+            form = argv[1]
         else:
             leavesf = argv[1]
         argv = argv[2:]
     if checker not in (1, 2, 3, 4):
         sys.exit("--checker must be 1, 2, 3 or 4")
+    if form not in ("module", "classic"):
+        sys.exit("--form must be module or classic")
+    modsys = form == "module"
     c3 = checker in (3, 4)  # certificate checkers (4: checker 3 with compact statements)
     if not c3 and (certf or costf or onlyf or leavesf or partial):
         sys.exit("--cert, --costs, --only, --leaves and --partial are only used with --checker 3, 4")
@@ -396,8 +411,19 @@ def main():
     pre = f"ALGen.{tag}"
     d = os.path.join(out, "ALGen", tag)
     os.makedirs(d, exist_ok=True)
-    head = ("set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n"
-            "set_option Elab.async false\nset_option linter.all false\n\nnamespace Collatz.LSA\n\n")
+    opts = ("set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n"
+            "set_option Elab.async false\nset_option linter.all false\n\n")
+    head = opts + ("public section\n\n" if modsys else "") + "namespace Collatz.LSA\n\n"
+    tail = "end Collatz.LSA\n" + ("\nend\n" if modsys else "")
+
+    def import_lines(lib, gen):
+        """The import lines of a generated file: the library modules `lib` (public in a module,
+        their declarations appear in the statements) and the generated modules `gen` (private in a
+        module: only the proofs use them, so importers of this file do not load them)."""
+        if not modsys:
+            return "".join(f"import {x}\n" for x in lib + gen)
+        return ("module\n\n" + "".join(f"public import {x}\n" for x in lib)
+                + "".join(f"import {x}\n" for x in gen))
     listing = []
 
     def name(v):
@@ -510,7 +536,7 @@ def main():
             continue
         kname = f"{pre}.{mn}"
         with open(os.path.join(d, mn + ".lean"), "w") as f:
-            f.write(f"import {kmod}\n\n" + head)
+            f.write(import_lines([kmod], []) + "\n" + head)
             for b in mod:
                 if checker == 4:  # one theorem per unit (subtree) of the block
                     for u in units(b):
@@ -536,7 +562,7 @@ def main():
                         f.write(f"theorem k_{m}_{r} : {kpre}chunk {P} {Q} {F} {ds[0]} [{js}] [{ts}] = true := by\n"
                                 f"  decide +kernel\n")
                 kof[b] = kname
-            f.write("end Collatz.LSA\n")
+            f.write(tail)
         listing.append((f"{pre}.{mn}", sum(W(b) for b in mod), [kmod]))
     if want is not None:
         print(f"{len(listing)} chunk modules written", file=sys.stderr)
@@ -647,13 +673,13 @@ def main():
                 stack.append((x, True))
                 stack.extend((c, False) for c in reversed(children(x)))
         with open(os.path.join(d, mn + ".lean"), "w") as f:
-            f.write(f"import {smod}\n" + "".join(f"import {x}\n" for x in imports) + "\n" + head)
+            f.write(import_lines([smod], imports) + "\n" + head)
             if checker == 4:
                 emit_region4(f, v, nodes)
             else:
                 for x in nodes:
                     (emit_leaf if x in aleaf else emit_split)(f, x)
-            f.write("end Collatz.LSA\n")
+            f.write(tail)
         hname = f"{pre}.{mn}"  # one string per module, not per class
         for x in nodes:
             home[x] = hname
@@ -729,7 +755,11 @@ info: 'Collatz.LSA.{x}' depends on axioms: [propext, Classical.choice, Quot.soun
             emit_split(buf, x)
     top_src = buf.getvalue()
     with open(os.path.join(d, "Final.lean"), "w") as f:
-        f.write("".join(f"import {x}\n" for x in fin + ["Collatz.LongStopALCor"]))
+        if modsys:  # the generated modules privately, the library publicly (as in `import_lines`)
+            f.write(import_lines([x for x in fin + ["Collatz.LongStopALCor"] if not x.startswith(pre + ".")],
+                            [x for x in fin if x.startswith(pre + ".")]) + "\npublic section\n")
+        else:
+            f.write("".join(f"import {x}\n" for x in fin + ["Collatz.LongStopALCor"]))
         f.write(f"""
 namespace Collatz.LSA
 {top_src}
@@ -742,8 +772,7 @@ theorem long_stopping_AL_{P}_{Q} (N : ℕ) : ∃ n L, N ≤ L ∧ 1 ≤ n ∧ ks
   long_stopping_AL (units_of_covered c_1_1 c_1_2) N
 {paper}
 end Collatz.LSA
-
-/--
+{tail[len("end Collatz.LSA"):]}/--
 info: 'Collatz.LSA.long_stopping_AL_{P}_{Q}' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in

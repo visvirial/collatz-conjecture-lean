@@ -1,4 +1,9 @@
-import Collatz.StoppingTime
+module
+
+public import Collatz.StoppingTime
+
+@[expose] public section
+
 
 /-!
 # Integers with long finite stopping times (Applegate-Lagarias method)

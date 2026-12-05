@@ -1,3 +1,8 @@
+module
+
+
+@[expose] public section
+
 /-!
 # Applegate–Lagarias tree search in the kernel (no Mathlib)
 

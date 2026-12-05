@@ -1,5 +1,10 @@
-import Collatz.LongStopAL3
-import Collatz.LSA.V4
+module
+
+public import Collatz.LongStopAL3
+public import Collatz.LSA.V4
+
+@[expose] public section
+
 
 /-!
 # Soundness of the version 4 kernel check (`Collatz/LSA/V4.lean`)
