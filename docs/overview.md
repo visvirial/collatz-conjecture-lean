@@ -546,6 +546,76 @@ full `20/41` tree (`γ ≈ 6.35976`) needed more than its sample: `D = 65`, `Tbi
 failing leaves, `D = 67`, `Tbig = 300` none (4 308 246 leaves, `1.53·10^11` kernel steps, about
 1 h on the RTX 3080; committed as `data/al/tree-20-41.txt.xz` and checked in run 46384851014, 7.3).
 
+### 7.5 Amano's ratio-1/2 search on a GPU
+
+`scripts/amano_gpu/` is a CUDA re-implementation of `make_cert.c` by Amano (2021 preprint; sources at `gitlab.com/KazAmano/collatz`), the search behind
+`σ∞(n) ≥ 6.9521 ln n` for infinitely many `n` (ratio `1/2`). For every one of the 2 563 281 open
+classes at level 15 (`l15.txt`), it searches the same pruned inverse trees and prints the same lines
+as `make_cert.c`:
+- the per-class `F` lines: the number of critical paths, the maximal level, and the counts per level;
+- the final sum;
+- in verbose mode, every certificate line.
+
+Each item `(s0, l0)` of Amano's queue is a pure function of `(s0, l0)`. The GPU runs a stackless
+depth-first search per item, with the `(2s-1)/3` child first and the smallest accepting depth kept.
+This picks the same critical path as `make_cert`'s breadth-first search. Values are held as
+`q·3^39 + r` in two 64-bit words, which cannot wrap for levels up to 37. Results are merged with
+integer `atomicMin` and order-preserving compactions, so the output does not depend on batch sizes
+or work splitting. Design, files and knobs: `scripts/amano_gpu/README.md`.
+
+Validation: all comparisons were against the unmodified `make_cert.c`, and none differed.
+- `F` lines and sum: about 9 000 roots in ranges and dense, random and heavy samples, under
+  several batch and split settings.
+- Verbose output: about 19 million certificate lines.
+- Item mode: 7 484 items at levels 15–37, including the largest `s0` at every level.
+
+Amano's pruning tables `ex6/10/14/16.txt` were produced by `gen_ex.c`, a C port of `make_ex.py`.
+It reproduces the Python output byte for byte on all of X = 6, 8, 10 and 14 and on the first
+5.3M lines of X = 16. Tables only speed up the search: on sampled roots, the verbose output was the
+same with all tables and the mod-27 rule switched off.
+
+Full run (2026-12-05): four rented RTX 3090 (Vast.ai) from about 07:50 to 20:06 JST, joined at 09:34 by
+the RTX 3080 of a local machine; 626 blocks of 4096 classes. The rented GPU time was about 48
+GPU-hours, of which about 10 were idle because of a bug in the block dispatcher; about 12.5 USD in
+all.
+- Every one of the 2 563 281 classes was certified.
+- Total: 19 065 883 794 critical paths (levels 1–14 of the tree above level 15 included), equal
+  to the 19 065 883 794 of Amano's paper.
+- Maximal level: 37 (186 critical paths, the deepest below root 950004 of `l15.txt`).
+- Counts per level: equal to Table 2 of the paper at every level 15–37
+  (`scripts/amano_gpu/check_full.py`, `RESULT OK`).
+- The 626 block outputs (`F` lines only, 38 MB compressed, with the check output and the run
+  scripts) are the asset `amano-full-F.tar.xz` of the release `al-evidence-2026-12-01` (sha256
+  `021a2bec14c6651eb7a1e8c0555142e44452cb27101c0f01eb32a08c2697805c`).
+
+For comparison, `make_cert` on the same kind of machine needs about 610 times as long per root as one
+GPU, about 0.6 CPU-years on a current desktop core. This matches the "about one CPU-year" of the paper.
+
+This reproduces Amano's computation; it is not a Lean proof. An Amano certificate line is a witness
+for `Covered 1 2 r (3^(l+1))`: its path from the terminal value reaches the class, with `k ≤ 2w` and
+`w ≤ l < l + 1`. The obstacle is size. The certificate has about 1.9·10^10 leaves, about 6000 times
+the 3.2M of the 15/31 tree. Even a compact path encoding is 40–75 GB, so it cannot go through the
+present `gen_al.py`/ALCover pipeline, in which `Final` imports every chunk.
+
+Amano's tree is our AL tree at ratio `1/2`. An item `(s0, l0)` of `make_cert` is the class
+`s0 mod 3^(l0+1)` of `al_vec`, and Amano's closing test is the AL `Covered` test at `P/Q = 1/2` with
+no pruning. Run exactly (`al_vec` with `PRUNE = 0`, `D = T = 30`) from the classes 1 and 2 mod 3, the
+AL closure closes 4, 0, 2, 4, 10, 28, 82, 242, 714, 2119, 6298, 18660, 54992, 159336, 453340 classes
+at levels 2–16, which is Table 2 for `l = 1..15`, and leaves open exactly the 2 563 281 classes of
+`l15.txt`. Below level 16 the certified class sets of 63 roots (up to 83 431 certificates each)
+and the `F` lines of 1 509 roots (1 500 random and the 9 heaviest, up to 902 153 certificates)
+are identical to `make_cert`.
+
+Cost of our own pipeline at `1/2` (estimated by running `al_vec`'s adaptive search below sampled
+level-16 classes and scaling to all 2 563 281; `D = 76`, `Tbig = 14`, no failure in the sample):
+about `1.1·10^16` stage-1 steps (10 times `24/49`), `6.6·10^12` kernel steps and `1.9·10^8`
+leaves (5 and 6 times `26/53`). The tree search would take about 4–5 GPU-days. The bottleneck is
+the Lean side: with the present checker and plain imports, `Final` would read about 260 GB of
+oleans. Lean's module system (assembly and `Final` import the chunk modules privately, so `Final`
+opens none of them) and a cheaper checker (one certificate bit stream per leaf, about 0.43 times
+the kernel time) are being prepared on a branch; with them the estimate is about 1 000–1 250
+runner-hours.
+
 ## 8. The 2-adic map
 
 `T` extends to `ℤ₂` by `T x = (x + par x (2x+1))/2`, and `Q x = ∑ par(T^i x) 2^i` reads the

@@ -619,6 +619,51 @@ compressed tree ($252$\,MB) is committed in four parts. A first run, 46574679970
 \code{gen_al.py} ran out of memory on the runner ($16$\,GB); commits \code{d18d4f7} and
 \code{78c3327} reduced its peak memory without changing the generated modules.
 
+\subsection{Amano's search on a GPU}\label{sec:amanogpu}
+\code{scripts/amano_gpu/} re-implements Amano's \code{make_cert.c}~\cite{Ama21} in CUDA. For each of
+the $2\,563\,281$ open classes at level $15$, it prints the same output as \code{make_cert.c}: the
+per-class lines with the number of critical paths, the maximal level and the counts per level; the
+final sum; and, in verbose mode, every certificate line. Each queue item $(s_0,l_0)$ of
+\code{make_cert.c} is a pure function of $(s_0,l_0)$. The GPU searches it depth-first without a
+stack, with the $(2s-1)/3$ child first and the smallest accepting depth kept. This selects the same
+critical path as Amano's breadth-first search. Values are stored as $q\cdot3^{39}+r$ in two 64-bit
+words, which cannot wrap for levels up to $37$. Results are merged with integer atomics and
+order-preserving compactions, so the output does not depend on batch sizes or on how the work is
+split.
+
+Every comparison with the unmodified \code{make_cert.c} was byte-identical:
+\begin{itemize}
+\item per-class lines and sums for about $9\,000$ classes in ranges and in dense, random and heavy
+  samples;
+\item about $19$ million verbose certificate lines;
+\item $7\,484$ single items at levels $15$--$37$.
+\end{itemize}
+On an RTX~3090 the program visits about $2\cdot10^{10}$ tree nodes per second. That is about $610$
+times one core of the test machine, and $15$ times all $64$ of its threads running
+\code{make_cert.c}.
+
+The full run (2026-12-05) used four rented RTX~3090 for about $12$\,h, joined later by a local
+RTX~3080; it cost about $12.5$\,USD. Every one of the $2\,563\,281$ classes was certified, the total
+is $19\,065\,883\,794$ critical paths as in~\cite{Ama21}, the maximal level is $37$, and the counts
+agree with Table~2 of~\cite{Ama21} at every level $15$--$37$. The $626$ block outputs ($38$\,MB
+compressed) are the asset \code{amano-full-F.tar.xz} of the release \code{al-evidence-2026-12-01}.
+
+This reproduces Amano's computation; it is not a formal proof. One certificate line gives a
+witness for \lean{Covered 1 2 r (3^(l+1))}, but the certificate has about $1.9\cdot10^{10}$ leaves,
+about $6000$ times the $15/31$ tree. Even compactly encoded, it takes $40$--$75$\,GB, beyond the
+present generation pipeline (Section~\ref{sec:gen}). 
+
+Amano's tree is our tree at ratio $1/2$: his item $(s_0,l_0)$ is our class $s_0\bmod3^{l_0+1}$, and
+his closing test is \lean{Covered} at $P/Q=1/2$ without pruning. Run exactly from the classes $1$
+and $2\bmod3$, \code{al_vec} closes exactly the classes of Table~2 at levels $2$--$16$ and leaves
+open exactly the $2\,563\,281$ classes of level $16$; below them, the certified class sets of $63$
+roots and the per-class lines of $1\,509$ roots agree with \code{make_cert.c}. Scaling a sample of
+our own adaptive search to all roots gives about $1.9\cdot10^8$ leaves and $6.6\cdot10^{12}$ kernel
+steps for $1/2$, $5$--$6$ times $26/53$. The limit is the Lean side: with plain imports
+\code{Final} would read about $260$\,GB of oleans, so a run at $1/2$ needs Lean's module system
+(the assembly imports the chunk modules privately and \code{Final} opens none of them) and a
+cheaper checker, both being prepared.
+
 \subsection{The trees}
 \begin{center}
 \footnotesize
