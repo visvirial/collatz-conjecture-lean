@@ -9,7 +9,14 @@ mkdir -p "out/ALGen/$TAG"
 if [ -n "${RUNS:-}" ]; then
   # out/dl: on the same disk as out/ALGen (out may be a link to /mnt)
   for id in $RUNS; do
-    gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'al-*' -D "out/dl/$id"
+    # artifact downloads fail now and then (HTTP 502, or 503 when the account's egress is over its
+    # limit): retry the whole run with a growing pause
+    for t in 1 2 3 4 5 6; do
+      rm -rf "out/dl/$id"
+      gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'al-*' -D "out/dl/$id" && break
+      [ "$t" = 6 ] && { echo "download of run $id failed 6 times"; exit 1; }
+      echo "download of run $id failed (try $t), retrying"; sleep $((t * 120))
+    done
   done
   find out/dl \( -name '*.olean' -o -name 'checker-*.txt' -o -name 'sums-*.txt' \) -exec mv -n -t "out/ALGen/$TAG" {} +
   rm -rf out/dl
@@ -46,10 +53,12 @@ if [ "${AL_FORM:-classic}" = module ]; then
   rm out/summed.txt out/unsummed.txt
   echo "the K oleans of all $SHARDS shards match their sums files (every K module listed)"
 fi
-# the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB
-# (checkers 4, 5: one class per block, so far less; the same bound is kept)
+# the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB.
+# Checkers 4 and 5 have one class per block, so far less: the 24/49 run (20 235 173 classes) uploaded
+# 537 MB of zipped A oleans (about 27 B per class); reserve 1 kB per class + 1 GiB.
 n=$(xz -dc data/al/tree-$P-$Q.txt.xz | grep -c '^[SL] ')
-need=$((n * 25 / 10 + 1048576)); avail=$(df -Pk "out/ALGen/$TAG/" | awk 'NR==2 {print $4}')
+if [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then need=$((n + 1048576)); else need=$((n * 25 / 10 + 1048576)); fi
+avail=$(df -Pk "out/ALGen/$TAG/" | awk 'NR==2 {print $4}')
 df -h / "out/ALGen/$TAG/"; du -sh "out/ALGen/$TAG/"
 echo "$n classes: need about $need KiB for the A oleans, $avail KiB available"
 [ "$avail" -ge "$need" ] || { echo "not enough disk space for the assembly"; exit 1; }
