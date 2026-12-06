@@ -384,32 +384,54 @@ was tested to reject a wrong constant and a `sorry`.
    budget checker asm_shards`, `checker` default `5`) regenerates the modules from the committed
    tree `data/al/tree-P-Q.txt.xz` and checks the `K` modules on parallel runners with
    `scripts/al_build.sh` (`lean -o`, four processes per runner). Its jobs stream the tree: `tree`
-   sorts it (`gen_al.py --sort`), `costs` (checkers 3–5; one job per 2·10^6 leaves, at most 64)
-   runs `al_cert` over ranges of the sorted leaves, `generate` runs `--plan` and uploads the
-   assembly (`gen`), `plan` (`modules.txt`, `Final.lean`) and the shard files in 16 artifacts
-   `sh-<shard mod 16>`, and each `chunks` job checks that its shard file holds exactly the modules
-   that the assignment gives it, computes the certificates of its leaves and writes its modules.
-   Modules are assigned to shards by a deterministic longest-processing-time rule on the
-   estimated steps plus `10^6` per module (`3·10^4` cost units for checkers 3–5). For checker 3 the
-   certificates of the whole tree are too large to pass around (about 3.6 GB of module text for
-   `15/31`): before the plan only the costs are computed (about 4 min on 4 threads for `15/31`),
-   and each chunk job builds `al_cert` again, computes the certificates of the leaves of its own
-   modules and writes these modules before computing its cache key (`al-v3-…`, over `V2.lean`,
-   `V3.lean` and the module sources). A run checks shards `first … first+count-1` of a fixed
-   partition (at most 256 jobs per run), so a large check is split over several runs; the shard
-   oleans are kept as artifacts for 30 days. The per-shard `actions/cache` entries only save
-   re-checking a shard; GitHub keeps at most 10 GB of caches per repository (the 16 shards of
-   `15/31` with checker 3 are about 9.1 GB), so they may be evicted, and the assembly never relies
-   on them. All runs of a split check must be dispatched from the same commit: Lean does not
-   re-check imported theorems, so a chunk olean checked against another version of the checker
-   would be trusted under this one. Each shard artifact therefore carries `checker-<shard>.txt`
-   (checker version and a hash of `lean-toolchain` and the checker sources), and the assembly stops
-   unless every shard has one equal to its own.
+   sorts it (`gen_al.py --sort`), `costs` (checkers 3–5; one job per 2·10^6 leaves, at most 64) runs
+   `al_cert` over ranges of the sorted leaves, `generate` runs `--plan` and uploads the assembly
+   (`gen`), `plan` (`modules.txt`, `Final.lean`) and the shard files in 16 artifacts `sh-<shard mod
+   16>`, and each `chunks` job checks that its shard file holds exactly the modules that the
+   assignment gives it, computes the certificates of its leaves and writes its modules. Modules are
+   assigned to shards deterministically (`scripts/al_shard.py`): in `modules.txt` order (the
+   depth-first order of the tree) they are cut into contiguous ranges of about equal weight, the
+   estimated steps plus `10^6` per module (`3·10^4` cost units for checkers 3–5). (Until 2026-12-06
+   a longest-processing-time rule was used; it balances equally well, but scatters the modules of a
+   subtree over all shards, see below.) For checker 3 the certificates of the whole tree are too
+   large to pass around (about 3.6 GB of module text for `15/31`): before the plan only the costs
+   are computed (about 4 min on 4 threads for `15/31`), and each chunk job builds `al_cert` again,
+   computes the certificates of the leaves of its own modules and writes these modules before
+   computing its cache key (`al-v3-…`, over `V2.lean`, `V3.lean` and the module sources). A run
+   checks shards `first … first+count-1` of a fixed partition (at most 256 jobs per run), so a large
+   check is split over several runs; the shard oleans are kept as artifacts for 30 days. The
+   per-shard `actions/cache` entries only save re-checking a shard; GitHub keeps at most 10 GB of
+   caches per repository (the 16 shards of `15/31` with checker 3 are about 9.1 GB), so they may be
+   evicted, and the assembly never relies on them. All runs of a split check must be dispatched from
+   the same commit: Lean does not re-check imported theorems, so a chunk olean checked against
+   another version of the checker would be trusted under this one. Each shard artifact therefore
+   carries `checker-<shard>.txt` (checker version and a hash of `lean-toolchain` and the checker
+   sources), and the assembly stops unless every shard has one equal to its own.
+   Artifact downloads count against the account's egress limit. Until 2026-12-06 every assembly
+   job (each `assemble1` job and the final one) downloaded all `al-*` artifacts: 25 × 28.2 GB for
+   the `26/53` assembly (checker 4, classic form, 160 shards, 24 `assemble1` jobs), which failed
+   with `HTTP 503: Egress is over the account limit` (and once with a transient HTTP 502) before a
+   third attempt passed. Now a chunk job also uploads its marker and `sums-<shard>.txt` alone
+   (`alm-<shard>`, a few kB), a `marks` job joins them into one artifact `al-marks` per run, and
+   `scripts/al_asm_check.sh` downloads, per run listed (the current one and `runs`, artifact lists
+   from the REST API), `al-marks`, checks the marker of every shard, finds the shards holding the
+   `K` modules the job reads (`scripts/al_shard.py NEED`) from the sums files and downloads only
+   their `al-<shard>` artifacts (each download retried up to 6 times with a growing pause). The
+   `assemble1` jobs get contiguous ranges of the bottom assembly modules (by classes), and an
+   assembly module covers a subtree, so a job reads the `K` oleans of about `shards/asm_shards + 1`
+   shards: on the `26/53` plan 5–9 (mean 7.6) of 160 shards per job instead of all 160. In module
+   form the final job reads no `K` olean at all (item 5) and downloads only `al-marks` and the
+   `asm-*` artifacts, which now hold only the exported `A` oleans (the other parts, for the replay,
+   are uploaded as `asmx-*`); in classic form `Final` loads every olean below it, so the final job
+   still downloads all `al-*`. A run without `al-marks` or `alm-*` (from an earlier `al.yml`) is
+   downloaded whole, as before. A needed `K` module missing from every sums file or from its
+   shard's artifact, or a missing shard artifact, stops the job; `assemble1` has `fail-fast` off,
+   so the other jobs finish and a failed one can be re-run alone.
 4. **Assembly.** The last run (`assemble` on, `runs` = the ids of the earlier runs, the same
    `checker` as theirs) builds the library up to `Collatz.LongStopAL` and `Collatz.LongStopAL2`
-   (and `Collatz.LongStopAL3` for checker 3), downloads the shard oleans, checks their checker
-   markers and the free disk space, compiles the `A` modules and `Final` in dependency order and
-   runs the axiom audit. The `A` oleans (about 1.9 kB per class) stay on disk with the `K` oleans
+   (and `Collatz.LongStopAL3` for checker 3), downloads the shard oleans it reads (item 3), checks
+   their checker markers and the free disk space, compiles the `A` modules and `Final` in
+   dependency order and runs the axiom audit. The `A` oleans (about 1.9 kB per class) stay on disk with the `K` oleans
    until `Final`: for `15/31` about 9.2 GB plus 9.1 GB, next to about 12.7 GB of toolchain, Mathlib
    and generated sources, more than the 14 GB free on a runner. For checker 3 the job therefore
    removes unused runner software and, when the runner's second disk `/mnt` has more room than `/`,
@@ -463,9 +485,9 @@ was tested to reject a wrong constant and a `sorry`.
    the axioms of the `K` proofs, from the axiom lists it stores per declaration in each olean. A
    chunk job uploads the exported `K*.olean` with its marker (`v4m …`) and `sums-<shard>.txt`
    (sha256 of all parts) as `al-<shard>`, and `.olean.server`, `.olean.private`, `.ir`, `.ir.sig` as
-   `alx-<shard>`; the assembly jobs download only `al-*`, check the hashes and compile every `A`
-   module, `Final` and the claim check with `lean --setup` naming only the exported part of each
-   generated import (`scripts/al_build.sh`). The replay (`scripts/al_replay.sh`) needs all parts:
+   `alx-<shard>`; the assembly jobs download only the `al-*` they need (item 3), check the hashes
+   and compile every `A` module, `Final` and the claim check with `lean --setup` naming only the
+   exported part of each generated import (`scripts/al_build.sh`). The replay (`scripts/al_replay.sh`) needs all parts:
    it refuses unless every module has `.olean`, `.olean.server` and `.olean.private` and the hashes
    match, runs `leanchecker` on every `K` and `A` module, and `alcheck` (`scripts/ALCheck.lean`) on
    every module: the exported part must be a weakening of the private part (a theorem exported as

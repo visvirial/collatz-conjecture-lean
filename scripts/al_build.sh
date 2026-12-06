@@ -6,15 +6,18 @@
 # `lake build Collatz.LongStopAL3` (checker 3), `lake build Collatz.LongStopAL4` (checker 4) or
 # `lake build Collatz.LongStopAL5` (checker 5), plus
 # `lake build Collatz.LongStopALCor` (Final imports it for the paper-form corollary).
-#   K: only the chunk modules K* (optionally only shard SHARD of NSHARDS, balanced by work);
+#   K: only the chunk modules K* (optionally only shard SHARD of NSHARDS: a contiguous range of
+#     modules.txt, balanced by work; scripts/al_shard.py);
 #   A1: only the bottom assembly modules (those importing no other assembly module; they hold
-#     almost all classes), optionally only shard SHARD of NSHARDS, balanced by classes plus
-#     AL_AMODCOST (default 4000) per module; needs the K oleans they import;
-#   A: the assembly modules A* and Final, in dependency order (all K oleans must be present);
-#     modules whose olean is already in OLEANDIR (from A1 runs of the same check) are not rebuilt;
+#     almost all classes), optionally only shard SHARD of NSHARDS (a contiguous range, balanced by
+#     classes plus AL_AMODCOST (default 4000) per module); needs the K oleans they import;
+#   A: the assembly modules A* and Final, in dependency order; modules whose oleans are already in
+#     OLEANDIR (from A1 runs of the same check; all parts, or with AL_A_EXPORTED_OK=1 the exported
+#     .olean alone) are not rebuilt; the K oleans the others read must be
+#     present (scripts/al_shard.py NEED: in module form none once all A modules are built);
 #   ALL: both. JOBS lean processes run in parallel (each up to ~4 GB).
 # The shard assignment adds AL_MODCOST (default 1000000) to the estimated steps of every module, its
-# fixed cost (checkers 3 and 4 use a smaller value, as al.yml).
+# fixed cost (checkers 3-5 use a smaller value, as al.yml).
 #
 # Module form (gen_al.py --form module, the default; detected from the `module` header of each
 # generated file): `lean -o M.olean` also writes M.olean.server, M.olean.private (the proofs),
@@ -61,32 +64,33 @@ if [ "$(head -n1 "$GEN/ALGen/$TAG/Final.lean")" = module ]; then
     || { echo "module form: convert these library files first (scripts/lean_modularize.py)"; exit 1; }
 fi
 if [ "$WHAT" = K ] || [ "$WHAT" = ALL ]; then
-  # longest-processing-time assignment of the K modules to NSH shards (deterministic)
-  grep -E '^[^ ]*\.K[0-9]+ ' "$LIST" | sort -k2,2nr -k1,1 | awk -v n="$NSH" -v s="$SHARD" -v mc="$MC" '
-    { best = 0; for (i = 1; i < n; i++) if (load[i] < load[best]) best = i;
-      load[best] += $2 + mc; if (best == s) print $1 }' > "$OUT/mine-$TAG.txt"
+  # the K modules of this shard: a contiguous range of modules.txt (scripts/al_shard.py)
+  AL_MODCOST=$MC python3 scripts/al_shard.py K "$LIST" "$SHARD" "$NSH" > "$OUT/mine-$TAG.txt"
   echo "$(wc -l < "$OUT/mine-$TAG.txt") chunk modules"
   xargs -P "$JOBS" -I{} bash -c 'comp {}' < "$OUT/mine-$TAG.txt" || { echo "chunk modules failed"; exit 1; }
   while read -r m; do done_ok "$m" || { echo "incomplete $m"; exit 1; }; done < "$OUT/mine-$TAG.txt"
 fi
 if [ "$WHAT" = A1 ]; then
-  # longest-processing-time assignment of the bottom assembly modules to NSH shards (deterministic)
-  grep -vE '^[^ ]*\.K[0-9]+ ' "$LIST" | awk '{ for (i = 3; i <= NF; i++) if ($i ~ /^ALGen\..*\.(A[0-9]+|Final)$/) next; print }' \
-    | sort -k2,2nr -k1,1 | awk -v n="$NSH" -v s="$SHARD" -v mc="${AL_AMODCOST:-4000}" '
-    { best = 0; for (i = 1; i < n; i++) if (load[i] < load[best]) best = i;
-      load[best] += $2 + mc; if (best == s) print }' > "$OUT/mineA-$TAG.txt"
+  # the bottom assembly modules of this job: a contiguous range of modules.txt, so that they import
+  # the K modules of few chunk shards (scripts/al_shard.py)
+  python3 scripts/al_shard.py A1 "$LIST" "$SHARD" "$NSH" > "$OUT/mineA-$TAG.txt"
   echo "$(wc -l < "$OUT/mineA-$TAG.txt") bottom assembly modules, $(awk '{s += $2} END {print s + 0}' "$OUT/mineA-$TAG.txt") classes"
   while read -r m w imps; do for i in $imps; do case $i in ALGen.*)
     test -s "$(obj "$i")" || { echo "missing $i"; exit 1; };; esac; done; done < "$OUT/mineA-$TAG.txt"
-  cut -d' ' -f1 "$OUT/mineA-$TAG.txt" | xargs -P "$JOBS" -I{} bash -c 'comp {}' || { echo "assembly modules failed"; exit 1; }
+  cut -d' ' -f1 "$OUT/mineA-$TAG.txt" | xargs -r -P "$JOBS" -I{} bash -c 'comp {}' || { echo "assembly modules failed"; exit 1; }
   cut -d' ' -f1 "$OUT/mineA-$TAG.txt" | while read -r m; do done_ok "$m" || { echo "incomplete $m"; exit 1; }; done
 fi
 if [ "$WHAT" = A ] || [ "$WHAT" = ALL ]; then
-  grep -E '^[^ ]*\.K[0-9]+ ' "$LIST" | while read -r m _; do
+  # the K oleans read by the modules still to compile (module form: the K imports of those modules;
+  # classic form: every K module they import transitively; scripts/al_shard.py NEED)
+  python3 scripts/al_shard.py NEED "$LIST" "$OUT" A | while read -r m; do
     test -s "$(obj "$m")" || { echo "missing $m"; exit 1; }; done
-  # assembly modules level by level: a module is ready when all its imports are compiled
+  # compiled already (A1 runs): all parts, or with AL_A_EXPORTED_OK=1 the .olean alone (the final
+  # job of al.yml downloads only the exported part of the assemble1 oleans)
+  built() { if [ "${AL_A_EXPORTED_OK:-}" = 1 ]; then test -s "$(obj "$1")"; else done_ok "$1"; fi; }
   grep -vE '^[^ ]*\.K[0-9]+ ' "$LIST" | while read -r m rest; do
-    done_ok "$m" || echo "$m $rest"; done > "$OUT/asm-$TAG.txt"
+    built "$m" || echo "$m $rest"; done > "$OUT/asm-$TAG.txt"
+  # the others level by level: a module is ready when all its imports are compiled
   echo "$(wc -l < "$OUT/asm-$TAG.txt") assembly modules to build"
   while [ -s "$OUT/asm-$TAG.txt" ]; do
     : > "$OUT/ready-$TAG.txt"; : > "$OUT/rest-$TAG.txt"

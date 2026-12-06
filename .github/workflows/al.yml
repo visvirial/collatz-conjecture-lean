@@ -8,9 +8,24 @@ name: Applegate-Lagarias kernel search
 #
 # A large check can be split over several runs (at most 256 jobs per run, 6 hours per job): every
 # run uses the same `shards` (the size of the partition) and checks shards first..first+count-1;
-# the last run sets `runs` to the ids of the earlier runs, whose `al-*` artifacts it downloads
-# before the assembly. Runs with `assemble` off only check their shards. At most 14 chunk (and
-# assemble1) jobs run at a time, which leaves room under the account's limit of 20 concurrent jobs.
+# the last run sets `runs` to the ids of the earlier runs, whose `al-*` artifacts its assembly jobs
+# use. Runs with `assemble` off only check their shards. All runs of a split check must use the
+# same commit (see below), which also fixes the shard assignment.
+#
+# Artifact downloads count against the account's egress limit (the 26/53 assembly, where every
+# assembly job downloaded all 28 GB of `al-*`, failed with HTTP 503 "Egress is over the account
+# limit"). The K modules are therefore assigned to shards in contiguous ranges of modules.txt (the
+# depth-first order of the tree), and so are the bottom assembly modules to the assemble1 jobs
+# (scripts/al_shard.py): an assembly module covers a subtree, so an assemble1 job reads the K
+# oleans of about shards/asm_shards + 1 shards. Each assembly job (scripts/al_asm_check.sh) reads
+# the markers and sums of every shard from one artifact per run (`al-marks`, joined from the chunk
+# jobs' `alm-<shard>` by the marks job), looks up the shards of the K modules it reads and
+# downloads only their `al-<shard>` (from this run or the earlier ones, found through the REST
+# API's artifact list; every download retried). In module form the final assembly job reads no K
+# olean at all; in classic form it downloads all of them.
+#
+# At most 14 chunk (and assemble1) jobs run at a time, which leaves room under the account's limit
+# of 20 concurrent jobs.
 #
 # Nothing holds the whole tree in memory (1/2 has about 1.9e8 leaves; a runner has 16 GB): the
 # tree job sorts the tree into depth-first preorder (scripts/gen_al.py --sort, GNU sort with bounded
@@ -49,9 +64,11 @@ name: Applegate-Lagarias kernel search
 # each olean comes in three parts, M.olean (the exported statements), M.olean.server and
 # M.olean.private (the proofs), plus M.ir and M.ir.sig. A chunk job uploads the exported K*.olean
 # with its marker and sums-<shard>.txt (sha256 of all five files of each of its modules) as `al-<shard>`
-# and the other parts as `alx-<shard>`; the assembly jobs download only `al-*` and compile the A
+# and the other parts as `alx-<shard>`; the assembly jobs download only (needed) `al-*` and compile the A
 # modules with `lean --setup` naming only the exported K oleans (scripts/al_build.sh); Final and the
-# claim check load no K olean at all. `alx-*` (with `al-*` and `asm-*`) is what a kernel replay of
+# claim check load no K olean at all. Likewise the assemble1 jobs upload the exported A oleans as
+# `asm-*` (all that the final job reads) and the other parts as `asmx-*`. `alx-*` and `asmx-*` (with
+# `al-*` and `asm-*`) are what a kernel replay of
 # the proofs needs (scripts/al_replay.sh, which verifies the sums). AL_FORM: classic generates the
 # files of earlier versions (one .olean per module; the artifacts `al-*` hold everything).
 
@@ -330,12 +347,10 @@ jobs:
             lean -o core/${CK%.lean}.olean $CK
             MC=1000000
           fi
-          # the same deterministic assignment as scripts/al_build.sh (AL_MODCOST = MC); the shard
-          # file of the generate job must hold exactly these modules
-          grep -E '^[^ ]*\.K[0-9]+ ' gen/ALGen/$TAG/modules.txt | sort -k2,2nr -k1,1 \
-            | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" -v mc="$MC" '
-              { best = 0; for (i = 1; i < n; i++) if (load[i] < load[best]) best = i;
-                load[best] += $2 + mc; if (best == s) print $1 }' > mine.txt
+          # the same deterministic assignment as scripts/al_build.sh (scripts/al_shard.py, AL_MODCOST
+          # = MC: a contiguous range of modules.txt); the shard file of the generate job must hold
+          # exactly these modules
+          AL_MODCOST=$MC python3 scripts/al_shard.py K gen/ALGen/$TAG/modules.txt ${{ matrix.shard }} $SHARDS > mine.txt
           gzip -dc $SH | awk -v t="$TAG" '/^K / { printf "ALGen.%s.K%05d\n", t, $2 }' | sort > shard-mods.txt
           sort mine.txt | cmp - shard-mods.txt || { echo "the shard file does not match modules.txt"; exit 1; }
           # this shard's chunk modules (checkers 3-5: with the certificates of its leaves)
@@ -387,6 +402,15 @@ jobs:
             out/ALGen/${{ env.TAG }}/checker-${{ matrix.shard }}.txt
             out/ALGen/${{ env.TAG }}/sums-${{ matrix.shard }}.txt
           retention-days: 30
+      # marker and sums alone (a few kB; the marks job joins them into `al-marks`): the assembly
+      # jobs read them to check every shard and to find the shards holding the K oleans they need
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alm-${{ matrix.shard }}
+          path: |
+            out/ALGen/${{ env.TAG }}/checker-${{ matrix.shard }}.txt
+            out/ALGen/${{ env.TAG }}/sums-${{ matrix.shard }}.txt
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: env.AL_FORM == 'module'
         with:
@@ -398,19 +422,43 @@ jobs:
             out/ALGen/${{ env.TAG }}/*.ir.sig
           retention-days: 30
 
+  # The markers and sums of this run's shards (`alm-*`) in one artifact `al-marks`, so that an
+  # assembly job (also of a later run, `runs`) reads them with one download.
+  marks:
+    needs: [generate, chunks]
+    if: always() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: alm-*
+          merge-multiple: true
+          path: marks
+      - name: List the markers
+        run: ls marks | grep -c '^checker-' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: al-marks
+          path: marks
+          overwrite: true
+          retention-days: 30
+
   # Checkers 3, 4, 5: the bottom assembly modules (almost all classes; 15/31: 424 modules, 4.8 M classes,
   # about 6 hours on one runner) are compiled by asm_shards jobs first; the assembly job builds the
   # rest on top of their oleans. Both kinds of job check the chunk markers of every shard.
   assemble1:
-    needs: [generate, chunks]
+    needs: [generate, chunks, marks]
     if: >-
       always() && inputs.assemble && (inputs.checker == '3' || inputs.checker == '4' || inputs.checker == '5') &&
       needs.generate.result == 'success' &&
-      (needs.chunks.result == 'success' || needs.chunks.result == 'skipped')
+      (needs.chunks.result == 'success' || needs.chunks.result == 'skipped') &&
+      (needs.marks.result == 'success' || needs.marks.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
-      fail-fast: true
+      # a failed job (e.g. a download) can be re-run alone
+      fail-fast: false
       max-parallel: 14
       matrix:
         ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
@@ -439,16 +487,13 @@ jobs:
           lake exe cache get
           if [ "$CHECKER" = 5 ]; then lake build Collatz.LongStopAL5
           elif [ "$CHECKER" = 4 ]; then lake build Collatz.LongStopAL4; else lake build Collatz.LongStopAL3; fi
-      - uses: actions/download-artifact@v4
-        if: needs.chunks.result == 'success'
-        with:
-          pattern: al-*
-          merge-multiple: true
-          path: out/ALGen/${{ env.TAG }}
-      - name: Fetch the shard oleans of the earlier runs, check their checker and the free disk space
+      - name: Fetch the K oleans this job reads, check the checker of every shard and the free disk space
         env:
           GH_TOKEN: ${{ github.token }}
           RUNS: ${{ inputs.runs }}
+          # this run's own shards, if it checked any
+          CUR_RUN: ${{ needs.chunks.result == 'success' && github.run_id || '' }}
+          AL_NEED: A1 ${{ matrix.ashard }} ${{ inputs.asm_shards }}
         run: |
           tar xJf gen.tar.xz
           scripts/al_asm_check.sh
@@ -457,22 +502,33 @@ jobs:
           # each lean process of an assembly module takes 6-10 GB (the imported library and K
           # oleans); a runner has 16 GB, so 2 at a time
           scripts/al_build.sh gen $TAG out 2 A1 ${{ matrix.ashard }} ${{ inputs.asm_shards }}
-          # all parts (module form: the assembly reads the exported part, the replay all of them)
-          cut -d' ' -f1 "out/mineA-$TAG.txt" | sed 's|\.|/|g; s|^|out/|' | while read -r b; do
-            ls "$b".olean "$b".olean.server "$b".olean.private "$b".ir "$b".ir.sig 2>/dev/null; done > asm-files.txt
-          mkdir -p asm-out && xargs -a asm-files.txt cp -t asm-out
-          ls asm-out | wc -l; du -sh asm-out
+          # the .olean (module form: the exported part, all that the final job reads) as `asm-<job>`;
+          # module form: the other parts (for the replay) as `asmx-<job>`
+          cut -d' ' -f1 "out/mineA-$TAG.txt" | sed 's|\.|/|g; s|^|out/|' > asm-base.txt
+          while read -r b; do ls "$b".olean; done < asm-base.txt > asm-files.txt
+          while read -r b; do
+            ls "$b".olean.server "$b".olean.private "$b".ir "$b".ir.sig 2>/dev/null || true; done < asm-base.txt > asmx-files.txt
+          mkdir -p asm-out asmx-out
+          xargs -r -a asm-files.txt cp -t asm-out; xargs -r -a asmx-files.txt cp -t asmx-out
+          ls asm-out | wc -l; du -sh asm-out asmx-out
       - uses: actions/upload-artifact@v4
         with:
           name: asm-${{ matrix.ashard }}
           path: asm-out/*
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: env.AL_FORM == 'module'
+        with:
+          name: asmx-${{ matrix.ashard }}
+          path: asmx-out/*
+          retention-days: 7
 
   assemble:
-    needs: [generate, chunks, assemble1]
+    needs: [generate, chunks, marks, assemble1]
     if: >-
       always() && inputs.assemble && needs.generate.result == 'success' &&
       (needs.chunks.result == 'success' || needs.chunks.result == 'skipped') &&
+      (needs.marks.result == 'success' || needs.marks.result == 'skipped') &&
       (needs.assemble1.result == 'success' || needs.assemble1.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -509,19 +565,6 @@ jobs:
           else
             lake build Collatz.LongStopAL Collatz.LongStopAL2 Collatz.LongStopALCor
           fi
-      - uses: actions/download-artifact@v4
-        if: needs.chunks.result == 'success'
-        with:
-          pattern: al-*
-          merge-multiple: true
-          path: out/ALGen/${{ env.TAG }}
-      - name: Fetch the shard oleans of the earlier runs, check their checker and the free disk space
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUNS: ${{ inputs.runs }}
-        run: |
-          tar xJf gen.tar.xz
-          scripts/al_asm_check.sh
       # the bottom assembly oleans of this run's assemble1 jobs (same commit, same checker)
       - uses: actions/download-artifact@v4
         if: needs.assemble1.result == 'success'
@@ -529,7 +572,22 @@ jobs:
           pattern: asm-*
           merge-multiple: true
           path: out/ALGen/${{ env.TAG }}
+      - name: Fetch the K oleans this job reads, check the checker of every shard and the free disk space
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+          CUR_RUN: ${{ needs.chunks.result == 'success' && github.run_id || '' }}
+          # the K oleans the modules not yet compiled read: none in module form after assemble1,
+          # all in classic form (Final loads every olean below it)
+          AL_NEED: A
+          # an A module whose (exported) .olean came from assemble1 is compiled
+          AL_A_EXPORTED_OK: "1"
+        run: |
+          tar xJf gen.tar.xz
+          scripts/al_asm_check.sh
       - name: Assemble and audit
+        env:
+          AL_A_EXPORTED_OK: "1"
         run: |
           if [ "${{ needs.assemble1.result }}" = success ]; then
             # every bottom assembly module must come from assemble1 (else it would be rebuilt here)

@@ -1,7 +1,7 @@
 #!/bin/bash
 # al_replay.sh GENDIR TAG OLEANDIR JOBS [K|A|F|ALL]
 # Kernel replay and axiom audit of a compiled AL check (scripts/gen_al.py, scripts/al_build.sh),
-# e.g. of the oleans of an al.yml run: the `al-*`, `alx-*` and `asm-*` artifacts unpacked into
+# e.g. of the oleans of an al.yml run: the `al-*`, `alx-*`, `asm-*` and `asmx-*` artifacts unpacked into
 # OLEANDIR/ALGen/TAG, then `scripts/al_build.sh GENDIR TAG OLEANDIR 2 A` (compiles only Final and
 # the claim check, whose #guard_msgs audits must pass), then this script. Run from the repository
 # root after `lake build Collatz.LongStopAL4 Collatz.LongStopALCor alcheck` (the library of the

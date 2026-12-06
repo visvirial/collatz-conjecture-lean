@@ -1066,6 +1066,68 @@ RTX 3080 for the tree; at 6.8 µs per checker 4 unit and runner (the `24/49` run
 times that per checker 5 unit, about 750–820 runner-hours for the chunk jobs, about `10^5` chunk
 modules.
 
+## Assembly downloads and the account's egress limit (2026-12-06)
+
+The `26/53` assembly run 47613383306 (commit `49875d7`, checker 4, classic form, 160 shards, 24
+`assemble1` jobs) used the `K` oleans of run 47359207703: 160 artifacts `al-*` of 175–176 MB,
+28.15 GB zipped (181 281 `K` modules, about 155 kB each). Every `assemble1` job and the final job
+downloaded all of them (`gh run download -p 'al-*'` for the earlier run, `actions/download-artifact`
+with `pattern: al-*` for the current one), about 25 × 28.15 ≈ 704 GB per attempt. With 13 jobs in
+parallel the first attempt failed with `HTTP 503: Egress is over the account limit`, another with
+a transient HTTP 502, and `fail-fast` cancelled the other jobs; the third attempt passed.
+Commit `3db426e` added retries of the whole download; the measures below cut the volume.
+
+On the `26/53` plan (its `modules.txt`), the longest-processing-time assignments of the `K`
+modules to shards and of the bottom assembly modules to the `assemble1` jobs scatter the `K`
+imports of every job over all 160 shards, so a job downloading only the shards it reads would still
+download all of them. With contiguous ranges in `modules.txt` order for both assignments
+(`scripts/al_shard.py`; an assembly module covers a subtree and imports neighbouring chunk
+modules) a job reads 5–9 shards (mean 7.6; 183 shard downloads for the 24 jobs instead of 3 840),
+at a load imbalance of 1.8% between the `assemble1` jobs (classes plus 4 000 per module; 0.3% with
+the old rule) and 0.1% between the chunk shards. `al.yml` now uploads each shard's marker and sums
+also as `alm-<shard>`, joins them in a `marks` job into one artifact `al-marks`, and
+`scripts/al_asm_check.sh` downloads per run `al-marks`, checks every shard's marker, looks up the
+shards of the `K` modules the job reads (`al_shard.py NEED`) in the sums files and downloads only
+their `al-<shard>` (artifact ids from the REST API listing, each download retried up to 6 times
+with a growing pause). In module form the final job reads no `K` olean (the emulations below
+compiled `Final` and the claim check with none on disk); in classic form it reads all. Runs made
+before this change (no `al-marks`, no `alm-*`) are downloaded whole, as before.
+
+The final job also downloaded the `asm-*` artifacts with all five parts of every `A` olean; now
+`asm-<job>` holds only the exported `.olean` (all that `Final` reads) and `asmx-<job>` the other
+parts (for `scripts/al_replay.sh`).
+
+Downloads of one assembly attempt (zipped; every assembly job also downloads `gen`):
+
+| check | per `assemble1` job, before → now | final job, before → now | all jobs, before → now |
+| --- | --- | --- | --- |
+| `26/53` (checker 4, classic form, 160 shards, 24 jobs; `gen` 0.43 GB, `asm-*` 1.28 GB) | 28.6 GB → 1.3–2.0 GB (5–9 shards) | 29.9 GB → 29.9 GB | 716 GB → 72 GB |
+| `1/2` (checker 5, module form, 256 shards, 12 jobs; estimate) | 3.7 GB → 0.4–0.5 GB (16–24 shards) | 8.4 GB → 0.7 GB | 53 GB → 7 GB |
+
+`26/53`: measured artifact sizes; the "now" column is what the same check gives when its chunk
+runs are made with this `al.yml` (the existing artifacts of run 47359207703 have no markers
+artifact and would still be downloaded whole). `1/2`: from the `28/59` emulation below
+(110 B of zipped exported `K` olean per leaf and about 1.8 kB per module, fitted with `4/9`;
+`gen` 6.5 B, all `A` parts 151 B and their exported part 14 B per leaf; `al-marks` about 110 B per
+`K` module), scaled to `3.1·10^7` leaves and `10^5` `K` modules: exported `K` oleans about
+3.5 GB in all, `gen` 0.2 GB, `A` oleans 4.7 GB (exported 0.45 GB); shards per job from the `26/53`
+plan cut into 256 shards and 12 jobs.
+
+Emulation (`emu-fetch.py`: every step of `al.yml` including the artifact actions, on an artifact
+store with a stand-in for the `gh api` calls; local machine, 6 CPUs): `28/59` checker 5, 4 shards
+in two runs (`runs` = the first), 4 `assemble1` jobs, every 7th download failing once: the jobs read
+the `K` oleans of 1, 2, 2 and 1 shards (3.6–7.1 MB instead of 14.5 MB), the final job none
+(2.8 MB with `gen` and the exported `A` oleans, instead of 21 MB); `Final`, its audit and the claim
+check passed, then `scripts/al_replay.sh` on all oleans. `4/9`: checker 5 (one run, a shard
+without modules, an `assemble1` job without modules), checker 4 in two runs, checker 5 with a run
+of the earlier `al.yml` (no markers artifact: downloaded whole) and a separate assembly-only
+run, and checker 4 in classic form (the final job downloads every shard): all passed, each followed
+by `al_replay.sh`. Negative tests (assembly jobs again on a copy of the store): with the artifact
+`al-1` of the first `28/59` run deleted, the two `assemble1` jobs reading shard 1 stopped with
+`run 101 has no artifact al-1`, the other two passed and the final job did not run (the same on
+`4/9`); with a `K` olean deleted from its shard's artifact (`4/9`), the jobs stopped with
+`missing K olean …`.
+
 ## Archived evidence
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full

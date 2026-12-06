@@ -94,7 +94,6 @@ unit; default BUDGET BUDGET5, about 1.8 min per chunk module on a GitHub runner)
 that of checker 4 with units of one leaf (`V5.ok_sound k_m_r`).
 """
 import gzip
-import heapq
 import io
 import lzma
 import shlex
@@ -1015,7 +1014,7 @@ def whole_tree(g, tree, certf, costf, onlyf, leavesf, partial):
 #      the fan-in or NODES3 bound) are kept;
 #   3. the same blocks again: the assembly modules (each one a subtree region, held until it ends),
 #      Final.lean and modules.txt, and per shard the lines of its chunk modules (the same
-#      longest-processing-time assignment as scripts/al_build.sh with AL_MODCOST = MODCOST) in
+#      contiguous assignment as scripts/al_shard.py with AL_MODCOST = MODCOST) in
 #      SHARDDIR/sh-<shard>.txt.gz: `K <i>` before the lines of the chunk module i.
 # The files are those of the whole-tree generation, byte for byte (the K modules are written by
 # --shard). Memory: the two sets, a few numbers per chunk and assembly module, one block and one
@@ -1232,14 +1231,16 @@ def plan_stream(g, tree, costs, nshards, modcost, sdir):
         sys.exit("internal error: open inner classes")
     nk = len(kw)
 
-    # the shard of every chunk module: scripts/al_build.sh's assignment (sort -k2,2nr -k1,1, then
-    # longest processing time, ties to the lowest shard)
+    # the shard of every chunk module: scripts/al_shard.py's assignment (contiguous ranges of the
+    # modules in order, module i of weight w_i = kw[i] + modcost, the weight c_i before it and the
+    # total W, to shard floor((2 c_i + w_i) nshards / (2 W)))
     shard_of = [0] * nk
-    heap = [(0, s) for s in range(nshards)]
-    for i in sorted(range(nk), key=lambda i: (-kw[i], g.kname(i))):
-        load, s = heapq.heappop(heap)
-        shard_of[i] = s
-        heapq.heappush(heap, (load + kw[i] + modcost, s))
+    tot = sum(kw) + nk * modcost
+    c = 0
+    for i in range(nk):
+        w = kw[i] + modcost
+        shard_of[i] = (2 * c + w) * nshards // (2 * tot)
+        c += w
 
     # pass 3: the assembly modules and the shard files
     os.makedirs(sdir, exist_ok=True)
