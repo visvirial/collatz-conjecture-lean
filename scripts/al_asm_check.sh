@@ -8,7 +8,14 @@ mkdir -p "out/ALGen/$TAG"
 if [ -n "${RUNS:-}" ]; then
   # out/dl: on the same disk as out/ALGen (out may be a link to /mnt)
   for id in $RUNS; do
-    gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'al-*' -D "out/dl/$id"
+    # artifact downloads fail now and then (HTTP 502, or 503 when the account's egress is over its
+    # limit): retry the whole run with a growing pause
+    for t in 1 2 3 4 5 6; do
+      rm -rf "out/dl/$id"
+      gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'al-*' -D "out/dl/$id" && break
+      [ "$t" = 6 ] && { echo "download of run $id failed 6 times"; exit 1; }
+      echo "download of run $id failed (try $t), retrying"; sleep $((t * 120))
+    done
   done
   find out/dl \( -name '*.olean' -o -name 'checker-*.txt' \) -exec mv -n -t "out/ALGen/$TAG" {} +
   rm -rf out/dl
