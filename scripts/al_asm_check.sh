@@ -26,10 +26,12 @@ for s in $(seq 0 $((SHARDS - 1))); do
   [ "$(cat "$f")" = "$ck" ] || { echo "shard $s was checked with '$(cat "$f")'"; exit 1; }
 done
 echo "all $SHARDS shards were checked with this checker"
-# the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB
-# (checker 4: one class per block, so far less; the same bound is kept)
+# the A oleans: about 1.9 kB per class (leaves and splits) of the tree; reserve 2.5 kB + 1 GiB.
+# Checker 4 has one class per block, so far less: the 24/49 run (20 235 173 classes) uploaded
+# 537 MB of zipped A oleans (about 27 B per class); reserve 1 kB per class + 1 GiB.
 n=$(xz -dc data/al/tree-$P-$Q.txt.xz | grep -c '^[SL] ')
-need=$((n * 25 / 10 + 1048576)); avail=$(df -Pk "out/ALGen/$TAG/" | awk 'NR==2 {print $4}')
+if [ "$CHECKER" = 4 ]; then need=$((n + 1048576)); else need=$((n * 25 / 10 + 1048576)); fi
+avail=$(df -Pk "out/ALGen/$TAG/" | awk 'NR==2 {print $4}')
 df -h / "out/ALGen/$TAG/"; du -sh "out/ALGen/$TAG/"
 echo "$n classes: need about $need KiB for the A oleans, $avail KiB available"
 [ "$avail" -ge "$need" ] || { echo "not enough disk space for the assembly"; exit 1; }
