@@ -148,14 +148,10 @@ jobs:
       cjobs: ${{ steps.c.outputs.cjobs }}
     steps:
       - uses: actions/checkout@v4
-      - name: Join a split tree
-        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
-        run: |
-          t=data/al/tree-$P-$Q.txt.xz
-          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
-            cat "$t".part* > "$t"
-            sha256sum -c "$t.sha256"
-          fi
+      - name: Join a split tree, or fetch it from its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/al_tree.sh
       - name: Sort the tree
         id: c
         run: |
@@ -464,14 +460,10 @@ jobs:
         ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Join a split tree
-        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
-        run: |
-          t=data/al/tree-$P-$Q.txt.xz
-          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
-            cat "$t".part* > "$t"
-            sha256sum -c "$t.sha256"
-          fi
+      - name: Join a split tree, or fetch it from its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/al_tree.sh
       - uses: actions/download-artifact@v4
         with:
           name: gen
@@ -534,14 +526,10 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - name: Join a split tree
-        # a tree over GitHub's 100 MB file limit is committed as tree-P-Q.txt.xz.part* with its sha256
-        run: |
-          t=data/al/tree-$P-$Q.txt.xz
-          if [ ! -f "$t" ] && [ -f "$t.part00" ]; then
-            cat "$t".part* > "$t"
-            sha256sum -c "$t.sha256"
-          fi
+      - name: Join a split tree, or fetch it from its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/al_tree.sh
       - uses: actions/download-artifact@v4
         with:
           name: gen

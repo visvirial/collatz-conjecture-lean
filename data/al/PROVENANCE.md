@@ -1066,6 +1066,34 @@ RTX 3080 for the tree; at 6.8 µs per checker 4 unit and runner (the `24/49` run
 times that per checker 5 unit, about 750–820 runner-hours for the chunk jobs, about `10^5` chunk
 modules.
 
+### The 1/2 tree (generated, not yet checked in Lean)
+
+Generated on the RTX 3080 of `kanon`, 2026-12-06 02:53 – 12-07 02:22 JST, by `scripts/al_gpu`
+(commit `a1b5dd4`) with the defaults above, in 30 pieces (`OFFSET = k`, stride 30; piece 0 also
+printed the levels below 16 and its task list equalled that of the pilot byte for byte); 23.5 h of
+wall time, 15.7 GPU-hours, about 10.1 GB of host memory, no retry, hang or restart; every piece
+`fail=0 overW0=0`, no CPU fallback, no missing or bad task.
+
+| quantity | value |
+| --- | --- |
+| `S` / `L` lines | 15 404 905 / 30 809 812 (leaves down to level 27) |
+| kernel steps (sum of the leaf work) | 10 965 592 094 899 |
+| checker 4 cost (`v3 + 2 scan`) | 8.638·10^11 |
+| checker 5 cost (`1.33 ent + 0.92 nodes`) | 3.388·10^11 |
+| size | 3.87·10^9 bytes, 611 MB as xz (30 concatenated xz streams) |
+
+Checks outside Lean: `al_cert` (x7 cost mode, `H = 2`) on all 30 pieces, `fail=0
+work_mismatch=0`; a closure check (no duplicate class, every `S` with its 3 children, every class
+above level 1 with an `S` parent, roots `S 1 1` and `S 2 1`, each of the 2 109 941 level-16 tasks
+exactly once); the part below level 16 and 450 subtrees (400 random pilot tasks, the 50 heaviest)
+equal those of the pilot.
+
+At 611 MB the tree is too large for the repository: it is the asset `tree-1-2.txt.xz` of the
+release `al-tree-1-2` (with the summary and the logs), named in `tree-1-2.txt.xz.release`; its
+sha256 `dcab2672622337eaf9e8479fc3dacdb516108c804f150bb6567b66bf56963e3c` is committed in
+`tree-1-2.txt.xz.sha256`, and `scripts/al_tree.sh` (the first step of the `al.yml` jobs that read the
+tree) downloads it and checks the hash.
+
 ## Assembly downloads and the account's egress limit (2026-12-06)
 
 The `26/53` assembly run 47613383306 (commit `49875d7`, checker 4, classic form, 160 shards, 24
