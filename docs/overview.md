@@ -346,7 +346,10 @@ was tested to reject a wrong constant and a `sorry`.
    hints and counts its steps; a class whose stage-2 work exceeds `W0` is split into its three
    children, down to level `mmax`. The output is the prefix tree: `S r m` for a split class and
    `L r m ok work T_1,…` for a leaf, followed by a `# done` line with the totals and the number of
-   failures.
+   failures. The committed trees use `W0 = 10^5`. For large trees (`1/2`) the setting is
+   `W0 = 10^6` (`TREE="1000000 40"`): on regions of `24/49` and `26/53` (1 210 level-12 roots) cut
+   again exactly at `W0 = 10^6`, the number of leaves fell to 16–17%, the kernel time changed by
+   −7% to +5% (checkers 4 and 5), and the oleans (all parts) shrank to 0.34–0.71 times.
 2. **Generation.** `scripts/gen_al.py [--checker 1|2] TREE P Q OUT TAG [BUDGET] [FANIN]` checks that the tree is a
    complete ternary prefix tree over `1, 2 mod 3` with no failed leaf and writes, deterministically,
    Mathlib-free chunk modules `K<i>` (one `decide +kernel` theorem per leaf, consecutive subtrees
@@ -362,16 +365,37 @@ was tested to reject a wrong constant and a `sorry`.
    on the tree and the costs: `--costs` alone writes the assembly and `modules.txt`,
    `--leaves LIST` prints the tree lines of the leaves of the chunk modules in `LIST`, and
    `--only LIST --cert CERT` writes just these chunk modules.
+   These forms hold the whole tree in memory (`24/49`, 13.5 million leaves: 5.4 GB for checker 4,
+   10.3 GB for checker 5; `al_cert` 5.4–10.1 GB), which cannot work for `1/2` (about `3·10^7`
+   leaves at `W0 = 10^6`, `1.9·10^8` at `10^5`) on a 16 GB runner. The streaming generation writes
+   the same files byte for byte with memory independent of the number of leaves: `--sort` puts the
+   tree into depth-first preorder (GNU sort with bounded memory, zstd), `--plan NSHARDS MODCOST
+   SHARDDIR` streams the sorted tree and its costs three times and writes the assembly modules,
+   `Final.lean`, `modules.txt` and, per shard, the tree lines of its chunk modules
+   (`sh-<shard>.txt.gz`, the same assignment as `al_build.sh`), and `--shard` writes the chunk
+   modules of one shard file; `al_cert` processes leaves in batches of 65 536. Measured on the full
+   `24/49` tree (4 shards, `kanon`): `--plan` 0.73 GB (checker 5) and 0.40 GB (checker 4) peak
+   memory instead of 10.3 GB and 5.4 GB, `--shard` 24 MB (checker 5) and 96 MB (checker 4) instead of
+   7.1–8.1 GB for `--only`, `al_cert` on a shard file 135–265 MB instead of 5.4–10.1 GB. The output
+   was compared file by file with the whole-tree path: identical on `4/9` and `28/59` for checkers
+   1–5 (both forms; several budgets, fan-ins and shard counts) and on `24/49` for checker 5
+   (module form, 17 810 files) and checker 4 (module and classic form, 72 924 files each).
 3. **Sharded check.** `.github/workflows/al.yml` (inputs `p q shards first count assemble runs
-   budget checker`, `checker` default `2`) regenerates the modules from the committed tree `data/al/tree-P-Q.txt.xz` and checks
-   the `K` modules on parallel runners with `scripts/al_build.sh` (`lean -o`, four processes per
-   runner). Modules are assigned to shards by a deterministic longest-processing-time rule on the
-   estimated steps plus `10^6` per module (`3·10^4` cost units for checker 3). For checker 3 the
+   budget checker asm_shards`, `checker` default `5`) regenerates the modules from the committed
+   tree `data/al/tree-P-Q.txt.xz` and checks the `K` modules on parallel runners with
+   `scripts/al_build.sh` (`lean -o`, four processes per runner). Its jobs stream the tree: `tree`
+   sorts it (`gen_al.py --sort`), `costs` (checkers 3–5; one job per 2·10^6 leaves, at most 64)
+   runs `al_cert` over ranges of the sorted leaves, `generate` runs `--plan` and uploads the
+   assembly (`gen`), `plan` (`modules.txt`, `Final.lean`) and the shard files in 16 artifacts
+   `sh-<shard mod 16>`, and each `chunks` job checks that its shard file holds exactly the modules
+   that the assignment gives it, computes the certificates of its leaves and writes its modules.
+   Modules are assigned to shards by a deterministic longest-processing-time rule on the
+   estimated steps plus `10^6` per module (`3·10^4` cost units for checkers 3–5). For checker 3 the
    certificates of the whole tree are too large to pass around (about 3.6 GB of module text for
-   `15/31`): the generate job builds `al_cert` and runs it over the tree in cost mode (about 4 min on
-   4 threads for `15/31`; artifact 91 MB with the assembly), and each chunk job builds `al_cert`
-   again, computes the certificates of the leaves of its own modules and writes these modules
-   before computing its cache key (`al-v3-…`, over `V2.lean`, `V3.lean` and the module sources). A run checks shards `first … first+count-1` of a fixed
+   `15/31`): before the plan only the costs are computed (about 4 min on 4 threads for `15/31`),
+   and each chunk job builds `al_cert` again, computes the certificates of the leaves of its own
+   modules and writes these modules before computing its cache key (`al-v3-…`, over `V2.lean`,
+   `V3.lean` and the module sources). A run checks shards `first … first+count-1` of a fixed
    partition (at most 256 jobs per run), so a large check is split over several runs; the shard
    oleans are kept as artifacts for 30 days. The per-shard `actions/cache` entries only save
    re-checking a shard; GitHub keeps at most 10 GB of caches per repository (the 16 shards of
@@ -417,8 +441,17 @@ was tested to reject a wrong constant and a `sorry`.
    kernel). On 49 sampled `28/59` chunk modules, each run together with its checker 4 twin (the
    same leaves), checker 5 took 0.43 times the kernel time and 0.46 times the `lean -o` time, at
    about 530 MB instead of 790 MB peak RSS, with about 1.7 times the `K` olean size. In `al.yml`
-   it is `checker = 5` (generate job `al_cert … x7cost`, chunk jobs `al_cert … x7`, default
-   budget `4000000`, marker `v5`/`v5m`).
+   it is `checker = 5`, the default (cost jobs `al_cert … x7cost`, chunk jobs `al_cert … x7`,
+   default budget `3400000`, marker `v5`/`v5m`). The cost `1.33 ent + 0.92 nodes` per leaf was
+   fitted on `28/59`. On coarser leaves it underestimates checker 5: on the `24/49` and `26/53`
+   regions of item 1 (each module compiled in one interleaved queue with its checker 4 twin of the same
+   leaves, 756 modules, all passed), checker 5 took 0.49–0.50 (`W0 = 10^5`) and 0.52–0.55
+   (`W0 = 10^6`) times the kernel time of checker 4, so 1.11–1.12 and 1.21–1.26 times as long per
+   cost unit. The default budget is therefore `3.4·10^6 ≈ 4·10^6 / 1.18` (the coefficients were not
+   refitted: the measurements give module totals, not entries and chain nodes separately, and a
+   common factor is the same as a budget change). On these regions checker 5 needed at most
+   0.86 GB per `lean -o` (checker 4: 2.1 GB at `W0 = 10^6`); an `A` module took 9.3 s + 4.0 ms per
+   class at 5.4–5.7 GB, and `Final` 5.4 GB.
 5. **Module form.** `gen_al.py --form module` (the default; `--form classic` writes the earlier
    files byte for byte, and `AL_FORM` in `al.yml` selects the form) writes every generated file as
    a Lean `module`: library imports are `public`, the generated modules are imported privately, and
@@ -447,6 +480,40 @@ was tested to reject a wrong constant and a `sorry`.
    with 4.6 GB peak memory instead of 2.3 s and 7.4 GB, the `A` modules with 4.6–4.8 GB instead of
    7.2–7.4 GB; `Final` opened no `K` olean, and the assembly read 17.6 MB of exported `K` oleans
    instead of 166 MB (the private parts are 143 MB).
+   The first version of `alcheck` took the stored list of a library constant from whichever imported
+   olean stored one last, so a generated olean could store an entry for a constant of another
+   module (`sorryAx ↦ []`) and hide a `sorry` in a module that imports it. Now it uses only the list
+   stored by the module that defines the constant, counts an imported axiom as itself (in module
+   form, where imports are loaded at the exported level and a library theorem appears as an axiom
+   of the same type, unless the list of its own module shows such a theorem: Lean stores `[a]` for
+   an axiom `a` and the proof's axioms for a theorem), and prints the axioms it found (`axioms=` on
+   its `OK` lines). Negative tests on `4/9` in module form (checkers 4 and 5, oleans of an emulated
+   `al.yml` run): a `K` proof replaced by `sorryAx` with the stored lists kept, a new axiom in a `K`
+   module, an `A` proof replaced by `sorryAx`, and the last together with the entry `sorryAx ↦ []`
+   stored in the imported `K` module all passed `leanchecker` and the `#guard_msgs` audits of a
+   recompiled `Final`; `alcheck` rejected every one (the earlier version accepted the last), and
+   `al_replay.sh` failed. Retroactively, the corrected `alcheck` (classic form) audited the oleans
+   that GitHub produced for the checker 4 runs of all eight ratios from `4/9` to `24/49` (every `K`
+   and `A` module, `Final` compiled from the run's `Final.lean`, and the claim check: 153 799
+   modules, artifact digests checked): every module passed, and the union of the axioms found is
+   exactly `propext`, `Classical.choice`, `Quot.sound` for each ratio (`data/al/PROVENANCE.md`).
+6. **Ratio `1/2`.** `al_gpu` now splits a task that does not fit the GPU (its summary pool or
+   arena) into the tasks of its children one level deeper, which run on the GPU and are split again
+   if needed; before, such a task ran on the one-thread CPU reference, which took hours for some
+   `1/2` tasks. A long task is stopped and split when half the blocks are idle (`GPU_SLOW_MS`),
+   summaries can stop at a level (`GPU_SUMM_M`), and the classes above `split` are computed in
+   parallel (`al_vec`'s serial top took about an hour at `split = 16`); the output lines are
+   unchanged. Pilot on the RTX 3080 of `kanon` (`S2CAP=1 TREE="1000000 40" al_gpu 1 2 76 16 40 14
+   200`: every 200th of the 2 109 941 level-16 tasks, offsets 0 and 100, and the 50 heaviest tasks
+   separately): no failure, no CPU fallback, every leaf's work reproduced by `al_cert`. Scaled to
+   all tasks (estimates; sampling error about ±3.5%): `2.9–3.0·10^7` leaves below level 16 plus
+   695 831 above (exact), `1.06–1.11·10^13` kernel steps, checker 5 cost `3.3–3.4·10^11` (checker 4:
+   `8.4–8.7·10^11`); the 50 heaviest tasks add about 0.1% of the kernel steps. The GPU time of a
+   1/200 sample was 283–441 s, so the tree takes about 16–25 GPU-hours on that card (estimate; the
+   samples' wall time, 905–1 619 s with 3 host threads, is dominated by host-side work). The
+   `24/49` check took 202.9 runner-hours for `1.07·10^11` checker 4 units (6.8 µs per unit and
+   runner); at 1.21–1.26 times that per checker 5 unit (item 4), the chunk jobs of `1/2` would take
+   about 750–820 runner-hours with about `10^5` chunk modules at the default budget (estimate).
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.
@@ -652,8 +719,10 @@ leaves (5 and 6 times `26/53`). The tree search would take about 4–5 GPU-days.
 the Lean side: with the present checker and plain imports, `Final` would read about 260 GB of
 oleans. Lean's module system (assembly and `Final` import the chunk modules privately, so `Final`
 opens none of them) and a cheaper checker (one certificate bit stream per leaf, about 0.43 times
-the kernel time) are being prepared on a branch; with them the estimate is about 1 000–1 250
-runner-hours.
+the kernel time) were prepared for this; with them the estimate was about 1 000–1 250
+runner-hours. They are now part of the pipeline, with a generation whose memory does not grow with
+the tree; the `al_gpu` pilot with `W0 = 10^6` (Section 7.2, item 6) gives about 16–25 GPU-hours for
+the tree and 750–820 runner-hours for the chunk jobs (estimates).
 
 ## 8. The 2-adic map
 

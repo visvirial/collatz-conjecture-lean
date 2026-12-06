@@ -31,7 +31,8 @@ The argument order is `P Q D split Lmax Tbig sample`; `TREE="W0 mmax"` selects t
 
 ## Checker versions
 
-`gen_al.py --checker 2` (the default, and `checker: "2"` in `al.yml`) emits modules for version 2;
+`gen_al.py --checker 2` (the default of `gen_al.py`; `checker: "2"` in `al.yml`, whose default is
+`5` since the preparation for 1/2) emits modules for version 2;
 `--checker 1` emits the version 1 modules (`Collatz/LSA/Basic.lean`), byte-identical to the output
 of `gen_al.py` before version 2 existed, so the runs below remain reproducible with it. On the same
 modules the kernel checks version 2 2.6–3.0 times faster (measured with `lean -o` on sampled `14/29`
@@ -112,7 +113,8 @@ Checker 5 (`Collatz/LSA/V5.lean`, soundness `V5.ok_sound` in `Collatz/LongStopAL
 certificate bit stream per leaf (`al_cert P Q H x7`, the same needed entries as checker 3) checked
 in continuation-passing style, one leaf per chunk theorem `V5.Ok P Q r m`; `gen_al.py --checker 5`
 packs leaves by the cost `1.33 ent + 0.92 nodes` (`al_cert ... x7cost`, in checker 4 units),
-default budget `4·10^6`. Local validation (Ryzen 9 9950X, shared, `nice 19`, 4 `lean` processes,
+default budget `3.4·10^6` (`4·10^6` before the measurements on coarse leaves below; the local
+validation in this paragraph used `4·10^6`). Local validation (Ryzen 9 9950X, shared, `nice 19`, 4 `lean` processes,
 `scripts/al_build.sh`, 2026-12-05): `4/9` (1 chunk module, 2 assembly modules, `Final` with its
 audit) and `28/59` (121 chunk modules, 20 assembly modules, `Final` with the audits of
 `long_stopping_AL_28_59`, `_paper`, `_paper_num`, and the claim check against
@@ -121,7 +123,33 @@ of `K` and 63 MB of `A` oleans. A stream with one flipped bit makes its chunk mo
 and `28/59`). On 49 sampled `28/59` chunk modules of checker 4 (`--group 8`), each compiled at
 the same time as a checker 5 module of the same leaves: kernel time 0.43, `lean -o` time 0.46,
 peak RSS 528 MB vs 785 MB, `K` olean size 1.7 times. Not yet run on GitHub Actions (`al.yml`
-has the option `checker = 5` since the merge with the module form).
+has the option `checker = 5` since the merge with the module form, and it is the default since
+the preparation for `1/2` below).
+
+Checker 5 on coarse leaves (2026-12-05, `kanon`, Ryzen 9 5950X shared with other work, Lean
+4.36.0, module form, commit `70dbcc7`). Regions of 8 blocks of depth-first consecutive level-12
+roots of `24/49` (658 roots) and `26/53` (552 roots), each in two cuts: the committed tree
+(`W0 = 10^5`) and the same roots cut exactly at `W0 = 10^6` (inner nodes recomputed with
+`al_cert`, hints the maxima of the children). Every chunk module was compiled with `lean -o`, the
+checker 4 (`--group 8`) and checker 5 modules of the same leaves in one interleaved queue (12 at a
+time), so both ran under the same load; all 756 modules passed. Kernel time (profiler "type
+checking"):
+
+| region, cut | leaves | checker 4 cost, kernel s | checker 5 cost, kernel s | c5/c4 kernel | c5 per unit / c4 per unit |
+| --- | --- | --- | --- | --- | --- |
+| 24/49, `W0 = 10^5` | 16 764 | 1.265·10^8, 7 700 | 5.67·10^7, 3 862 | 0.502 | 1.119 |
+| 24/49, `W0 = 10^6` | 2 766 | 1.226·10^8, 7 322 | 5.38·10^7, 4 036 | 0.551 | 1.256 |
+| 26/53, `W0 = 10^5` | 21 806 | 1.545·10^8, 9 281 | 6.77·10^7, 4 497 | 0.485 | 1.106 |
+| 26/53, `W0 = 10^6` | 3 460 | 1.459·10^8, 8 593 | 6.30·10^7, 4 487 | 0.522 | 1.209 |
+
+So `cost5` (fitted on `28/59`, where the ratio was 0.434) underestimates checker 5 by 11–12% on
+the committed trees and by 21–26% at `W0 = 10^6`; the default budget became `3.4·10^6`. Going
+from `W0 = 10^5` to `10^6` kept the kernel time within −7%…+5% with 16–17% of the leaves, and
+shrank the oleans (all parts) to 0.67–0.71 times (checker 4) and 0.34–0.37 times (checker 5).
+Peak RSS per `lean -o`: checker 5 0.50–0.54 GB (`10^5`) and 0.82–0.86 GB (`10^6`), checker 4
+0.68–0.70 GB and 2.0–2.1 GB. Assembly (checker 5): an `A` module 9.3 s + 4.0 ms per class, 5.4–5.7
+GB; `Final` 5.4 GB, 5.5–12 s. Generator memory of the whole-tree path grows with the leaves (about
+400 B per leaf for checker 4, 750 B for checker 5); hence the streaming generation below.
 
 ## Files
 
@@ -870,7 +898,7 @@ axiom audit of `Final` (also in the local compile above) reads the per-declarati
 stored in the downloaded `K` and `A` oleans (see the 14/29 section above) instead of the replayed
 proofs. The absence of axioms other than the three in the `K` proofs therefore still rests on the
 oleans' stored axiom lists, as written by the chunk jobs. This applies to every `leanchecker` replay
-below.
+below; the retroactive `alcheck` audit (below) collects the axioms from the proof terms instead.
 
 ## Replay of 15/31, 31/64, 20/41 and 22/45 (checker 4) with `leanchecker`
 
@@ -943,6 +971,101 @@ installed, then the toolchain was not on `PATH`); the third passed. The result f
 nonempty logs and the scripts are in `leanchecker-replay-24-49.tar.xz` (sha256
 `40c33371a453f63f9e38df0cab2a31e3650bea5e4bc2208bc781d5b29f9ff0d9`) of the release below.
 
+## Axiom audit of eight checker 4 runs with `alcheck` (retroactive)
+
+`alcheck` (`scripts/ALCheck.lean`) first took the stored axiom list of an imported constant from
+whichever imported olean stored one last: a generated olean could store an entry for a constant of
+another module, e.g. `sorryAx ↦ []`, and a module importing it could then use `sorry` unnoticed
+(shown in a test on the `4/9` oleans: `leanchecker`, the `#guard_msgs` audit of a recompiled
+`Final` and that `alcheck` all passed). The corrected version uses only the list stored by the
+module that defines the constant, counts an imported axiom as itself, and prints `axioms=` on its
+`OK` lines. On 2026-12-05/06 it audited, in classic form, the oleans that GitHub produced for the
+checker 4 runs of all eight ratios checked so far (`K` oleans from the artifacts `al-*` of the
+chunk run, `A` oleans and `Final.lean` from `asm-*` and `gen` of the assembly run; artifact zips
+checked against GitHub's digests; `Final` compiled locally; library `78c3327`, Mathlib `fc4f59e5`,
+toolchain v4.36.0; `alcheck` binary sha256 `c93d31535e8f9120…`):
+
+| ratio | `K` run | `A` run | `K` | `A` | modules OK | `Final.olean` sha256 | `alcheck` time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4/9 | 47286902828 | 47286902828 | 1 | 2 | 4 | `dfd76997…` | 6 s |
+| 28/59 | 46339250673 | 46339250673 | 538 | 8 | 548 | `ca8d2452…` | 55 s |
+| 14/29 | 46343478655 | 46343478655 | 10 526 | 124 | 10 652 | `5c545934…` | 975 s |
+| 15/31 | 46424372631 | 46458147570 | 11 105 | 134 | 11 241 | `950192ec…` | 1 199 s |
+| 31/64 | 46359274933 | 46458167008 | 11 383 | 134 | 11 519 | `a014bedf…` | 1 217 s |
+| 20/41 | 46384851014 | 46458186390 | 16 545 | 150 | 16 697 | `8e8636cd…` | 1 802 s |
+| 22/45 | 46489185494 | 46489185494 | 29 982 | 230 | 30 214 | `eef3e15c…` | 3 274 s |
+| 24/49 | 46589969677 | 46589969677 | 72 486 | 436 | 72 924 | `471e647e…` | 9 155 s |
+
+("modules OK" counts `K`, `A`, `Final` and the claim check; 4/9 has no claim check.) Every module
+printed `OK`, none `FAIL`; the closure of generated imports from `Final` (and the claim check) is
+exactly the audited modules; the union of the axioms found is `propext`, `Classical.choice`,
+`Quot.sound` for every ratio. The `Final.olean` hashes equal those of the `leanchecker` replays
+above. Together with those replays, the chunk and assembly proofs of these runs are now checked
+by the kernel outside GitHub and audited for axioms from their proof terms, not from the lists
+stored in the downloaded oleans. Results, logs, the scripts and the `alcheck` sources (original,
+corrected, diff) are in `alcheck-replay-8.tar.xz` (sha256
+`c347a40918e37edc1b39b1c73b6a1da74bd98af2c696ab37e79ac78779b9b930`), to be attached to the
+release below.
+
+The same correction in the module form of `alcheck` (as used by `scripts/al_replay.sh`) also has
+to distinguish an axiom from a library theorem exported as an axiom (imports are loaded at the
+exported level there): an imported axiom whose own module's stored list does not contain it is
+such a theorem. Negative tests on an emulated `al.yml` run of `4/9` (module form, checkers 5 and 4;
+`docs/overview.md`, Section 7.2): a `K` proof replaced by `sorryAx` with the stored lists kept, a
+new axiom in `K00000`, an `A00000` proof replaced by `sorryAx`, and the latter with the entry
+`sorryAx ↦ []` stored in all three parts of `K00000`: each passed `leanchecker` and `Final`'s
+audits; `alcheck` rejected each (the earlier version accepted the last; the classic-form
+correction alone rejected even the untampered modules, counting library theorems as axioms).
+
+## Preparation for ratio 1/2 (not yet run)
+
+Streaming generation (`gen_al.py --sort`, `--plan`, `--shard`; `al_cert` in batches of 65 536
+leaves; `al.yml` jobs `tree`, `costs`, `generate`, `chunks`, `assemble1`, `assemble`). The files
+equal those of the whole-tree path byte for byte: compared on `4/9` and `28/59` for checkers 1–5
+(classic and module form, several budgets, fan-ins and shard counts, one shard without modules),
+and on the full `24/49` tree with 4 shards, against the old per-shard path (`--leaves`, `al_cert`,
+`--only`):
+
+| `24/49`, 4 shards (`kanon`) | result | peak memory, streaming | peak memory, whole tree |
+| --- | --- | --- | --- |
+| checker 5, module form | SAME, 17 810 files, 16 174 `K` | `--plan` 0.73 GB, `--shard` 24 MB, `al_cert x7` 135–140 MB | generate 10.3 GB, `--only` 7.1 GB, `--leaves` 4.4 GB, `al_cert` 5.4 GB |
+| checker 4, module and classic form | SAME in both forms, 72 924 files, 72 486 `K` | `--plan` 0.40 GB, `--shard` 96 MB, `al_cert` 265 MB | generate 5.4 GB, `--only` 8.1 GB, `--leaves` 4.4 GB, `al_cert` 10.1 GB |
+
+Times (checker 5): `--plan` 402 s instead of 757 s for the whole-tree generation, `--shard` 54–68 s
+per shard instead of 225–327 s for `--only`, `al_cert x7` 573–625 s per shard on 7 threads. Checker 4: `--shard` 1 776–3 369 s per shard
+(module form) against 2 013–3 594 s for `--only`, on a machine shared with other work.
+Emulation of `al.yml` (every `run:` step of the workflow file, artifacts copied between job
+directories; local machine, 6 CPUs, 2026-12-06, at the merge commit with the defaults below): `4/9`
+checker 5 (2 shards, one without modules) and checker 4 (3 shards, two without modules), and
+`28/59` checker 5 (4 shards; 144 chunk modules at the budget `3.4·10^6`, 121 at `4·10^6`; 20
+assembly modules; emulated jobs 24 min, replay 16 min): tree, cost, generate, chunk, `assemble1` and assembly
+jobs passed, including the marker and sums checks, the audits of `Final` and (28/59) the claim
+check; `scripts/al_replay.sh` then passed on all oleans (`leanchecker` on every `K` and `A`
+module, `alcheck` on every module).
+
+Defaults: `checker = 5`, budget `3.4·10^6` (above); for the tree, `W0 = 10^6`
+(`S2CAP=1 TREE="1000000 40" ./al_gpu 1 2 76 16 40 14 1`; the committed trees keep `W0 = 10^5`).
+`al_gpu` splits tasks that do not fit the GPU into their children instead of running them on the
+CPU reference (`GPU_SPLIT`, `GPU_SLOW_MS`, `GPU_SUMM_M`, parallel classes above `split`; output
+unchanged). Pilot (RTX 3080 of `kanon`, 2026-12-05/06, every 200th of the 2 109 941 level-16
+tasks at offsets 0 and 100, the 50 heaviest tasks separately, `GPU_SLOW_MS=3000`, 3 host threads):
+no failure, no CPU fallback, `al_cert` reproduced the work of every leaf. Scaled to all tasks
+(estimates, sampling error about ±3.5%):
+
+| quantity | offset 0 | offset 100 |
+| --- | --- | --- |
+| leaves (below level 16) | 3.04·10^7 | 2.92·10^7 |
+| kernel steps | 1.107·10^13 | 1.062·10^13 |
+| checker 4 cost (`v3 + 2 scan`) | 8.72·10^11 | 8.37·10^11 |
+| checker 5 cost (`1.33 ent + 0.92 nodes`) | 3.42·10^11 | 3.28·10^11 |
+| GPU time of the sample | 441 s | 351 s (283 s with `GPU_SUMM_M=28`) |
+
+Above level 16 (exact): 1 402 885 splits, 695 831 leaves. The 50 heaviest tasks: 1.06·10^10
+kernel steps, 27 540 leaves in total. Estimates for the full run: about 16–25 GPU-hours on the
+RTX 3080 for the tree; at 6.8 µs per checker 4 unit and runner (the `24/49` run) and 1.21–1.26
+times that per checker 5 unit, about 750–820 runner-hours for the chunk jobs, about `10^5` chunk
+modules.
+
 ## Archived evidence
 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
@@ -950,8 +1073,8 @@ logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 4626755
 46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
 46489185494 (22/45), 46589969677 (24/49) and 47286902828 (4/9),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
-15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49 are attached
-to the release
+15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49 are attached (the `alcheck` audit of
+the eight ratios, `alcheck-replay-8.tar.xz`, is to be attached) to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`).
 
