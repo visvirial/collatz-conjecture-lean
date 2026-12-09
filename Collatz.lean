@@ -41,6 +41,7 @@ import Collatz.MCycle
 import Collatz.Crandall
 import Collatz.Krasikov
 import Collatz.KrasikovGen
+import Collatz.KrasikovGen1
 import Collatz.CoeffStopDefs
 import Collatz.CoeffStop
 import Collatz.ExtDefs

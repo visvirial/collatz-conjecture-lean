@@ -12,7 +12,7 @@ nontrivial circuit with fewer than `6 586 818 670` odd steps) and of Simons–de
 `m`-cycles (up to `m = 469`); (iii) the density theorems of Terras, Everett and Korec, the exact
 distribution of stopping times and Lagarias' exponential tail bound, and Terras' coefficient
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
-reaching 1 (Crandall; Krasikov's method, exponent `0.4848`) and for the length of convergent trajectories
+reaching 1 (Crandall; Krasikov's method, exponent `0.8417`) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
 with ratios from `28/59` to `26/53`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.48486`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
@@ -193,7 +193,12 @@ even steps, so `p ≥ 301 994` (`CollatzBig.Ext.kstepT_period_ge`).
   `3^9` (19683 values packed into one natural number, 59049 inequalities checked in 27 kernel
   pieces) the exponent is `303/625 = 0.4848` (`card_reachesOne_ge_rpow_krasikov`). The best
   exponents of this scheme for the moduli `3^3, …, 3^9` are about 0.436, 0.450, 0.460, 0.470, 0.477,
-  0.482, 0.485; the Krasikov–Lagarias exponent 0.84 needs a different, much larger system.
+  0.482, 0.485. `Collatz/KrasikovGen1.lean` adds the child `(2m - 1)/3 < m` with its full weight
+  `(3/2)^{u/v}`; the induction then runs on `#(backward tree of m below x)`, which drops at every
+  child `≤ x` since the child's tree misses `m`. Constants mod `3^h` now give the exponents of
+  Krasikov–Lagarias' Table 2 (their `k = h + 1`); mod `3^10` (177147 inequalities, 81 kernel
+  pieces) the exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`), matching
+  their `0.84`.
 - **Long trajectories** [Applegate–Lagarias 2003]. A potential `h` on the residues mod 243 with
   `h(a) + 2 ≤ h(a') + 5·[odd move]` for some backward move from every residue mod 729
   prime to 3 gives, for

@@ -45,6 +45,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Coefficient stopping time conjecture up to level `301993` | `CollatzBig.Ext.stopsBy_iff_goodSet` | Terras 1976 |
 | Almost every `n` gets below `n^c` for every `c > log 3 / log 4` | `korec` | Korec 1994 |
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
+| At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
 | … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29`, `long_stopping_AL_14_29_paper`, `long_stopping_AL_14_29_paper_num` | Applegate–Lagarias 2003 (Thm 1.1) |
@@ -205,6 +206,11 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   certified by `W_a^625 2^(303a) ≤ 3^303 2^(40·625)`, the exponent is `303/625 = 0.4848`
   (`scripts/krasikov_gen_cert.py`; moduli `3^3 … 3^9` give `0.436 … 0.485`). Krasikov–Lagarias
   reached `0.84` with a different system of difference inequalities.
+- `Collatz/KrasikovGen1.lean`: also the child `(2m - 1)/3 < m` with its full weight `(3/2)^γ`, by
+  induction on `#backTree m x` (a child's cut tree misses its parent); with constants mod `3^10`
+  (`scripts/krasikov_gen1_cert.py`, 177147 inequalities in 81 kernel pieces, about 3 minutes) the
+  exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`). Moduli `3^3 … 3^10`
+  give `0.689 … 0.842`, the values of Krasikov–Lagarias' Table 2 (their `k` is `h + 1`).
 - `Collatz/LongStop.lean`, `Collatz/LongStopGen.lean`: a potential on the residues mod `3^J`
   (`scripts/longstop_cert.py`) gives backward paths from `4` in which a proportion `≥ P/Q` of the steps
   are odd. Mod `3^5` with `P/Q = 2/5` gives `γ = 1/(log 2 - (2/5) log 3) ≈ 3.94` (`long_stopping_log`);
