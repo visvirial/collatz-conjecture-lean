@@ -992,7 +992,7 @@ process-hours, longest 51 s) and all 8 `A` modules passed; `Final` compiled with
 replayed with `leanchecker` (status 0), and the claim check file (`claim_check :
 Claims.paperNum_28_59 := long_stopping_AL_28_59_paper_num` with its axiom audit) compiled with an
 empty log. The result files and the script are in `leanchecker-replay-28-59.tar.xz` (sha256
-`1cefd5bc31ad53dd6ab1d41776c6fb3ac832af899632f82083ff50678d838075`) of the release below.
+`8bf6d6d45d992022233e988cb9f13ee5e5433e519817bd7441bc41bbe649347c`) of the release below.
 
 The same on 2026-12-04 for the 4/9 run 47286902828 (its 1 `K` olean, 2 `A` oleans and
 `Final.lean`): all three modules passed, `Final` compiled (Final.olean sha256
@@ -1050,7 +1050,7 @@ above. Together with those replays, the chunk and assembly proofs of these runs 
 by the kernel outside GitHub and audited for axioms from their proof terms, not from the lists
 stored in the downloaded oleans. Results, logs, the scripts and the `alcheck` sources (original,
 corrected, diff) are in `alcheck-replay-8.tar.xz` (sha256
-`c347a40918e37edc1b39b1c73b6a1da74bd98af2c696ab37e79ac78779b9b930`), to be attached to the
+`75aa2aba8c8301bb3cfa1df79a1b417b0e0dce429fdc36367119d1a09987baca`), attached to the
 release below.
 
 The same correction in the module form of `alcheck` (as used by `scripts/al_replay.sh`) also has
@@ -1211,8 +1211,11 @@ logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 4626755
 (26/53),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
 15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49, and the
-log of the local 26/53 completion (`local-26-53-claim-check.tar.xz`) are attached (the `alcheck` audit of
-the eight ratios, `alcheck-replay-8.tar.xz`, is to be attached) to the release
+log of the local 26/53 completion (`local-26-53-claim-check.tar.xz`), and the `alcheck` audit of
+the eight ratios (`alcheck-replay-8.tar.xz`) are attached to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
-(with `SHA256SUMS`).
+(with `SHA256SUMS`). On 2026-12-09 `alcheck-replay-8.tar.xz`, `leanchecker-14-29.tar.xz` and
+`leanchecker-replay-28-59.tar.xz` were replaced by copies in which local directory paths in the
+logs are replaced by `/home/user/...` and `/tmp/session`; the file lists and all other content are
+unchanged, and the hashes above and in `SHA256SUMS` are those of the new copies.
 
