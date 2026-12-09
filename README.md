@@ -46,6 +46,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Almost every `n` gets below `n^c` for every `c > log 3 / log 4` | `korec` | Korec 1994 |
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
+| At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | improves Krasikov–Lagarias 2003 (0.84) |
 | Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
@@ -212,6 +213,12 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   (`scripts/krasikov_gen1_cert.py`, 177147 inequalities in 81 kernel pieces, about 3 minutes) the
   exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`). Moduli `3^3 … 3^10`
   give `0.689 … 0.842`, the values of Krasikov–Lagarias' Table 2 (their `k` is `h + 1`).
+- `Collatz/KrasikovGen1H11.lean`: the same mod `3^11`, exponent `8531/10000 = 0.8531`
+  (`card_reachesOne_ge_rpow_krasikov1_h11`), beyond Krasikov–Lagarias' `0.84`. The constants
+  (24 bits) are in 243 blocks found through a binary tree of definitions, so that a kernel lookup
+  shifts one block instead of the whole table (`Collatz/K1H11/Table.lean`); the 531441 inequalities
+  are checked in 81 pieces over the 9 generated modules `Collatz/K1H11/P*.lean`
+  (`scripts/krasikov_gen1_split.py`, about 1.5 minutes and 8.2 GB each, 14 CPU-minutes in all).
 - `Collatz/Conway/`: Conway's undecidability theorem. Halting of `Nat.Partrec.Code` (Mathlib's
   `ComputablePred.halting_problem`) is the search for a step bound `y` with `evaln y c 0 ≠ none`;
   the primitive recursive test is compiled (along `Nat.Primrec'`) into a counter-machine program with
@@ -465,7 +472,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Defs.lean`, `Kernel.lean`, `ExtDefs.lean`, `ExtKernel.lean`, `CoeffStopDefs.lean` | Mathlib-free kernel checkers and their soundness |
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
-| `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
+| `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |
 | `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean`, `ConjugacyOrder.lean` | The 2-adic map |
 | `Collatz/RozierTerracolParadox.lean`, `TaoSyracuseValuation.lean`, `MonksArithProg.lean`, `ApplegateLagariasSemigroup.lean`, `OptimalCycleMin.lean` | Results from recent papers |

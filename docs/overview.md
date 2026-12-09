@@ -12,7 +12,7 @@ nontrivial circuit with fewer than `6 586 818 670` odd steps) and of Simons–de
 `m`-cycles (up to `m = 469`); (iii) the density theorems of Terras, Everett and Korec, the exact
 distribution of stopping times and Lagarias' exponential tail bound, and Terras' coefficient
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
-reaching 1 (Crandall; Krasikov's method, exponent `0.8417`) and for the length of convergent trajectories
+reaching 1 (Crandall; Krasikov's method, exponent `0.8531`) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
 with ratios from `28/59` to `26/53`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.48486`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
@@ -199,7 +199,9 @@ even steps, so `p ≥ 301 994` (`CollatzBig.Ext.kstepT_period_ge`).
   child `≤ x` since the child's tree misses `m`. Constants mod `3^h` now give the exponents of
   Krasikov–Lagarias' Table 2 (their `k = h + 1`); mod `3^10` (177147 inequalities, 81 kernel
   pieces) the exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`), matching
-  their `0.84`.
+  their `0.84`. Mod `3^11` (`Collatz/KrasikovGen1H11.lean`; 531441 inequalities in 81 pieces over
+  the 9 modules `Collatz/K1H11/P*.lean`, the constants in blocks found through a binary tree of
+  definitions) it is `8531/10000 = 0.8531` (`card_reachesOne_ge_rpow_krasikov1_h11`).
 - **Long trajectories** [Applegate–Lagarias 2003]. A potential `h` on the residues mod 243 with
   `h(a) + 2 ≤ h(a') + 5·[odd move]` for some backward move from every residue mod 729
   prime to 3 gives, for

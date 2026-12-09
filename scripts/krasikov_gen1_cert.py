@@ -24,95 +24,105 @@ import sys
 import numpy as np
 sys.set_int_max_str_digits(0)
 
-H, A, K, U, V = map(int, sys.argv[1:6])
-ITERS = int(sys.argv[6]) if len(sys.argv) > 6 else 1000
-CHUNK = int(sys.argv[7]) if len(sys.argv) > 7 else 3 ** (H + 1) // 27
-CB = int(sys.argv[8]) if len(sys.argv) > 8 else 21  # bits per constant
-M = 3 ** H
-T = 3 * M
-c = U / V
-SCALE = 2 ** (CB - 1)
 
-# the nodes s mod 3M prime to 3 and their children (exponent a, child mod M); a = 0 marks no child
-S = np.array([s for s in range(T) if s % 3], dtype=np.int64)
-KA, KC = [], []
-for a in range(1, A + 1):
-    n = (pow(2, a, T) * S) % T
-    ok = (n % 9 == 4) | (n % 9 == 7)
-    KA.append(np.where(ok, a, 0))
-    KC.append(np.where(ok, (n - 1) // 3 % M, 0))
-KA = np.stack(KA, 1)
-KC = np.stack(KC, 1)
-R = S % M
+def certificate(H, A, K, U, V, ITERS, CB):
+    """The constants Ci (residues mod 3^H, CB-bit integers) and the weights W, checked exactly."""
+    M = 3 ** H
+    T = 3 * M
+    c = U / V
+    SCALE = 2 ** (CB - 1)
 
-# integer weights W_a <= 2^K (3/2^a)^c, checked exactly through V-th powers
-W = [0] * (A + 1)
-for a in range(1, A + 1):
-    w = int(2 ** K * (3 / 2 ** a) ** c) + 1
-    while w ** V * 2 ** (a * U) > 3 ** U * 2 ** (K * V):
-        w -= 1
-    W[a] = w
-WB = max(W).bit_length()
+    # the nodes s mod 3M prime to 3 and their children (exponent a, child mod M); a = 0: no child
+    S = np.array([s for s in range(T) if s % 3], dtype=np.int64)
+    KA, KC = [], []
+    for a in range(1, A + 1):
+        n = (pow(2, a, T) * S) % T
+        ok = (n % 9 == 4) | (n % 9 == 7)
+        KA.append(np.where(ok, a, 0))
+        KC.append(np.where(ok, (n - 1) // 3 % M, 0))
+    KA = np.stack(KA, 1)
+    KC = np.stack(KC, 1)
+    R = S % M
 
-# damped power iteration
-WM = np.array([w / 2 ** K for w in W])[KA]
-mask = np.arange(M) % 3 != 0
-C = np.where(mask, 1.0, 0.0)
-for it in range(ITERS):
-    new = np.full(M, np.inf)
-    np.minimum.at(new, R, (WM * C[KC]).sum(1))
-    new[~mask] = 0.0
-    lmin = (new[mask] / C[mask]).min()
-    new = (new + C) / 2
-    C = new / new.max()
-print("lambda_min (float) =", lmin, file=sys.stderr)
+    # integer weights W_a <= 2^K (3/2^a)^c, checked exactly through V-th powers
+    W = [0] * (A + 1)
+    for a in range(1, A + 1):
+        w = int(2 ** K * (3 / 2 ** a) ** c) + 1
+        while w ** V * 2 ** (a * U) > 3 ** U * 2 ** (K * V):
+            w -= 1
+        W[a] = w
 
-Ci = [int(x * (SCALE - 1)) for x in C]
-KAl, KCl, Rl = KA.tolist(), KC.tolist(), R.tolist()
-LHS = [sum(Ci[ch] * W[a] for a, ch in zip(ka, kc) if a) for ka, kc in zip(KAl, KCl)]
-ok = all(lhs >= Ci[r] * 2 ** K for lhs, r in zip(LHS, Rl))
-slack = min(lhs / (Ci[r] * 2 ** K) for lhs, r in zip(LHS, Rl) if Ci[r] > 0)
-print("exact check:", ok, " min ratio =", slack, " C(5) =", Ci[5 % M], " min C =",
-      min(Ci[r] for r in range(M) if r % 3), file=sys.stderr)
-assert ok and Ci[5 % M] > 0 and max(Ci) < 2 ** CB
+    # damped power iteration
+    WM = np.array([w / 2 ** K for w in W])[KA]
+    mask = np.arange(M) % 3 != 0
+    C = np.where(mask, 1.0, 0.0)
+    for it in range(ITERS):
+        new = np.full(M, np.inf)
+        np.minimum.at(new, R, (WM * C[KC]).sum(1))
+        new[~mask] = 0.0
+        lmin = (new[mask] / C[mask]).min()
+        new = (new + C) / 2
+        C = new / new.max()
+    print("lambda_min (float) =", lmin, file=sys.stderr)
 
-# the constants packed into one number (CB bits per residue), likewise the weights
-BC = sum(x << (CB * r) for r, x in enumerate(Ci))
-BW = sum(x << (WB * a) for a, x in enumerate(W))
-assert T % CHUNK == 0
-NP = T // CHUNK
-nm = f"kg1c{H}"
-Cf = f"(kgTab KG1C {CB})"
-Wf = f"(kgTab KG1W {WB})"
-out = []
-out.append(f"/-! ## The instance mod `3^{H}` -/\n")
-out.append(f"/-- The constants on the residues mod `3^{H}` ({CB} bits each). -/")
-out.append(f"def KG1C : ℕ := {BC}\n")
-out.append(f"/-- The weights `W a ≤ 2^{K} (3/2^a)^({U}/{V})` for `1 ≤ a ≤ {A}` ({WB} bits each). -/")
-out.append(f"def KG1W : ℕ := {BW}\n")
-out.append(f"theorem kg1w{H} : KGWeights {Wf} {A} {K} {U} {V} := by")
-out.append(f"  apply kgWeights_of_kall")
-out.append(f"  decide +kernel\n")
-out.append("section Pieces")
-out.append("")
-out.append("/- Checked one after the other, so that the kernel's intermediate numbers of the pieces do")
-out.append("not stay alive together. -/")
-out.append("set_option Elab.async false")
-out.append("")
-for j in range(NP):
-    out.append(f"theorem {nm}_{j} : kallFrom (kg1Ok {Cf} {Wf} {M} {A} {K}) {j * CHUNK} {CHUNK} = true := by\n  decide +kernel")
-out.append("")
-out.append("end Pieces")
-expr = f"{nm}_0"
-for j in range(1, NP):
-    expr = f"(kallFrom_append {expr} {nm}_{j})"
-out.append("")
-out.append(f"theorem {nm} : KG1Cert {Cf} {Wf} {M} {A} {K} := by")
-out.append(f"  apply kg1Cert_of_kall")
-out.append(f"  have h := {expr}")
-out.append(f"  simpa [kallFrom] using h\n")
-out.append(f"theorem {nm}_five : 0 < {Cf[1:-1]} (5 % {M}) := by decide +kernel\n")
-out.append(f"""open Classical in
+    Ci = [int(x * (SCALE - 1)) for x in C]
+    KAl, KCl, Rl = KA.tolist(), KC.tolist(), R.tolist()
+    LHS = [sum(Ci[ch] * W[a] for a, ch in zip(ka, kc) if a) for ka, kc in zip(KAl, KCl)]
+    ok = all(lhs >= Ci[r] * 2 ** K for lhs, r in zip(LHS, Rl))
+    slack = min(lhs / (Ci[r] * 2 ** K) for lhs, r in zip(LHS, Rl) if Ci[r] > 0)
+    print("exact check:", ok, " min ratio =", slack, " C(5) =", Ci[5 % M], " min C =",
+          min(Ci[r] for r in range(M) if r % 3), file=sys.stderr)
+    assert ok and Ci[5 % M] > 0 and max(Ci) < 2 ** CB
+    return Ci, W
+
+
+def main():
+    H, A, K, U, V = map(int, sys.argv[1:6])
+    ITERS = int(sys.argv[6]) if len(sys.argv) > 6 else 1000
+    CHUNK = int(sys.argv[7]) if len(sys.argv) > 7 else 3 ** (H + 1) // 27
+    CB = int(sys.argv[8]) if len(sys.argv) > 8 else 21  # bits per constant
+    M = 3 ** H
+    T = 3 * M
+    Ci, W = certificate(H, A, K, U, V, ITERS, CB)
+    WB = max(W).bit_length()
+
+    # the constants packed into one number (CB bits per residue), likewise the weights
+    BC = sum(x << (CB * r) for r, x in enumerate(Ci))
+    BW = sum(x << (WB * a) for a, x in enumerate(W))
+    assert T % CHUNK == 0
+    NP = T // CHUNK
+    nm = f"kg1c{H}"
+    Cf = f"(kgTab KG1C {CB})"
+    Wf = f"(kgTab KG1W {WB})"
+    out = []
+    out.append(f"/-! ## The instance mod `3^{H}` -/\n")
+    out.append(f"/-- The constants on the residues mod `3^{H}` ({CB} bits each). -/")
+    out.append(f"def KG1C : ℕ := {BC}\n")
+    out.append(f"/-- The weights `W a ≤ 2^{K} (3/2^a)^({U}/{V})` for `1 ≤ a ≤ {A}` ({WB} bits each). -/")
+    out.append(f"def KG1W : ℕ := {BW}\n")
+    out.append(f"theorem kg1w{H} : KGWeights {Wf} {A} {K} {U} {V} := by")
+    out.append(f"  apply kgWeights_of_kall")
+    out.append(f"  decide +kernel\n")
+    out.append("section Pieces")
+    out.append("")
+    out.append("/- Checked one after the other, so that the kernel's intermediate numbers of the pieces do")
+    out.append("not stay alive together. -/")
+    out.append("set_option Elab.async false")
+    out.append("")
+    for j in range(NP):
+        out.append(f"theorem {nm}_{j} : kallFrom (kg1Ok {Cf} {Wf} {M} {A} {K}) {j * CHUNK} {CHUNK} = true := by\n  decide +kernel")
+    out.append("")
+    out.append("end Pieces")
+    expr = f"{nm}_0"
+    for j in range(1, NP):
+        expr = f"(kallFrom_append {expr} {nm}_{j})"
+    out.append("")
+    out.append(f"theorem {nm} : KG1Cert {Cf} {Wf} {M} {A} {K} := by")
+    out.append(f"  apply kg1Cert_of_kall")
+    out.append(f"  have h := {expr}")
+    out.append(f"  simpa [kallFrom] using h\n")
+    out.append(f"theorem {nm}_five : 0 < {Cf[1:-1]} (5 % {M}) := by decide +kernel\n")
+    out.append(f"""open Classical in
 /-- **At least `κ N^({U}/{V})` integers `n ≤ N` reach `1`** (`{U}/{V} = {U/V}`), by Krasikov's
 method with the child `(2m - 1)/3` and constants mod `3^{H}`. -/
 theorem card_reachesOne_ge_rpow_krasikov1 :
@@ -125,4 +135,8 @@ theorem card_reachesOne_ge_rpow_krasikov1 :
   rwa [show (({U} : ℕ) : ℝ) / (({V} : ℕ) : ℝ) = ({U} : ℝ) / {V} by norm_num] at this
 
 end Collatz""")
-print("\n".join(out))
+    print("\n".join(out))
+
+
+if __name__ == "__main__":
+    main()
