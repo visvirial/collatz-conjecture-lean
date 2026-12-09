@@ -837,9 +837,55 @@ entries, largest hint 389. The uncompressed file (4 926 884 210 bytes) has sha25
 
 The `err` logs of the three runs and the root lists are kept with the other local evidence.
 
-The tree is not yet checked in Lean: its GitHub Actions check (run 47272232527, dispatched on
-2026-12-04 from commit `053e7ae` with `shards = 160`, `asm_shards = 24`, checker 4) was still
-running when this section was written.
+### Check of 26/53 (GitHub Actions, checker 4; the claim check local)
+
+Three runs on GitHub Actions; the chunk modules, the bottom assembly modules and `Final` with its
+axiom audit were checked there, and the claim check, which ran out of time on the runner, was
+completed on a local machine with the same commit and artifacts.
+
+- Run 47272232527 (commit `053e7ae`, `shards = 160`, no `max-parallel`): cancelled after 37
+  chunk shards had passed, because it held all 20 job slots of the account (shared with other
+  projects). `max-parallel: 14` was added in `f84afbb`.
+- Run 47359207703 (commit `f84afbb`, `p = 26`, `q = 53`, `checker = 4`, `shards = 160`,
+  `first = 0`, `count = 160`, `assemble = true`, `asm_shards = 24`, budget `2000000`,
+  `runs = 47272232527`):
+  - generate: 3 h 06 min; `leaves=31622880 inner=15811439 work=267995357746
+    chunk_modules=181281 assembly_modules=1020`, `gen.tar.xz` sha256
+    `cbeab127f3538367e567a3b9031fe52e53524d5bb17cbc80cbd90dfe16204d87`;
+  - 160 chunk jobs, 13 min–4 h 03 min each, 414.9 runner-hours in total; at most 14 ran at the
+    same time (the last one started 31 h 26 min after the first); 32 of them restored the oleans
+    of a shard of the cancelled run from the Actions cache (the other 5 had been evicted);
+  - the `assemble1` jobs stopped at the disk check of `scripts/al_asm_check.sh`, which reserved
+    the checker 3 size of 2.5 kB per class: "47434319 classes: need about 119634373 KiB …
+    67599820 KiB available". Commit `49875d7` reserves 1 kB per class for checker 4.
+- Run 47613383306 (commit `49875d7`, `count = 0`, `assemble = true`, `asm_shards = 24`,
+  `runs = 47272232527 47359207703`; its `gen` has the same 1022 files as that of 47359207703,
+  `gen.tar.xz` sha256 `e59d8aa8be1b6ca02e933b88ed9460c130c00fda989401280d1fce907c32d38f`, the
+  tarballs differing only in timestamps):
+  - attempt 1: the `assemble1` downloads failed with HTTP 503 "Egress is over the account limit"
+    (each of the 24 jobs downloaded all 28 GB of `al-*`; see "Assembly downloads" below);
+    attempt 2: HTTP 502 on one download;
+  - attempt 3: the 24 `assemble1` jobs passed (21–63 min each, 14.6 runner-hours); the assembly
+    job, with checker marker
+    `v4 48848ad82e3f0468d11c789d3a31821a0042514ac55ae75c9b2bf55fce97db5c`, built `Final` in
+    3 h 20 min and printed "AL assembly for T26_53 passed (axiom audit included)"
+    (2026-12-06 14:17 UTC); the claim check that follows was still running when the job reached
+    its 350-minute limit and was cancelled (16:08 UTC). For 24/49 `Final` took 21 min; the
+    slowdown here (2.3 times the classes, about 10 times the time) is attributed to memory: in
+    the classic form `Final` loads every `K` olean, and a runner has 16 GB.
+- Local completion (2026-12-07): with the same commit `49875d7` and the same artifacts (`al-*` of
+  both chunk runs, `asm-*` and `gen` of 47613383306; 182 461 files, every shard's checker marker
+  equal to the one above), `scripts/al_build.sh` (`A` mode: `Final`, its axiom audit and the claim
+  check) printed "AL assembly for T26_53 passed (axiom audit included)" and "claim check for
+  T26_53 passed: long_stopping_AL_26_53_paper_num proves Claims.paperNum_26_53 (axiom audit
+  included)" (`Final` 2 min 35 s, claim check 26 s, peak resident memory 55.2 GiB).
+
+`long_stopping_AL_26_53_paper_num`: infinitely many `n` with `σ_T(n) > 6.48486 log n` and
+`σ(n) > 9.66611 log n` (`γ(26/53) = 6.4848612…`, `γ_C = 9.6661139…`).
+
+The selective downloads and the module form, added after these runs (below and in
+"Preparation for ratio 1/2"), cut the assembly downloads of 26/53 from 716 GB to 72 GB and let
+`Final` read no `K` olean.
 
 ## Claim checks against the hand-written statements
 
@@ -1161,9 +1207,11 @@ by `al_replay.sh`. Negative tests (assembly jobs again on a copy of the store): 
 Actions artifacts expire after 7–30 days and run logs after 90 days. The `gen` artifacts, full
 logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 46267551598, 46424372631,
 46359274933, 46379224610, 46384851014, 46458128976, 46458147570, 46458167008, 46458186390,
-46489185494 (22/45), 46589969677 (24/49) and 47286902828 (4/9),
+46489185494 (22/45), 46589969677 (24/49), 47286902828 (4/9), 47359207703 and 47613383306
+(26/53),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
-15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49 are attached (the `alcheck` audit of
+15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49, and the
+log of the local 26/53 completion (`local-26-53-claim-check.tar.xz`) are attached (the `alcheck` audit of
 the eight ratios, `alcheck-replay-8.tar.xz`, is to be attached) to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`).

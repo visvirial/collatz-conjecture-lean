@@ -27,7 +27,7 @@ name: Applegate-Lagarias kernel search
 # At most 14 chunk (and assemble1) jobs run at a time, which leaves room under the account's limit
 # of 20 concurrent jobs.
 #
-# Nothing holds the whole tree in memory (1/2 has about 1.9e8 leaves; a runner has 16 GB): the
+# Nothing holds the whole tree in memory (1/2 has 3.1e7 leaves; a runner has 16 GB): the
 # tree job sorts the tree into depth-first preorder (scripts/gen_al.py --sort, GNU sort with bounded
 # memory), the generate job streams it (scripts/gen_al.py --plan: the assembly, modules.txt and per
 # shard the tree lines of its chunk modules, sh-<shard>.txt.gz), and each chunk job writes the chunk
@@ -127,8 +127,8 @@ env:
   # the fixed cost of a chunk module in the shard assignment (version 3 cost units)
   AL_CERT_H: "2"
   AL3_MODCOST: "30000"
-  # checkers 3, 4, 5: leaves per cost job (the costs of 1/2, about 1.9e8 leaves, take about 80
-  # thread-hours of al_cert; at most 64 cost jobs)
+  # checkers 3, 4, 5: leaves per cost job (1/2, 3.1e7 leaves: 16 cost jobs of under 80 min each
+  # on a shared local machine; at most 64 cost jobs)
   AL_COST_LEAVES: "2000000"
   # module (Lean module system) or classic; the same in all runs of a split check (the marker says)
   AL_FORM: module

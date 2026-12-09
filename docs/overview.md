@@ -14,14 +14,14 @@ distribution of stopping times and Lagarias' exponential tail bound, and Terras'
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method, exponent `0.4848`) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
-with ratios from `28/59` to `24/49`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.44947`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
+with ratios from `28/59` to `26/53`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.48486`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
 the Bernoulli isomorphism, the strong law, the central limit theorem, equidistribution,
 Lagarias' 2-adic form of the conjecture (`3Q(n) ∈ ℤ`), Bernstein's explicit formula for `Q⁻¹`
 and the Monks–Yazinski autoconjugacy `Ω`; and (vi) parts of two recent papers (Rozier–Terracol on
 paradoxical sequences, the elementary layer of Tao's Syracuse valuation analysis). The conjecture
 itself is not proved. All constants of the `Collatz` library (including auxiliary and generated
-ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_<P>_<Q>(_paper, _paper_num)` of the ratios checked so far (28/59 to 24/49, 7.3) use only the
+ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_<P>_<Q>(_paper, _paper_num)` of the ratios checked so far (28/59 to 26/53, 7.3) use only the
 axioms `propext`, `Classical.choice` and `Quot.sound`; there is no `sorry` and no `native_decide`.
 
 ## 1. Introduction
@@ -552,6 +552,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `20/41` | 6.35976 | 4 308 246 | 16 545 (checker 4) | `1.53·10^11` (v2 estimate) | 46384851014 (chunks and assembly) |
 | `22/45` | 6.40829 | 6 770 962 | 29 982 (checker 4) | `2.51·10^11` (v2 estimate) | 46489185494 (chunks and assembly) |
 | `24/49` | 6.44948 | 13 490 116 | 72 486 (checker 4) | `5.26·10^11` (v2 estimate) | 46589969677 (chunks and assembly) |
+| `26/53` | 6.48486 | 31 622 880 | 181 281 (checker 4) | `1.29·10^12` (v2 estimate) | 47272232527 + 47359207703 (chunks), 47613383306 (assembly; claim check local) |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
@@ -580,7 +581,7 @@ The ratio `22/45` (`γ ≈ 6.40829`) is proved the same way in one run, 46489185
 check against `Claims.paperNum_22_45`. Its compressed tree (127 MB) is above GitHub's file limit
 and is committed in two parts with its sha256; every job joins and checks them.
 
-The ratio `24/49` (`γ ≈ 6.44948`), the largest so far, is proved the same way in one run,
+The ratio `24/49` (`γ ≈ 6.44948`) is proved the same way in one run,
 46589969677 (64 chunk jobs of 143–227 min, 202.9 runner-hours, at most 19 at a time; 15 h 53 min
 in all): `long_stopping_AL_24_49`, `_paper` and `_paper_num` (`σ_T(n) > 6.44947 log n`,
 `σ(n) > 9.60840 log n`), with the claim check against `Claims.paperNum_24_49`. Its compressed tree
@@ -588,12 +589,20 @@ in all): `long_stopping_AL_24_49`, `_paper` and `_paper_num` (`σ_T(n) > 6.44947
 of memory on the runner; commits `d18d4f7` and `78c3327` reduced its peak memory without changing
 the generated modules.
 
-The ratio `26/53` (`γ ≈ 6.48486`, claim `σ_T(n) > 6.48486 log n`, `σ(n) > 9.66611 log n`) has a
-complete tree: 31 622 880 leaves, `1.29·10^12` kernel steps (v2 estimate), searched on a rented
-RTX 4090 in three runs that were joined after a host reboot and an out-of-memory restart
-(`scripts/al_tree_recover.py` and the `SKIP` option of `al_gpu`); the compressed tree (592 MB) is
-committed in nine parts. Its check on GitHub Actions (run 47272232527, 160 chunk jobs) is not
-finished yet, so `long_stopping_AL_26_53` is not claimed here.
+The ratio `26/53` (`γ ≈ 6.48486`), the largest so far, is proved with checker 4:
+`long_stopping_AL_26_53`, `_paper` and `_paper_num` (`σ_T(n) > 6.48486 log n`,
+`σ(n) > 9.66611 log n`). Its tree (31 622 880 leaves, `1.29·10^12` kernel steps, v2 estimate)
+was searched on a rented RTX 4090 in three runs that were joined after a host reboot and an
+out-of-memory restart (`scripts/al_tree_recover.py` and the `SKIP` option of `al_gpu`); the
+compressed tree (592 MB) is committed in nine parts. The 160 chunk shards were checked in runs
+47272232527 (37 shards, then cancelled because it held all of the account's job slots) and
+47359207703 (the rest, at most 14 jobs at a time; 414.9 runner-hours, 13 min–4 h 03 min per job).
+The assembly run 47613383306 checked the 1020 `A` modules and `Final` with its axiom audit
+(after the disk check and HTTP 503/502 download failures of the first attempts, see
+`data/al/PROVENANCE.md`), but its job reached the 350-minute limit in the claim check: in the
+classic form `Final` loads every `K` olean, which is slow in 16 GB. The claim check against
+`Claims.paperNum_26_53` was then run on a local machine with the same commit and artifacts
+(`Final` 2 min 35 s, claim check 26 s, 55.2 GiB peak memory) and passed.
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -612,7 +621,7 @@ proves the same three theorems entirely on GitHub Actions, so the local assembly
 The hand-written claims (7.1) were checked for 14/29, 15/31, 31/64 and 20/41 by assembly-only runs at commit
 `b59be9a` that reuse the chunk oleans of the checker 4 runs: 46458128976 (14/29), 46458147570
 (15/31), 46458167008 (31/64) and 46458186390 (20/41), 1 h 03 min to 1 h 19 min each; each printed
-"claim check for T<P>_<Q> passed"; the 22/45 and 24/49 runs above include the claim check.
+"claim check for T<P>_<Q> passed"; the 22/45 and 24/49 runs above include the claim check, and for 26/53 it was run locally.
 
 The `K` and `A` oleans of the 14/29 checker 4 run (46343478655) were also replayed locally with
 `leanchecker` (lean4checker, shipped with the toolchain): all 10 526 `K` and 124 `A` modules and
@@ -886,7 +895,8 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `long_stopping_AL_15_31` was first proved with checker 3 and a local assembly (too little memory
   on a runner), then re-checked with checker 4 entirely on GitHub Actions (run 46424372631).
 - `31/64`, `20/41`, `22/45` and `24/49` are proved with checker 4 entirely on GitHub Actions (7.3);
-  the `26/53` tree is complete and its check is running. Natural
+  `26/53` too, except its claim check, which was run locally (7.3). Its oleans are not yet
+  replayed with `leanchecker`. Natural
   extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger certificate for the
   Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
@@ -929,6 +939,6 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 | Library `Collatz/` (45 files, plus 246 in `Collatz/LS12/`, `LS15/`, `LSF/`, `LSA/`, mostly generated) | 9197 lines (excluding those directories) |
 | Tests `CollatzTest/` | 165 lines |
 | Generated chunks `CollatzBig/` | 10 267 chunk modules (about 2 MB of source), assemblies of 24 077 and 17 124 lines |
-| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules (checker 1), 10 526 and 124 (checker 4); 15/31: 11 105 and 134; 31/64: 11 383 and 134; 20/41: 16 545 and 150; 22/45: 29 982 and 230; 24/49: 72 486 and 436 (checker 4) |
+| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules (checker 1), 10 526 and 124 (checker 4); 15/31: 11 105 and 134; 31/64: 11 383 and 134; 20/41: 16 545 and 150; 22/45: 29 982 and 230; 24/49: 72 486 and 436; 26/53: 181 281 and 1020 (checker 4) |
 | Kernel certificates | numerals of up to 630 million bits (circuit), 270 million (m-cycles) |
-| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49) |
+| Computation | about 92 hours of compute for the clean rebuild on our machines; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49), 414.9 (26/53) |
