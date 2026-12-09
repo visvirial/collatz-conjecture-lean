@@ -107,12 +107,12 @@ theorem stateOf_eq {R L i q : ℕ} (hq : q ≤ L) (hd : pr (R + q) ∣ i)
     (huniq : ∀ q', q' ≤ L → pr (R + q') ∣ i → q' = q) : stateOf R L i = some q := by
   have h : ∃ q, q ≤ L ∧ pr (R + q) ∣ i := ⟨q, hq, hd⟩
   unfold stateOf
-  rw [dif_pos h]
+  rw [dite_eq_left h]
   exact congrArg some (huniq _ (Nat.find_spec h).1 (Nat.find_spec h).2)
 
 theorem stateOf_one (R L : ℕ) : stateOf R L 1 = none := by
   unfold stateOf
-  rw [dif_neg]
+  rw [dite_eq_right]
   rintro ⟨q, _, h⟩
   exact (pr_prime _).one_lt.ne' (Nat.dvd_one.1 h)
 
@@ -211,7 +211,7 @@ theorem toGen_enc {P : List Instr} {R : ℕ} (hwf : ∀ i ∈ P, regLt R i) {c :
       rw [Nat.dvd_mod_iff (pr_dvd_modulus (by omega)), reg_dvd_enc_iff hw]
     by_cases h0 : s r = 0
     · simp only [Instr.exec, h0, ite_true]
-      rw [if_neg (by rw [hdvd]; tauto)]
+      rw [ite_eq_right (by rw [hdvd]; tauto)]
       simp only [enc]; push_cast; field_simp
     · have hu := regPart_update hw s (s r - 1)
       have hu' : regPart R s = regPart R (update s r (s r - 1)) * pr r := by
@@ -219,7 +219,7 @@ theorem toGen_enc {P : List Instr} {R : ℕ} (hwf : ∀ i ∈ P, regLt R i) {c :
         rw [← hu, mul_assoc, ← pow_succ', show s r - 1 + 1 = s r by omega]
       have hr0 : (pr r : ℚ) ≠ 0 := by exact_mod_cast (pr_pos _).ne'
       simp only [Instr.exec, h0, ite_false]
-      rw [if_pos ⟨hw, hdvd.2 h0⟩]
+      rw [ite_eq_left ⟨hw, hdvd.2 h0⟩]
       simp only [enc]
       rw [hu']
       push_cast

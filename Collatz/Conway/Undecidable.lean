@@ -67,7 +67,7 @@ theorem bound_seqList_clear (L : List ℕ) (R : ℕ) (h : ∀ r ∈ L, r < R) :
       simp [clear, transfer, incs, bound]; omega
 
 theorem bound_clearAll (R : ℕ) : (clearAll R).bound ≤ R :=
-  bound_seqList_clear _ R fun r hr => List.mem_range.1 hr
+  bound_seqList_clear _ R fun _ hr => List.mem_range.1 hr
 
 theorem exec_seqList_clear (L : List ℕ) (s : ℕ → ℕ) :
     Exec (seqList (L.map clear)) s (fun r => if r ∈ L then 0 else s r) := by
@@ -79,7 +79,7 @@ theorem exec_seqList_clear (L : List ℕ) (s : ℕ → ℕ) :
       funext r
       by_cases h : r = a
       · subst h; simp
-      · simp [h, update_of_ne h]
+      · simp [h]
 
 theorem exec_clearAll (R : ℕ) (s : ℕ → ℕ) :
     ∃ s', Exec (clearAll R) s s' ∧ ∀ r < R, s' r = 0 :=

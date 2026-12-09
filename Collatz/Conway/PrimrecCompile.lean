@@ -49,7 +49,7 @@ theorem exec_incs (A : List ℕ) (s : ℕ → ℕ) :
       funext r
       by_cases h : r = a
       · subst h; simp; omega
-      · simp [update_of_ne h, List.count_cons, Ne.symm h]
+      · simp [update_of_ne h, Ne.symm h]
 
 theorem exec_transfer (x : ℕ) (A : List ℕ) (hx : x ∉ A) (s : ℕ → ℕ) :
     Exec (transfer x A) s (fun r => if r = x then 0 else s r + A.count r * s x) := by
@@ -70,7 +70,7 @@ theorem exec_transfer (x : ℕ) (A : List ℕ) (hx : x ∉ A) (s : ℕ → ℕ) 
       funext r
       by_cases h : r = x
       · simp [h]
-      · simp [hs₂, h, update_of_ne h]; ring
+      · simp [hs₂, h]; ring
 
 theorem exec_clear (x : ℕ) (s : ℕ → ℕ) : Exec (clear x) s (update s x 0) := by
   unfold clear
@@ -132,7 +132,7 @@ theorem computes_seqList {m n : ℕ} (g : Fin n → List.Vector ℕ m → ℕ) (
         rw [p' r hr (fun i hi => hrL i (by simp [hi])), p₁ r hr (hrL j (by simp))]
 
 theorem computes_comp {m n : ℕ} {f : List.Vector ℕ n → ℕ} (g : Fin n → List.Vector ℕ m → ℕ)
-    (pf : Prog) (q : Fin n → Prog) (ι : Fin m → ℕ) (o b : ℕ) (hι : ∀ i, ι i < b) (ho : o < b)
+    (pf : Prog) (q : Fin n → Prog) (ι : Fin m → ℕ) (o b : ℕ) (hι : ∀ i, ι i < b) (_ho : o < b)
     (hq : ∀ i, Computes (q i) (g i) ι (b + i) (b + n))
     (hf : Computes pf f (fun i => b + i) o (b + n)) :
     Computes (.seq (seqList ((List.finRange n).map q)) pf)
@@ -229,7 +229,7 @@ theorem computes_prec {n : ℕ} {f : List.Vector ℕ n → ℕ} {g : List.Vector
       show r ≠ b + 1 by omega, p₁ r (by omega) (by omega)]
   obtain ⟨s₄, e₄, o₄, p₄⟩ := computes_prec_loop (f := f) pg (fun i => ι i.succ) b
     (fun i => hι _) hg tail (s (ι 0)) s₃
-    (by simp [s₃, update_apply, p₁ (ι 0) (by omega) (by omega), show ι 0 ≠ b + 1 by omega])
+    (by simp [s₃, p₁ (ι 0) (by omega) (by omega), show ι 0 ≠ b + 1 by omega])
     (by simp [s₃, update_apply, o₁, tail])
     (readVec_congr fun i => hs₃ _ (hι _))
   have e₅ := exec_copy (x := b) (o := o) (t := b + 4) (by omega) (by omega) (by omega) s₄
@@ -238,7 +238,7 @@ theorem computes_prec {n : ℕ} {f : List.Vector ℕ n → ℕ} {g : List.Vector
     rw [o₄]
     simp [s₃, update_apply, readVec, List.Vector.head_ofFn, List.Vector.tail_ofFn, tail]
   · intro r hr hro
-    simp only [update_apply, show r ≠ b + 4 by omega, hro, if_false]
+    simp only [update_apply, show r ≠ b + 4 by omega, hro, ite_false]
     rw [p₄ r hr, hs₃ r hr]
 
 theorem computes_zero (ι : Fin 0 → ℕ) (o b : ℕ) : Computes (clear o) (fun _ => 0) ι o b :=
