@@ -46,6 +46,7 @@ import Collatz.CoeffStopDefs
 import Collatz.CoeffStop
 import Collatz.ExtDefs
 import Collatz.ExtKernel
+import Collatz.Big40Chunk
 import Collatz.Big40Kernel
 import Collatz.RozierTerracolParadox
 import Collatz.TaoSyracuseValuation

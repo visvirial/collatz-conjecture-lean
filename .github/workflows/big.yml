@@ -19,6 +19,8 @@ on:
       - "scripts/assemble_*.sh"
       - ".github/workflows/big.yml"
       - "!**/*.md"
+      - "!CollatzBig/B40/**"
+      - "!CollatzBig/Big40*.lean"
 
 env:
   SHARDS: 200

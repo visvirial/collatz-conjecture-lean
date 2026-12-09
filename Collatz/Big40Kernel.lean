@@ -29,6 +29,16 @@ theorem kstep8_table : ∀ r, r < 256 →
       ((tbl8 >>> (32 * r)) % 4294967296) % 65536 = kstepT^[8] r := by
   decide +kernel
 
+lemma kstep8_def (x : ℕ) : kstep8 x =
+    (((tbl8 >>> (32 * (x % 256))) % 4294967296) >>> 16) * (x / 256) +
+      ((tbl8 >>> (32 * (x % 256))) % 4294967296) % 65536 := rfl
+
+lemma blt_eq_decide (x y : ℕ) : Nat.blt x y = decide (x < y) := by
+  rw [Bool.eq_iff_iff]; simp [Nat.blt_eq]
+
+lemma ble_eq_decide (x y : ℕ) : Nat.ble x y = decide (x ≤ y) := by
+  rw [Bool.eq_iff_iff]; simp [Nat.ble_eq]
+
 theorem kstep8_eq (x : ℕ) : kstep8 x = kstepT^[8] x := by
   obtain ⟨h1, h2⟩ := kstep8_table (x % 256) (Nat.mod_lt _ (by norm_num))
   have ha := iterate_affine (k := 8) (m := x / 256) (r := x % 256) 8 le_rfl
@@ -37,10 +47,24 @@ theorem kstep8_eq (x : ℕ) : kstep8 x = kstepT^[8] x := by
     norm_num
     omega
   rw [hx] at ha
-  rw [ha]
-  simp only [kstep8]
-  rw [h1, h2]
+  rw [ha, kstep8_def, h1, h2]
   simp
+
+/-- `certAux8` is `certAux`. -/
+theorem certAux8_eq (K r : ℕ) : ∀ fuel a b, certAux8 K r fuel a b = certAux K r fuel a b
+  | 0, _, _ => rfl
+  | f + 1, a, b => by
+    have e : certAux8 K r (f + 1) a b = (Nat.beq (a % 2) 0 &&
+        cond (Nat.beq (b % 2) 0) (certStep8 K r (certAux8 K r f) (a / 2) (b / 2))
+          (certStep8 K r (certAux8 K r f) (3 * a) (3 * b + 1))) := rfl
+    rw [e]
+    simp only [certAux, next, certStep8, certAux8_eq K r f, blt_eq_decide, ble_eq_decide]
+    by_cases ha : a % 2 = 0 <;> by_cases hb : b % 2 = 0 <;> simp [ha, hb]
+
+theorem cert8_eq (k r : ℕ) : cert8 k r = cert k r := by
+  have e : cert8 k r = certAux8 (2 ^ k) r (2 * k + 1) (2 ^ k) r := rfl
+  rw [e, certAux8_eq]
+  rfl
 
 /-- `kdesc8` in units of accelerated steps, with the bound. -/
 lemma kdesc8_spec {n0 : ℕ} :
@@ -72,9 +96,9 @@ theorem sieve8_spec (P : ℕ → Prop) {k M0 M1 fuel : ℕ} (hM0 : 1 ≤ M0)
   induction d with
   | zero =>
     intro j r hjk h n hr h0 h1
-    have e : sieve8 M0 M1 fuel 0 j r = (cert j r ||
+    have e : sieve8 M0 M1 fuel 0 j r = (cert8 j r ||
         kallFrom (fun m => kdesc8 (2 ^ j * m + r) fuel (2 ^ j * m + r)) M0 (M1 - M0)) := rfl
-    rw [e, Bool.or_eq_true] at h
+    rw [e, Bool.or_eq_true, cert8_eq] at h
     rw [Nat.add_zero] at h0 h1
     have hpos : 0 < 2 ^ j := by positivity
     rcases h with hc | hall
@@ -87,9 +111,9 @@ theorem sieve8_spec (P : ℕ → Prop) {k M0 M1 fuel : ℕ} (hM0 : 1 ≤ M0)
       exact hkd n this
   | succ d ih =>
     intro j r hjk h n hr h0 h1
-    have e : sieve8 M0 M1 fuel (d + 1) j r = (cert j r ||
+    have e : sieve8 M0 M1 fuel (d + 1) j r = (cert8 j r ||
         (sieve8 M0 M1 fuel d (j + 1) r && sieve8 M0 M1 fuel d (j + 1) (r + 2 ^ j))) := rfl
-    rw [e, Bool.or_eq_true, Bool.and_eq_true] at h
+    rw [e, Bool.or_eq_true, Bool.and_eq_true, cert8_eq] at h
     rw [show j + (d + 1) = (j + 1) + d by omega] at h0 h1
     rcases h with hc | ⟨ha, hb⟩
     · have h2 : 2 ^ j ≤ 2 ^ (j + 1 + d) := Nat.pow_le_pow_right (by norm_num) (by omega)
@@ -338,6 +362,15 @@ theorem pow_bound3 : 2 ^ 17087914 < 3 ^ 10781274 := by
   rw [show 17087914 = 1048576 * 16 + 310698 by norm_num,
     show 10781274 = 1048576 * 10 + 295514 by norm_num]
   exact Big40Cert.powBound _ fun _ _ => rfl
+
+/-- `3^s < 2^j`, `j ≤ J1` and `2^J1 < 3^B` give `s < B`. Stated for variables, so that applying
+it to `pow_bound3` never makes the kernel compare two forms of a closed huge power (which it
+would try to evaluate). -/
+lemma lt_of_three_pow_lt {s j J1 B : ℕ} (hpow : 2 ^ J1 < 3 ^ B) (hj : j ≤ J1)
+    (h : 3 ^ s < 2 ^ j) : s < B := by
+  have : 3 ^ s < 3 ^ B :=
+    lt_of_lt_of_le h (le_trans (Nat.pow_le_pow_right (by norm_num) hj) hpow.le)
+  exact (Nat.pow_lt_pow_iff_right (by norm_num)).1 this
 
 theorem odds_card_ge_of_check3 {n p N B : ℕ} (hc : IsCycle n p) (hnr : ¬ ReachesOne n)
     (hN : 1 ≤ N) (hsmall : ∀ y, 1 ≤ y → y < N → ReachesOne y)

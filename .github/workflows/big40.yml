@@ -1,0 +1,152 @@
+name: CollatzBig 2^40 (chunks and assembly)
+
+# Compiles the generated modules CollatzBig/B40/*.lean of the verification up to 2^40 with
+# `lean -o` (the kernel checks every `decide +kernel` proof), and assembles CollatzBig.Big40 with
+# its axiom audit. About 550 CPU-hours on a fast desktop (about 1000 runner-hours here), so it
+# runs only on demand and can be split over several dispatches:
+#
+# * chunks: dispatch with `part` = 0, 1, ..., `parts` - 1 (shard s belongs to part s % parts).
+#   Compiled shards are cached (key: toolchain, chunk prerequisites, shard sources), so a rerun
+#   or a later part skips everything that is already compiled; every shard also uploads its
+#   oleans as an artifact.
+# * assemble: dispatch with `assemble` = true, `runs` = the ids of the runs whose b40-* artifacts
+#   together cover all shards, and `big-run` = a run of big.yml (at most 7 days old: artifact
+#   retention) for the 2^32 chunks that the base range CollatzBig.descends_below needs.
+#
+# Matrix: at most 256 jobs per run; the account runs at most 20 jobs at once (shared with other
+# repositories), so max-parallel stays at 14.
+
+on:
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "number of parts the shards are split into"
+        default: "1"
+      part:
+        description: "part to compile (0 .. parts-1)"
+        default: "0"
+      assemble:
+        description: "assemble instead of compiling chunks"
+        type: boolean
+        default: false
+      runs:
+        description: "assemble: space-separated run ids holding the b40-* artifacts"
+        default: ""
+      big-run:
+        description: "assemble: id of a recent big.yml run (chunks-* artifacts)"
+        default: ""
+
+env:
+  SHARDS: 256
+
+jobs:
+  plan:
+    if: ${{ !inputs.assemble }}
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - id: s
+        run: |
+          echo "shards=$(jq -nc --argjson p '${{ inputs.parts }}' --argjson q '${{ inputs.part }}' \
+            "[range($SHARDS)] | map(select(. % \$p == \$q))")" >> "$GITHUB_OUTPUT"
+
+  chunks:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Compile the Mathlib-free prerequisites
+        run: scripts/big40_setup.sh
+      - name: Select the modules of this shard
+        id: key
+        run: |
+          grep -v '^$' CollatzBig/B40/queue.txt \
+            | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" '(NR - 1) % n == s' > mine.txt
+          echo "$(wc -l < mine.txt) modules"
+          h=$(cat lean-toolchain Collatz/Defs.lean Collatz/ExtDefs.lean Collatz/Big40Defs.lean \
+            Collatz/Big40Chunk.lean $(sed 's|^\(.*\)$|CollatzBig/\1.lean|' mine.txt) \
+            | sha256sum | cut -c1-40)
+          echo "key=b40-v1-$SHARDS-${{ matrix.shard }}-$h" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .lake/build/lib/lean/CollatzBig/B40
+          key: ${{ steps.key.outputs.key }}
+      - name: Compile the modules of this shard
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          export LEAN_PATH=$PWD/.lake/build/lib/lean
+          # peak memory per process is up to about 4.5 GB (16 GB runner)
+          xargs -P 3 -I{} sh -c '
+            /usr/bin/time -f "{} %e s %M KB" \
+              lean -o .lake/build/lib/lean/CollatzBig/{}.olean CollatzBig/{}.lean
+          ' < mine.txt
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: .lake/build/lib/lean/CollatzBig/B40
+          key: ${{ steps.key.outputs.key }}
+      - name: Check this shard's oleans
+        run: for f in $(cat mine.txt); do test -s .lake/build/lib/lean/CollatzBig/$f.olean; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b40-${{ matrix.shard }}
+          path: .lake/build/lib/lean/CollatzBig/B40/*.olean
+          retention-days: 30
+
+  assemble:
+    if: ${{ inputs.assemble }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the Collatz library
+        run: |
+          lake exe cache get
+          lake build Collatz
+      - name: Download the 2^32 chunks
+        run: |
+          mkdir -p .lake/build/lib/lean/CollatzBig
+          gh run download "${{ inputs.big-run }}" -R "$GITHUB_REPOSITORY" -p 'chunks-*' -D dl-big
+          find dl-big -name '*.olean' -exec mv -t .lake/build/lib/lean/CollatzBig {} +
+          touch .lake/build/lib/lean/CollatzBig/*.olean
+      - name: Assemble the 2^32 verification (base range)
+        run: scripts/assemble_big.sh
+      - name: Download the 2^40 chunks
+        run: |
+          mkdir -p .lake/build/lib/lean/CollatzBig/B40
+          for r in ${{ inputs.runs }}; do
+            gh run download "$r" -R "$GITHUB_REPOSITORY" -p 'b40-*' -D "dl-$r" || true
+          done
+          find dl-* -path dl-big -prune -o -name '*.olean' -print \
+            | xargs -r mv -f -t .lake/build/lib/lean/CollatzBig/B40
+          touch .lake/build/lib/lean/CollatzBig/B40/*.olean
+          missing=0
+          for m in $(grep -v '^$' CollatzBig/B40/queue.txt); do
+            [ -s ".lake/build/lib/lean/CollatzBig/$m.olean" ] || { echo "missing $m"; missing=1; }
+          done
+          [ $missing -eq 0 ]
+      - name: Assemble the 2^40 verification and audit its axioms
+        run: scripts/big40_build.sh Big40 B40
