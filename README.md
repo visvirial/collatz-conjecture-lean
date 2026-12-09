@@ -46,6 +46,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Almost every `n` gets below `n^c` for every `c > log 3 / log 4` | `korec` | Korec 1994 |
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
+| Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
 | … `≥ 6.14316 log n - c` steps: the Applegate–Lagarias constant itself (ratio 14/29, same pipeline) | `Collatz.LSA.long_stopping_AL_14_29`, `long_stopping_AL_14_29_paper`, `long_stopping_AL_14_29_paper_num` | Applegate–Lagarias 2003 (Thm 1.1) |
@@ -211,6 +212,13 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   (`scripts/krasikov_gen1_cert.py`, 177147 inequalities in 81 kernel pieces, about 3 minutes) the
   exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`). Moduli `3^3 … 3^10`
   give `0.689 … 0.842`, the values of Krasikov–Lagarias' Table 2 (their `k` is `h + 1`).
+- `Collatz/Conway/`: Conway's undecidability theorem. Halting of `Nat.Partrec.Code` (Mathlib's
+  `ComputablePred.halting_problem`) is the search for a step bound `y` with `evaln y c 0 ≠ none`;
+  the primitive recursive test is compiled (along `Nat.Primrec'`) into a counter-machine program with
+  one unbounded search loop, and the machine is encoded FRACTRAN-style (prime exponents) as a
+  generalized Collatz map `g n = a_(n mod p) n` whose orbit of the start value reaches `1` exactly when
+  the code halts. `exists_genCollatz_undecidable` fixes one such map;
+  `genCollatz_reach_one_undecidable` is the uniform form (map given by its coefficient list).
 - `Collatz/LongStop.lean`, `Collatz/LongStopGen.lean`: a potential on the residues mod `3^J`
   (`scripts/longstop_cert.py`) gives backward paths from `4` in which a proportion `≥ P/Q` of the steps
   are odd. Mod `3^5` with `P/Q = 2/5` gives `γ = 1/(log 2 - (2/5) log 3) ≈ 3.94` (`long_stopping_log`);

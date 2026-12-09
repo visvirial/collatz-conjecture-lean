@@ -19,7 +19,8 @@ isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exa
 the Bernoulli isomorphism, the strong law, the central limit theorem, equidistribution,
 Lagarias' 2-adic form of the conjecture (`3Q(n) ∈ ℤ`), Bernstein's explicit formula for `Q⁻¹`
 and the Monks–Yazinski autoconjugacy `Ω`; and (vi) parts of two recent papers (Rozier–Terracol on
-paradoxical sequences, the elementary layer of Tao's Syracuse valuation analysis). The conjecture
+paradoxical sequences, the elementary layer of Tao's Syracuse valuation analysis); and (vii)
+Conway's theorem that reaching 1 under generalized Collatz maps is undecidable. The conjecture
 itself is not proved. All constants of the `Collatz` library (including auxiliary and generated
 ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_<P>_<Q>(_paper, _paper_num)` of the ratios checked so far (28/59 to 26/53, 7.3) use only the
 axioms `propext`, `Classical.choice` and `Quot.sound`; there is no `sorry` and no `native_decide`.
