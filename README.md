@@ -292,6 +292,15 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   (81 pieces, 531441 rows) about 6.5 minutes and 1.2 GB, about 1 CPU-hour in all.
   The unrefereed repository `msharpe248/collatz` states `0.8676` at `k = 14` as kernel-checked;
   this is not checked by us. Mazur's `0.90` (level 18) rests on `native_decide`.
+- Higher levels (`.github/workflows/kl.yml`, run on demand; nothing generated is committed): the
+  workflow regenerates the certificate (`scripts/krasikov_kl.py --big`, deterministic: the hashes of
+  the generated files match a local run), checks the piece modules on several runners
+  (`scripts/kl_build.sh`, plain `lean -o`, `decide +kernel`) and assembles
+  `card_reachesOne_ge_rpow_kl<K>` with an axiom audit and a check against the hand-written statement
+  in `Collatz/KLClaims.lean`. Level 16 (14348907 rows, 2187 pieces in 81 modules, 5 runner
+  CPU-hours, about 1.25 ms per row): `2223/2500 = 0.8892` (`KLClaims.kl16_2223_2500`, optimum
+  about `0.88927`), run 48503860307. Level 18 (129140163 rows; `9/10` and `903/1000` pass the
+  exact check of the generator) is prepared, not run.
 - `Collatz/Conway/`: Conway's undecidability theorem. Halting of `Nat.Partrec.Code` (Mathlib's
   `ComputablePred.halting_problem`) is the search for a step bound `y` with `evaln y c 0 ≠ none`;
   the primitive recursive test is compiled (along `Nat.Primrec'`) into a counter-machine program with

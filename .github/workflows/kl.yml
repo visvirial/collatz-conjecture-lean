@@ -32,6 +32,14 @@ name: Krasikov-Lagarias certificate (high level)
 #
 # Concurrency: max_parallel (input), else the repository variable MAX_PARALLEL, else 24 check jobs
 # at a time (the account's limit of 40 concurrent jobs is shared with other runs).
+#
+# Measured: level 16, 2223/2500, 6 jobs (run 48503860307): generate 2 minutes; 81 piece modules of
+# 177147 rows, about 220 s and 1.3 GB each with 4 processes on a 4-core runner (1.25 ms per row,
+# 5.0 CPU-hours); check jobs 13-18 minutes; assemble 2.5 minutes. The generated files had the same
+# hashes as a local generation. Level 18 (729 piece modules; locally 1.25-1.3 times the time per
+# row of level 16 and 2.1 GB per process; table 0.9 GB of oleans at 9/10, 21-bit weights): expect
+# about 15 job-hours of checks, e.g. jobs=24 of about 40 minutes each, and a generate job of about
+# 15 minutes (power iteration 5 minutes and 7 GB; 27 table modules of 1.6 GB each).
 
 # The push trigger only registers the workflow (GitHub dispatches only workflows it has seen run):
 # a push run skips every job.

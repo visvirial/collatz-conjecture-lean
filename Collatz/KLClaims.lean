@@ -39,10 +39,13 @@ def CardBound (γ : ℝ) : Prop :=
 /-- Level 14, exponent `2181/2500 = 0.8724` (committed: `Collatz/KrasikovKL14.lean`). -/
 def kl14_2181_2500 : Prop := CardBound (2181 / 2500)
 
-/-- Level 16, exponent `2223/2500 = 0.8892`. -/
+/-- Level 16, exponent `2223/2500 = 0.8892` (checked by `.github/workflows/kl.yml`, run 48503860307). -/
 def kl16_2223_2500 : Prop := CardBound (2223 / 2500)
 
 /-- Level 18, exponent `9/10 = 0.9`. -/
 def kl18_9_10 : Prop := CardBound (9 / 10)
+
+/-- Level 18, exponent `903/1000 = 0.903`. -/
+def kl18_903_1000 : Prop := CardBound (903 / 1000)
 
 end Collatz.KLClaims
