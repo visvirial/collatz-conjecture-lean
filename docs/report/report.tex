@@ -222,20 +222,16 @@ A web search (November 2026) found no machine-checked proof of an Applegate--Lag
 bound in Lean, Coq/Rocq, Isabelle or any other proof assistant, and no Collatz development in
 Mathlib~\cite{Mathlib20} or in the Isabelle Archive of Formal Proofs. This only shows that the
 search found nothing; it does not prove that no such work exists. The closest formal work we
-found is on a different quantity: a 2026 preprint of Mazur~\cite{Maz26}, not refereed and
-published as a web page without an arXiv identifier, states a lower bound $x^{0.90}$ for the
-number of predecessors below $x$ of a fixed target, from a feasible point of the level-$18$
-Krasikov--Lagarias linear program, and reports a formalization in Lean. We have not checked that
-formalization. A further search (November 2026) for a 2026 preprint by Palmqvist on the
-Krasikov--Lagarias exponent found nothing, so none is cited.
+found is on a different quantity, the number of integers below $x$ whose orbit reaches a fixed
+target; it is summarized in Section~\ref{sec:kl-lit}.
 
 A second search (30 November 2026) gave the same picture for the Applegate--Lagarias bound. The
 Collatz Conjecture Challenge (\url{https://ccchallenge.org}), which tracks the formalization of
 about 390 papers of the Collatz literature, lists~\cite{AL03} on its wishlist, not as formalized,
-and lists Krasikov--Lagarias~2003 as ``being formalised''. Several self-published Lean~4
-repositories on GitHub (for example \code{msharpe248/collatz}) and Mazur's preprints report
-formalized Krasikov--Lagarias-type predecessor exponents; we have not checked them, and none of
-them states an Applegate--Lagarias-type bound. On the Lean Zulip we found a conditional no-cycle
+and lists Krasikov--Lagarias~2003~\cite{KL03} as ``being formalised'' (the page does not say by
+whom; checked 10 December 2026). The self-published Lean developments on predecessor exponents
+that we found (Section~\ref{sec:kl-lit}) do not state an Applegate--Lagarias-type bound. On the
+Lean Zulip we found a conditional no-cycle
 development whose computations use \code{native_decide}, but no kernel-checked bound of this
 kind. Searches of the Isabelle Archive of Formal Proofs and for Coq/Rocq developments found no
 Collatz entry. \TODO{look through the AFP and Rocq package indexes directly, and Lagarias'
@@ -999,6 +995,182 @@ bottom-assembly jobs of 8--11\,min and the assembly job (6\,min), 2\,h\,59\,min 
 the same three theorems, so the local assembly above is no longer needed for the result.
 
 %=====================================================================
+\section{Integers that reach 1: Krasikov's method}\label{sec:krasikov}
+This section and the next describe two results outside the Applegate--Lagarias line of the
+report. Both are in \code{lake build} (they are imported by \code{Collatz.lean}).
+
+\subsection{Statement}
+Let $\pi_1(N)$ be the number of $n\le N$ that reach $1$. Crandall~\cite{Cra78} proved
+$\pi_1(N)\ge N^c$ for some $c>0$, Krasikov~\cite{Kra89} obtained $c=3/7$ from a system of
+difference inequalities modulo $3^2$, and Krasikov and Lagarias~\cite{KL03} obtained $0.84$ from
+the linear programs attached to the same inequalities modulo $3^{11}$. The repository proves
+\begin{center}
+\lean{card_reachesOne_ge_rpow_krasikov1}:\quad
+$\exists\kappa>0\ \forall N\ge5,\ \kappa N^{8417/10000}\le\pi_1(N)$,\\[2pt]
+\lean{card_reachesOne_ge_rpow_krasikov1_h11}:\quad
+$\exists\kappa>0\ \forall N\ge5,\ \kappa N^{8531/10000}\le\pi_1(N)$
+\end{center}
+(\code{Collatz/KrasikovGen1.lean}, \code{Collatz/KrasikovGen1H11.lean}, \code{Collatz/K1H11/}).
+Unlike~\cite{KL03}, the bound holds for every $N\ge5$, not only for sufficiently large $N$, but
+it is stated for the target $1$ only (\cite{KL03} treats every target $a\not\equiv0\pmod 3$).
+The constant $\kappa$ is explicit in the proof but not stated.
+
+\subsection{Method}
+Let \lean{syracuse} $n$ be the odd part of $3n+1$ and let \lean{backTree m x} be the set of odd
+$n\le x$ with $\mathrm{syracuse}^j(n)=m$ for some $j$ (\code{Collatz/Krasikov.lean}). For odd $m$
+with $3\nmid m$, the predecessors of $m$ are the \emph{children} $c_a=(2^am-1)/3$ for the
+exponents $a\ge1$ with $2^am\equiv4$ or $7\pmod 9$; these are exactly the $a$ for which $c_a$ is
+an integer prime to~$3$. If $m$ is not periodic under \lean{syracuse}, the sets
+\lean{backTree} $c_a\,x$ are pairwise disjoint subsets of \lean{backTree} $m\,x$
+(\lean{card_backTree_ge_gen1}).
+
+A certificate consists of a modulus $M=3^h$, a maximal exponent $A$, an exponent $\gamma=u/v$,
+natural constants $C_r$ for the residues $r<M$ and integer weights $W_a$ ($1\le a\le A$) with
+\[
+  W_a^v\,2^{au}\le 3^u\,2^{kv}\quad\text{(so } W_a/2^k\le(3/2^a)^{\gamma}\text{)},\qquad
+  C_{s\bmod M}\,2^k\le\sum_{a} C_{c_a(s)\bmod M}\,W_a
+\]
+for every $s<3M$ prime to~$3$, the sum over the admissible $1\le a\le A$ (\lean{KGWeights},
+\lean{KG1Cert}). The residue of a child modulo~$M$ depends only on $m\bmod 3M$, so these finitely
+many inequalities give, for every admissible $m$,
+$C_{m\bmod M}\le\sum_a C_{c_a\bmod M}(3/2^a)^\gamma$ (\lean{kg1Cert_real}). The main lemma
+\lean{kg1_main_bound} is
+\[
+  C_{m\bmod M}\,(x/m)^\gamma\le K\cdot\#\mathrm{backTree}(m,x),\qquad
+  K=\Bigl(\sum_{r<M}C_r\Bigr)2^{A\gamma},
+\]
+for every $m\le x$ that is odd, prime to~$3$ and not periodic. If $3x<2^Am$ it holds because
+$x/m<2^A$ and $\#\mathrm{backTree}(m,x)\ge1$. Otherwise every admissible child with $a\le A$ is
+at most~$x$, satisfies $x/c_a\ge(3/2^a)(x/m)$, and by induction
+$C_{c_a}(x/c_a)^\gamma\le K\#\mathrm{backTree}(c_a,x)$; the certificate and the disjointness
+close the step.
+
+The point is the child with $a=1$, $c_1=(2m-1)/3<m$. Krasikov's earlier argument, as formalized
+in \code{Collatz/Krasikov.lean} and \code{Collatz/KrasikovGen.lean} with the children $a\ge2$ only, inducts on $x-m$, which
+decreases at every child $c_a>m$; for $c_1$ it increases. Without $c_1$ the exponents are much
+smaller: with $a\ge2$ only, the best exponents for $h=3,\dots,9$ are about $0.436,\dots,0.485$, and the instance mod $3^9$
+gives $303/625=0.4848$ (\lean{card_reachesOne_ge_rpow_krasikov}). Here the induction runs on
+$\#\mathrm{backTree}(m,x)$ instead: for every child $c\le x$ of $m$,
+$\mathrm{backTree}(c,x)\subsetneq\mathrm{backTree}(m,x)$, since $m$ belongs to the right-hand side
+and not to the left one ($m$ is not periodic) (\lean{card_backTree_child_lt}). With this measure
+$c_1$ can be used with its full weight $(3/2)^\gamma$. Krasikov and Lagarias justify the use of
+such ``advanced'' terms by a back-substitution argument (\cite[Sections~3--5]{KL03}); here the
+induction above takes its place. Finally $m=5$ is not periodic and
+$\mathrm{backTree}(5,N)$ consists of integers that reach~$1$, which gives the theorem with
+$\kappa=C_5/(K\,5^\gamma)$ (\lean{card_reachesOne_ge_gen1}).
+
+\subsection{The certificates}
+The constants are found by an untrusted script that maximizes $\gamma$ for the linear system
+(\code{scripts/krasikov_gen1_cert.py}); only the integer inequalities above are checked, by
+\code{decide +kernel}, with no \code{native_decide}. The largest feasible exponents for $h=3,\dots,10$ agree with the values of~\cite[Table~2]{KL03} (``no truncation of
+advanced terms'') for $k=h+1$: about $0.6891$, $0.7336$, $0.7608$, $0.7826$, $0.8032$, $0.8168$,
+$0.8295$, $0.8418$. We have compared the optima, not the two systems term by term.
+\begin{itemize}
+\item $h=10$ (\code{Collatz/KrasikovGen1.lean}): $M=3^{10}=59\,049$, $\gamma=8417/10000$, just
+  below the optimum $0.84176$ of~\cite{KL03} for $k=11$. The $59\,049$ constants (21 bits each)
+  are packed into one natural number and the $30$ weights (41 bits each) into another. The
+  $3M=177\,147$ residues are checked in $81$ pieces of $2\,187$; the whole module takes about
+  $3$ minutes and $8.5$\,GB.
+\item $h=11$ (\code{Collatz/KrasikovGen1H11.lean}, generated by
+  \code{scripts/krasikov_gen1_split.py}): $M=3^{11}=177\,147$, $\gamma=8531/10000$, the optimum
+  for $h=11$ being about $0.8531$. A single packed number of $177\,147\times24$ bits would make
+  each kernel lookup shift the whole table, so the constants are cut into $243$ blocks of $729$
+  residues, reached through a binary tree of small definitions
+  (\code{Collatz/K1H11/Table.lean}). The $531\,441$ residues are checked in $81$ pieces of
+  $6\,561$, spread over the $9$ modules \code{Collatz/K1H11/P*.lean}, each taking about
+  $1.5$ minutes and $8.2$\,GB; about $14$ CPU-minutes in all.
+\end{itemize}
+
+\subsection{Comparison with the literature}\label{sec:kl-lit}
+We searched the web on 10 December 2026; the sources are listed with what we checked ourselves.
+\begin{itemize}
+\item \emph{Published.} Theorem~6.1 of~\cite{KL03} gives $\pi_a(x)\ge x^{0.84}$ for all
+  sufficiently large $x$, from $k=11$, $\lambda=1.7922310$, $\gamma=\log_2\lambda\approx0.84175$.
+  Their Table~2 stops at $k=11$; they note that the optimal $\lambda_k$ is non-decreasing in $k$.
+  We found no refereed improvement of $0.84$. Our $h=10$ theorem is therefore a kernel-checked
+  form of the published exponent (for the target~$1$), and our $h=11$ theorem, which
+  corresponds to $k=12$, goes beyond the range of their table.
+\item \emph{Unrefereed computations of the same linear programs.} The self-published repository
+  \code{msharpe248/collatz}~\cite{Msh26} reports the optima for $k=12,\dots,15$ as
+  $0.8531361$, $0.8630$, $0.8725$, $0.8812$, and exact certificates up to $0.895$ at $k=17$
+  (checked by Python, not in Lean). Its $k=12$ value agrees with our optimum for $h=11$, so the
+  exponent $0.8531$ is not new as a number.
+\item \emph{Unrefereed Lean formalizations.} The same repository states Lean theorems for a
+  discretized form of the Krasikov--Lagarias system with exponents $0.8569$ ($k=13$) and
+  $0.8676$ ($k=14$, $1\,594\,323$ classes), and reports that they are checked by
+  \code{decide +kernel} (about $29$ hours and $37$\,GB for $k=14$). We inspected the source
+  (commit \code{ec8174b}): the certificate shards use \code{decide +kernel}, a text search finds
+  \code{native_decide} and \code{sorry} only in comments and no \code{axiom} declarations, but we
+  have not built it. Mazur~\cite{Maz26} states $x^{0.90}$ for every target prime to~$3$,
+  for sufficiently large $x$, from a level-$18$ certificate; the page itself says that the two computational
+  certificates enter as named \code{native_decide} axioms, so this is not a kernel check.
+  A further claim of $0.9295$ (B.~Daley, C~programs, no Lean statement of the bound) is only
+  reported in a news item; we did not look further.
+\end{itemize}
+So $0.8531$ is the largest exponent we have kernel-checked ourselves, but \emph{not} the largest
+claimed to be kernel-checked: if the claims of~\cite{Msh26} hold, $0.8676$ is. What this part of
+the repository adds is the short soundness argument by induction on $\#\mathrm{backTree}$, its
+instances checked inside a Mathlib-based library with the standard axioms only, and an independent
+confirmation of the Table~2 optima and of the $k=12$ value.
+
+%=====================================================================
+\section{Conway's undecidability theorem}\label{sec:conway}
+\subsection{Statement}
+A \emph{generalized Collatz map} (Conway~\cite{Con72}) is $g(n)=a_{n\bmod p}\,n+b_{n\bmod p}$
+with rational $a_i,b_i$ such that $g(\mathbb N)\subseteq\mathbb N$ (\code{Collatz/Conway/GenCollatz.lean}).
+Conway showed that questions about the orbits of such maps, for example whether the orbit of $n$
+contains a power of~$2$, are undecidable in general, already with all $b_i=0$. The repository proves (\code{Collatz/Conway/})
+\begin{itemize}
+\item \lean{Conway.exists_genCollatz_undecidable}: there is a generalized Collatz map $g$ with
+  all $b_i=0$ such that $\{n:\exists k,\ g^k(n)=1\}$ is not computable (\lean{ComputablePred});
+\item \lean{Conway.genCollatz_reach_one_undecidable}: the uniform problem, where the map is part of
+  the input as a list of integer triples $(u,v,d)$ acting by $n\mapsto(un+v)/d$ on the residue
+  classes modulo the list length, is not computable.
+\end{itemize}
+
+\subsection{Route}
+The proof reduces Mathlib's halting problem (\lean{ComputablePred.halting_problem}, halting of
+\lean{Nat.Partrec.Code} on input~$0$) in four steps.
+\begin{enumerate}
+\item \emph{Bounded evaluation.} A code $c$ halts iff \lean{evaln} $y\,c\,0\ne$ \lean{none} for
+  some~$y$. The test $\mathrm{haltT}(m,y)$ (zero iff the $m$-th code halts within~$y$ steps) is
+  primitive recursive, by Mathlib.
+\item \emph{Compiling primitive recursion} (\code{PrimrecCompile.lean}). Every \lean{Nat.Primrec'}
+  function is computed by a program of a small structured language with \code{inc}, saturating
+  \code{dec}, sequencing and \code{while r} $\ne0$ \code{do}, which clears its scratch registers
+  and leaves the other registers unchanged.
+\item \emph{One search loop} (\code{Machine.lean}, \code{Undecidable.lean}). The structured
+  programs are compiled to Minsky-style counter machines with a forward simulation theorem
+  (\lean{Exec.reaches}). The final program reads $m$, searches $y=0,1,\dots$ until
+  $\mathrm{haltT}(m,y)=0$, then clears its registers and halts; it halts iff the $m$-th code does.
+\item \emph{Prime encoding} (\code{Fractran.lean}). A configuration $(q,\mathit{regs})$ of a
+  program of length $L$ over registers $<R$ is encoded as
+  $p_{R+q}\prod_{r<R}p_r^{\mathit{regs}_r}$, with $p_i$ the $i$-th prime. Modulo
+  $P=\prod_{i\le R+L}p_i$ the residue of $n$ determines the state and which registers are
+  nonzero, so one machine step is $n\mapsto a_{n\bmod P}\,n$ with rational $a_i$. The halting
+  state is divided out, so the halting configuration with zero registers becomes $1$, a fixed
+  point. With the start value $p_R\,2^m$ (primitive recursive in $m$),
+  $\exists k,\ g^k(p_R2^m)=1$ iff the $m$-th code halts.
+\end{enumerate}
+The uniform form follows because every map of the first kind has a code as a list of triples
+(\code{Uniform.lean}). The development is about $1\,300$ lines and involves no large kernel
+computation.
+
+\subsection{Related formalizations}
+FRACTRAN halting (Conway's maps with $b_i=0$, stated as halting rather than reaching~$1$) is
+proved undecidable in the Coq Library of Undecidability Proofs, through a verified compiler from
+Minsky machines to FRACTRAN~\cite{LWF20}. The Isabelle AFP entry on Minsky
+machines~\cite{Fel18} proves undecidability for Minsky machines but does not treat FRACTRAN or
+Collatz maps. In Lean, the self-published repository
+\code{moreisee/collatz-conjecture-lean}~\cite{Mor26} states a theorem of the same shape as ours
+(a fixed linear generalized Collatz map for which reaching~$1$ is not \lean{ComputablePred}),
+also from \lean{Nat.Partrec.Code} through register programs; it was committed on 27 November
+2026, before ours. We have read its statements but not built it; our development was written
+independently. The Collatz Conjecture Challenge lists~\cite{Con72} without a formalization
+(checked 10 December 2026). We therefore do not claim the first Lean formalization of Conway's
+theorem.
+
+%=====================================================================
 \section{Other results in the repository}
 The same library (\code{Collatz/}, \code{CollatzBig/}) formalizes many other partial results on
 the $3x+1$ problem, under the same axiom discipline. They include:
@@ -1008,11 +1180,12 @@ the $3x+1$ problem, under the same axiom discipline. They include:
 \item bounded forms of Steiner's and Simons--de Weger's cycle theorems, proved without Baker's
   theorem;
 \item the density theorems of Terras, Everett and Korec, and Lagarias' tail bound;
-\item a Krasikov-type count of the integers that reach $1$, with exponent $0.8531$ (Krasikov--Lagarias' method, modulus $3^{11}$);
+\item a Krasikov-type count of the integers that reach $1$, with exponent $0.8531$ (Krasikov--Lagarias' method, modulus $3^{11}$; Section~\ref{sec:krasikov});
 \item one-step-potential versions of the long-trajectory bound, with constants up to $5.789$;
 \item the $2$-adic theory of the map (conjugacy, Haar measure, mixing, Bernoulli property, CLT);
 \item parts of several recent papers;
-\item Conway's theorem that reaching $1$ under generalized Collatz maps is undecidable.
+\item Conway's theorem that reaching $1$ under generalized Collatz maps is undecidable
+  (Section~\ref{sec:conway}).
 \end{itemize}
 Four results from the literature were added recently (module headers in \code{Collatz/}):
 \begin{itemize}
@@ -1282,6 +1455,22 @@ D.~J. Bernstein and J.~C. Lagarias,
 \emph{The $3x+1$ conjugacy map},
 Canad.\ J.\ Math.\ \textbf{48} (1996), 1154--1169.
 
+\bibitem[Con72]{Con72}
+J.~H. Conway,
+\emph{Unpredictable iterations},
+in: Proc.\ 1972 Number Theory Conference, Univ.\ of Colorado, Boulder, 1972, 49--52.
+
+\bibitem[Cra78]{Cra78}
+R.~E. Crandall,
+\emph{On the ``$3x+1$'' problem},
+Math.\ Comp.\ \textbf{32} (1978), 1281--1292.
+
+\bibitem[Fel18]{Fel18}
+B.~Felgenhauer,
+\emph{Minsky machines},
+Archive of Formal Proofs, August 2018,
+\url{https://www.isa-afp.org/entries/Minsky_Machines.html}.
+
 \bibitem[Gon08]{Gon08}
 G.~Gonthier,
 \emph{Formal proof---the four-color theorem},
@@ -1297,6 +1486,16 @@ L.~Halbeisen and N.~Hungerb\"uhler,
 \emph{Optimal bounds for the length of rational Collatz cycles},
 Acta Arith.\ \textbf{78} (1997), no.~3, 227--239.
 
+\bibitem[KL03]{KL03}
+I.~Krasikov and J.~C. Lagarias,
+\emph{Bounds for the $3x+1$ problem using difference inequalities},
+Acta Arith.\ \textbf{109} (2003), no.~3, 237--258. arXiv:math/0205002.
+
+\bibitem[Kra89]{Kra89}
+I.~Krasikov,
+\emph{How many numbers satisfy the $3x+1$ conjecture?},
+Internat.\ J.\ Math.\ Math.\ Sci.\ \textbf{12} (1989), 791--796.
+
 \bibitem[Lag06]{Lag06}
 J.~C. Lagarias,
 \emph{The $3x+1$ problem: an annotated bibliography, II (2000--2009)},
@@ -1306,6 +1505,12 @@ arXiv:math/0608208.
 J.~C. Lagarias and A.~Weiss,
 \emph{The $3x+1$ problem: two stochastic models},
 Ann.\ Appl.\ Probab.\ \textbf{2} (1992), no.~1, 229--261.
+
+\bibitem[LWF20]{LWF20}
+D.~Larchey-Wendling and Y.~Forster,
+\emph{Hilbert's tenth problem in Coq (extended version)}, arXiv:2003.04604; the FRACTRAN
+results are part of the Coq Library of Undecidability Proofs,
+\url{https://github.com/uds-psl/coq-library-undecidability}.
 
 \bibitem[Mathlib20]{Mathlib20}
 The mathlib Community,
@@ -1328,6 +1533,18 @@ arXiv:1204.3904.
 K.~M. Monks,
 \emph{The sufficiency of arithmetic progressions for the $3x+1$ conjecture},
 Proc.\ Amer.\ Math.\ Soc.\ \textbf{134} (2006), no.~10, 2861--2872.
+
+\bibitem[Mor26]{Mor26}
+GitHub user \code{moreisee},
+\emph{collatz-conjecture-lean} (self-published Lean~4 repository, not refereed),
+file \code{Collatz/ConwayBarrier.lean}, theorem \code{conway_reaches_one_undecidable};
+\url{https://github.com/moreisee/collatz-conjecture-lean}, commit \code{65766a1} (December 2026).
+
+\bibitem[Msh26]{Msh26}
+GitHub user \code{msharpe248},
+\emph{collatz} (self-published Lean~4 repository, not refereed),
+files \code{analysis/KL_RECORD.md}, \code{lean/Collatz/KL13.lean}, \code{lean/Collatz/KL14.lean};
+\url{https://github.com/msharpe248/collatz}, commit \code{ec8174b} (September 2026).
 
 \bibitem[MU21]{MU21}
 L.~de~Moura and S.~Ullrich,
