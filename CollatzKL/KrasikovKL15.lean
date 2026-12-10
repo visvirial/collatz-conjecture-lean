@@ -8,6 +8,7 @@ import CollatzKL.KL15.P06
 import CollatzKL.KL15.P07
 import CollatzKL.KL15.P08
 import Collatz.KrasikovKL
+import Collatz.KrasikovKLTarget
 
 /-!
 # At least `N^(2203/2500)` integers up to `N` reach 1 (Krasikov–Lagarias difference form, level 15)
@@ -71,5 +72,28 @@ theorem card_reachesOne_ge_rpow_kl15 :
   refine ⟨κ, hκ, fun N hN => ?_⟩
   have := h N hN
   rwa [show ((2203 : ℕ) : ℝ) / ((2500 : ℕ) : ℝ) = (2203 : ℝ) / 2500 by norm_num] at this
+
+open Classical in
+/-- **For every target `t > 0` with `3 ∤ t`, at least `κ N^(2203/2500)` integers `n ≤ N` have a
+`step`-orbit through `t`**, for all large `N` (`κ` and the threshold depend on `t`); from the
+level-15 certificate, through a non-periodic node `2^s t` (`KL.card_reaches_ge_kl`). -/
+theorem card_reaches_ge_rpow_kl15 (t : ℕ) (ht : 0 < t) (h3 : t % 3 ≠ 0) :
+    ∃ κ : ℝ, 0 < κ ∧ ∃ N0 : ℕ, ∀ N : ℕ, N0 ≤ N →
+      κ * (N : ℝ) ^ ((2203 : ℝ) / 2500) ≤
+        (((range (N + 1)).filter (fun n => ∃ k, step^[k] n = t)).card : ℝ) := by
+  have h := KL.card_reaches_ge_kl ⟨13, by norm_num⟩ (by norm_num) (by norm_num)
+    KL15.cert KL15.coef KL15.five ht h3
+  rwa [show ((2203 : ℕ) : ℝ) / ((2500 : ℕ) : ℝ) = (2203 : ℝ) / 2500 by norm_num] at h
+
+open Classical in
+/-- The same for the accelerated map `kstepT` (`n ↦ n/2`, `n ↦ (3n + 1)/2`), the map used by
+Krasikov–Lagarias and Mazur. -/
+theorem card_reachesT_ge_rpow_kl15 (t : ℕ) (ht : 0 < t) (h3 : t % 3 ≠ 0) :
+    ∃ κ : ℝ, 0 < κ ∧ ∃ N0 : ℕ, ∀ N : ℕ, N0 ≤ N →
+      κ * (N : ℝ) ^ ((2203 : ℝ) / 2500) ≤
+        (((range (N + 1)).filter (fun n => ∃ k, kstepT^[k] n = t)).card : ℝ) := by
+  have h := KL.card_reachesT_ge_kl ⟨13, by norm_num⟩ (by norm_num) (by norm_num)
+    KL15.cert KL15.coef KL15.five ht h3
+  rwa [show ((2203 : ℕ) : ℝ) / ((2500 : ℕ) : ℝ) = (2203 : ℝ) / 2500 by norm_num] at h
 
 end Collatz
