@@ -45,7 +45,7 @@ def kl16_2223_2500 : Prop := CardBound (2223 / 2500)
 /-- Level 18, exponent `9/10 = 0.9`. -/
 def kl18_9_10 : Prop := CardBound (9 / 10)
 
-/-- Level 18, exponent `903/1000 = 0.903`. -/
+/-- Level 18, exponent `903/1000 = 0.903` (checked by `.github/workflows/kl.yml`, run 48551160272). -/
 def kl18_903_1000 : Prop := CardBound (903 / 1000)
 
 end Collatz.KLClaims

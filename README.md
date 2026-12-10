@@ -35,21 +35,22 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 
 | Result | Lean | Literature |
 | --- | --- | --- |
-| Every `2 ≤ n < 7281311744` (`= 434·2^24`) drops below itself, hence reaches 1 | `CollatzBig.Ext.descends_below` | (verification) |
-| A nontrivial cycle has length `≥ 492531` (`≥ 301994` in the accelerated convention) | `CollatzBig.Ext.cycle_length_ge` | cf. Eliahou 1993 |
+| Every `2 ≤ n < 2^40` (`= 1099511627776`) drops below itself, hence reaches 1 (compiled off CI; CI re-verifies `n < 7281311744 = 434·2^24`, `CollatzBig.Ext.descends_below`) | `CollatzBig.Big40.descends_below`, `reachesOne_below` | (verification) |
+| A nontrivial cycle has length `≥ 27869189` (`≥ 17087915` in the accelerated convention); from `434·2^24`: `≥ 492531` (`≥ 301994`) | `CollatzBig.Big40.cycle_length_ge`, `kstepT_period_ge`; `CollatzBig.Ext.cycle_length_ge` | Eliahou 1993 (`17087915` elements of a `T`-cycle) |
 | The only circuit (1-cycle) is `1 → 2 → 1`, without Baker's theorem | `Collatz.no_circuit` | Steiner 1978 (with Baker); Baker-free measure `\|S log 2 - K log 3\| ≥ 10^-1300 K^-600` formalized by EvanOman (`EvanOman/collatz-lean`, MIT, copied in `Collatz/ThirdParty/EvanOman/`) |
 | No nontrivial circuit with fewer than `10^490` odd steps, with no analytic input and no verification hypothesis | `Collatz.no_circuit_lt_ten_pow_490` | Steiner 1978 (bounded form) |
-| No nontrivial cycle with `≤ 68` odd blocks and fewer than `64497107` odd steps (up to 470 blocks with smaller bounds) | `CollatzBig.MCycle.reachesOne_of_blocks_le_68`, `CollatzBig.MCycleTwoAdic.reachesOne_of_blocks_le_89` | Simons–de Weger 2005 (bounded form) |
+| No nontrivial cycle with `≤ 117` odd blocks (Simons–de Weger: `≤ 68`) and fewer than `6586818670` odd steps (up to 13422 blocks with smaller bounds; from `434·2^24`: `≤ 89` blocks and fewer than `64497107`) | `CollatzBig.Cycle40.reachesOne_of_blocks_le_68`, `CollatzBig.Cycle40TwoAdic.reachesOne_of_blocks_le_117`; `CollatzBig.MCycleTwoAdic.reachesOne_of_blocks_le_89` | Simons–de Weger 2005 (bounded form) |
 | Conjecture ⟺ descent in 64 of the 1024 classes mod `2^10` | `conjecture_iff_survivors_descend` | cf. Terras 1976 (classes mod `2^k`) |
 | Almost every `n` drops below itself (density 0 of exceptions) | `almost_all_descend`, `density_not_descends` | Terras 1976, Everett 1977 |
 | Exact density of stopping time `≤ k`, exponential tail `≈ 2^(-0.05k)` | `density_stopsBy`, `density_tail_le` | Terras 1976, Lagarias 1985 (Thm D) |
-| Coefficient stopping time conjecture up to level `301993` | `CollatzBig.Ext.stopsBy_iff_goodSet` | Terras 1976 |
+| Coefficient stopping time conjecture up to level `17087914` (from `434·2^24`: `301993`) | `CollatzBig.Big40.stopsBy_iff_goodSet`, `CollatzBig.Ext.stopsBy_iff_goodSet` | Terras 1976 |
 | Almost every `n` gets below `n^c` for every `c > log 3 / log 4` | `korec` | Korec 1994 |
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
 | At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | Krasikov–Lagarias 2003 (method at their `k = 12`; their Table 2 stops at `k = 11`, 0.8418) |
 | At least `κ N^0.8724` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_kl14` | Krasikov–Lagarias 2003 (difference inequalities at their `k = 14`) |
 | … `κ N^0.8812` (separate library `CollatzKL`, not built by default) | `card_reachesOne_ge_rpow_kl15` | Krasikov–Lagarias 2003 (their `k = 15`) |
+| … `κ N^0.8892` (level 16) and `κ N^0.903` (level 18), checked on GitHub Actions only (`kl.yml`; the generated certificates are not committed) | `card_reachesOne_ge_rpow_kl16`, `card_reachesOne_ge_rpow_kl18`, proving `KLClaims.kl16_2223_2500`, `KLClaims.kl18_903_1000` | Krasikov–Lagarias 2003 (their `k = 16`, `18`); Mazur 2026 (`0.90` at level 18, `native_decide`) |
 | For every `t > 0` with `3 ∤ t`: at least `κ_t N^0.8724` integers `≤ N` have an orbit through `t` (`N ≥ N_t`; under `step` and under the accelerated map `kstepT`) | `card_reaches_ge_rpow_kl14`, `card_reachesT_ge_rpow_kl14` | Krasikov–Lagarias 2003; Mazur 2026 (any target `t`, `3 ∤ t`) |
 | … `κ_t N^0.8812` (library `CollatzKL`) | `card_reaches_ge_rpow_kl15`, `card_reachesT_ge_rpow_kl15` | as above |
 | Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
@@ -78,9 +79,14 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 
 A longer write-up (methods, engineering notes, references) is in [`docs/overview.md`](docs/overview.md).
 
-The `CollatzBig.*` results rest on 10267 kernel-checked chunk theorems and two certificate modules;
-see [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md) for the clean rebuild from `git archive`,
-and `.github/workflows/big.yml` for a re-verification of all of them from source on GitHub Actions.
+The `CollatzBig.*` results up to `434·2^24` rest on 10267 kernel-checked chunk theorems and two
+certificate modules; see [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md) for the clean
+rebuild from `git archive`, and `.github/workflows/big.yml` for a re-verification of all of them
+from source on GitHub Actions. The verification up to `2^40` (`CollatzBig.Big40`, `Cycle40`,
+`Cycle40TwoAdic`) adds 1299 chunk modules (662899 kernel-checked declarations) on top of the `2^32`
+base; it is not part of CI: its 7311 chunk modules were compiled from `git archive` of commit
+`37c8893` on rented servers (1381 CPU-hours) and assembled, audited and replayed with `leanchecker`
+locally (`CollatzBig/PROVENANCE.md`).
 
 ## Building and checking
 
@@ -97,9 +103,9 @@ lake build CollatzKL   # optional: the Krasikov–Lagarias certificate at level 
 
 The large verifications (`CollatzBig/`) are not a Lake target, because `lake build` would recompile
 every chunk (about 4.5 GB of memory and 40 s each). They are compiled with `lean -o` and assembled
-by scripts; `CollatzBig/Audit.lean`, `ExtAudit.lean`, `CircuitAudit.lean`, `MCycleAudit.lean` and
-`MCycleTwoAdicAudit.lean` check their axioms with
-`#guard_msgs`. See [Large verification](#large-verification-collatzbig).
+by scripts; `CollatzBig/Audit.lean`, `ExtAudit.lean`, `CircuitAudit.lean`, `MCycleAudit.lean`,
+`MCycleTwoAdicAudit.lean`, `Big40Audit.lean`, `Cycle40Audit.lean` and `Cycle40TwoAdicAudit.lean`
+check their axioms with `#guard_msgs`. See [Large verification](#large-verification-collatzbig).
 
 ## Results in detail
 
@@ -125,12 +131,20 @@ inequalities with the convergents `176251/111202 < log₂ 3 < 301994/190537` and
 with `7281311744` it gives length `≥ 492531` (odd `≥ 190537`, even `≥ 301994`), the most these
 convergents can give. `cycCheck3` (`Collatz/Big40Defs.lean`) uses the next convergents
 `16785921/10590737 < log₂ 3 < 17087915/10781274`; with a verified range `N > 9.85·10^11` it gives
-odd `≥ 10781274`, even `≥ 17087915` (Eliahou's bound) and length `≥ 27869189`. The verification
-up to `2^40` that this needs is prepared (`CollatzBig.Big40` below) but not yet compiled.
+odd `≥ 10781274`, even `≥ 17087915` (Eliahou's bound) and length `≥ 27869189`. With the
+verification up to `2^40` (`CollatzBig.Big40` below) this is a theorem:
+
+```lean
+theorem CollatzBig.Big40.reachesOne_below : ∀ n, 1 ≤ n → n < 1099511627776 → ReachesOne n
+theorem CollatzBig.Big40.cycle_length_ge {n p : ℕ} (hc : IsCycle n p) (hnr : ¬ ReachesOne n) :
+    27869189 ≤ p
+theorem CollatzBig.Big40.kstepT_period_ge {n p : ℕ} (hn : 1 ≤ n) (hp : 1 ≤ p)
+    (h : kstepT^[p] n = n) (hnr : ¬ ReachesOne n) : 17087915 ≤ p
+```
 
 A positive integer periodic point of the 2-adic map with period `p` that does not reach 1 is a Collatz cycle with exactly `p`
-even steps (`Collatz/NatCycles.lean`: `card_evens_kstepT`), so `p ≥ 65`, and `p ≥ 301994` with the
-large verification.
+even steps (`Collatz/NatCycles.lean`: `card_evens_kstepT`), so `p ≥ 65`, `p ≥ 301994` from
+`434·2^24`, and `p ≥ 17087915` from `2^40` (`CollatzBig.Big40.natCast_periodic_ge`).
 
 A circuit (`k` odd steps, then `l` even steps, back to `n`) satisfies
 `2^(k+l) n + 2^k = 3^k n + 3^k`, so `(k+l)/k` approximates `log₂ 3` within `1/(k n ln 2)`. With
@@ -143,6 +157,11 @@ trivial one (`Collatz/Circuit.lean`, `CollatzBig/Circuit.lean`):
 theorem CollatzBig.Circuit.no_circuit {n k l : ℕ} (hc : IsCircuit n k l) (hk : k < 6586818670) :
     n = 1 ∧ k = 1 ∧ l = 1
 ```
+
+From `n < 2^40` the same argument, with the integrality check replaced by the 2-adic bound below
+and the certificates of `Collatz/Log23Chain.lean`, gives `k < 3149971404836`
+(`CollatzBig.Cycle40.no_circuit`). Both are superseded for circuits by the unconditional theorems
+below.
 
 The verified range is in fact not needed: a circuit with `k` odd steps starts at
 `n ≡ -1 (mod 2^k)` (`IsCircuit.two_pow_dvd`), so `n ≥ 2^k - 1`. Circuits with `k < 1636` are
@@ -201,9 +220,22 @@ and `CircuitCert.lean`):
 | --- | --- | --- | --- | --- | --- | --- |
 | no nontrivial cycle with odd steps `<` | 397573379 | 171928773 | 118212940 | 64497107 | 64497107 | 10781274 |
 
+From `n < 2^40` (`Collatz/Cycle40.lean`, `CollatzBig/Cycle40.lean`; no large numerals, the
+certificates are the chained bounds of `Collatz/Log23Chain.lean`, parameters from
+`scripts/log23_chain.py --params`):
+
+| odd blocks `m ≤` | 6 | 11 | 68 | 116 | 1967 | 5785 | 9603 | 13421 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| no nontrivial cycle with odd steps `<` | 137528045312 | 72057431991 | 6586818670 | 6586818670 | 397573379 | 171928773 | 118212940 | 64497107 |
+
+Every nontrivial cycle has at least `10781274` odd steps anyway (`CollatzBig.Big40.odds_card_ge`),
+so beyond `m = 13421` (`13422` below) the method adds nothing.
+
 ```lean
 theorem CollatzBig.MCycle.reachesOne_of_blocks_le_68 (hn : 1 ≤ n) (hK : 1 ≤ K)
     (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 68) (hk : oddCount K n < 64497107) : ReachesOne n
+theorem CollatzBig.Cycle40.reachesOne_of_blocks_le_68 (hn : 1 ≤ n) (hK : 1 ≤ K)
+    (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 68) (hk : oddCount K n < 6586818670) : ReachesOne n
 ```
 
 (Simons and de Weger excluded all `m ≤ 68` with Baker's theorem; for `m = 1` the integrality of
@@ -225,7 +257,7 @@ extends by one block (`CollatzBig/MCycleTwoAdic.lean`, `Collatz/Cycle40TwoAdic.l
 | --- | --- |
 | `n < 1024` (`Collatz` target) | `2` (`1`) → 1636; `4` (`3`) → 306; `6` (`5`) → 253; `8` (`7`) → 200 |
 | `n < 7281311744` | `14` (`13`) → 397573379; `39` (`38`) → 171928773; `64` (`63`) → 118212940; `89` (`88`) → 64497107; `470` (`469`) → 10781274 |
-| `n < 2^40` | `7` (`6`) → 137528045312; `12` (`11`) → 72057431991; `117` (`116`) → 6586818670; `1968` (`1967`) → 397573379; `5786`, `9604`, `13422` (`5785`, `9603`, `13421`) → 171928773, 118212940, 64497107 |
+| `n < 2^40` (`CollatzBig.Cycle40TwoAdic`) | `7` (`6`) → 137528045312; `12` (`11`) → 72057431991; `117` (`116`) → 6586818670; `1968` (`1967`) → 397573379; `5786`, `9604`, `13422` (`5785`, `9603`, `13421`) → 171928773, 118212940, 64497107 |
 
 ### Density and stopping times
 
@@ -257,10 +289,11 @@ theorem korec {c : ℝ} (hc : Real.log 3 / Real.log 4 < c) (q : ℕ) : ∃ N0, �
 - `Collatz/TerrasD.lean`: weighting residues by `θ^s (1-θ)^(k-s)` with `θ = log 2 / log 3` gives
   `#badSet k ≤ exp (k H(θ))`, where `H(θ) / log 2 ≈ 0.94996` (Lagarias 1985, Theorem D).
 - Coefficient stopping time conjecture (`Collatz/CoeffStop.lean`, `CollatzBig/CoeffStop.lean`,
-  `CollatzBig/Ext.lean`): if `n` has not dropped below itself in `j` steps then
+  `CollatzBig/Ext.lean`, `CollatzBig/Big40.lean`): if `n` has not dropped below itself in `j` steps then
   `2^j n^s ≤ (3n+1)^s`, which the cycle check refutes for large `n`. Below the verified range the
   verification bounds the stopping time by `1000`; `n < 2^17` is checked directly. Hence, for
-  `k < 301994`, the `n ≥ 2` with stopping time `≤ k` are exactly the classes of `goodSet k`.
+  `k < 301994` (`k < 17087915` with `CollatzBig.Big40.stopsBy_iff_goodSet`), the `n ≥ 2` with
+  stopping time `≤ k` are exactly the classes of `goodSet k`.
 
 ### Integers reaching 1 and long trajectories
 
@@ -339,8 +372,11 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   `card_reachesOne_ge_rpow_kl<K>` with an axiom audit and a check against the hand-written statement
   in `Collatz/KLClaims.lean`. Level 16 (14348907 rows, 2187 pieces in 81 modules, 5 runner
   CPU-hours, about 1.25 ms per row): `2223/2500 = 0.8892` (`KLClaims.kl16_2223_2500`, optimum
-  about `0.88927`), run 48503860307. Level 18 (129140163 rows; `9/10` and `903/1000` pass the
-  exact check of the generator) is prepared, not run.
+  about `0.88927`), run 48503860307. Level 18 (129140163 rows, 19683 pieces in 729 modules):
+  `903/1000 = 0.903` (`card_reachesOne_ge_rpow_kl18`, proving `KLClaims.kl18_903_1000`; optimum
+  about `0.9032`), run 48551160272 at commit `358ccc8` (the `kl.yml` of `main`): 26 jobs, 1 h 52 min
+  wall clock, 17.1 runner-hours; axioms `propext`, `Classical.choice`, `Quot.sound` only. Mazur's
+  `0.90` at the same level uses `native_decide`.
 - `Collatz/Conway/`: Conway's undecidability theorem. Halting of `Nat.Partrec.Code` (Mathlib's
   `ComputablePred.halting_problem`) is the search for a step bound `y` with `evaln y c 0 ≠ none`;
   the primitive recursive test is compiled (along `Nat.Primrec'`) into a counter-machine program with
@@ -563,12 +599,12 @@ theorem conjecture_iff_three_mul_Q : Conjecture ↔ ∀ n : ℕ, 1 ≤ n → ∃
 | --- | --- | --- | --- |
 | `CollatzBig.All` | `n < 2^32` | 6008 (`Res*`, `Cyc*`) | `descends_below`, `cycle_length_ge` (205078) |
 | `CollatzBig.Ext` | `n < 434·2^24` | +4255 (`Ext*`, `ExtCyc*`) | `descends_below`, `cycle_length_ge` (492531), `stopsBy_iff_goodSet` |
-| `CollatzBig.Big40` (prepared, not yet compiled) | `n < 2^40` | 1299 modules (`B40/R*`, `B40/Y*`), 662899 declarations | `descends_below`, `cycle_length_ge` (27869189), `stopsBy_iff_goodSet` (level `< 17087915`) |
+| `CollatzBig.Big40` (compiled off CI, see below) | `n < 2^40` | 1299 modules (`B40/R*`, `B40/Y*`), 662899 declarations | `descends_below`, `cycle_length_ge` (27869189), `stopsBy_iff_goodSet` (level `< 17087915`) |
 | `CollatzBig.Circuit` | — | `CircuitCert` | `no_circuit` |
 | `CollatzBig.MCycle` | — | `MCycleCert` | `reachesOne_of_blocks_le_13` … `_469` |
 | `CollatzBig.MCycleTwoAdic` | — | — (certificates in `Collatz/Log23Chain.lean`) | `reachesOne_of_blocks_le_14` … `_470` |
-| `CollatzBig.Cycle40` (prepared, compiled after `Big40`) | from `n < 2^40` | — (certificates in `Collatz/Log23Chain.lean`) | `no_circuit` (`k < 3149971404836`), `reachesOne_of_blocks_le_6` … `_13421` |
-| `CollatzBig.Cycle40TwoAdic` (prepared, compiled after `Big40`) | from `n < 2^40` | — | `reachesOne_of_blocks_le_7` … `_13422` |
+| `CollatzBig.Cycle40` (compiled after `Big40`) | from `n < 2^40` | — (certificates in `Collatz/Log23Chain.lean`) | `no_circuit` (`k < 3149971404836`), `reachesOne_of_blocks_le_6` … `_13421` |
+| `CollatzBig.Cycle40TwoAdic` (compiled after `Big40`) | from `n < 2^40` | — | `reachesOne_of_blocks_le_7` … `_13422` |
 
 Chunk theorems are `kallFrom (resCheck 24 256 1000) lo len = true` and similar, proved by
 `decide +kernel` (the kernel has GMP-accelerated `Nat`). Chunk modules import only the Mathlib-free
@@ -594,7 +630,8 @@ The verification up to `2^40` (`CollatzBig.Big40`) uses the faster checker `resE
 `Bool`/`Nat.rec` form of `cert`, about 12 times faster than `resExt`), a sieve from `2^26` down
 to `2^32` for `1 ≤ m < 256`, and the base range `n < 2^32` of `CollatzBig.All`. Each chunk module
 is one `big40_chunk` command (`Collatz/Big40Chunk.lean`) with the boundaries of its 512
-declarations, combined inside the module. About 550 CPU-hours on a fast desktop CPU:
+declarations, combined inside the module. About 550 CPU-hours on a fast desktop CPU; on the
+rented server CPUs of the actual run a module took about an hour (mean 3631 s) and at most 2.2 GB:
 
 ```sh
 gcc -O2 -fopenmp -o plan40 scripts/plan40.c
@@ -610,7 +647,10 @@ rented hosts are described in `scripts/akash/README.md`.
 The same steps run on GitHub Actions in `.github/workflows/big.yml` (200 parallel jobs).
 The last clean rebuild on our machines (the 10263 `Res`/`Cyc`/`Ext` chunks from `git archive` of two
 commits with byte-identical chunk sources, about 92 hours of compute, then assembled and audited)
-is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
+and the `2^40` run (7311 modules: the 1299 `B40` chunks, the 6008 `Res`/`Cyc` chunks of the base
+and `Cst0`–`Cst3`, compiled on four rented Akash Network servers in about 12.5 hours, 1381
+CPU-hours, US$9.39; then assembled, audited and replayed with `leanchecker` locally) are documented
+in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 
 ## Repository layout
 

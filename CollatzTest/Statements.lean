@@ -238,6 +238,26 @@ example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
     (hk : oddCount K n < 137528045312) : ReachesOne n :=
   Cycle40TwoAdic.reachesOne_of_blocks_le_7 h40 hn hK hper hm hk
 example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 12)
+    (hk : oddCount K n < 72057431991) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_12 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 117)
+    (hk : oddCount K n < 6586818670) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_117 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 1968)
+    (hk : oddCount K n < 397573379) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_1968 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 5786)
+    (hk : oddCount K n < 171928773) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_5786 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 9604)
+    (hk : oddCount K n < 118212940) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_9604 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
     (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 13422)
     (hk : oddCount K n < 64497107) : ReachesOne n :=
   Cycle40TwoAdic.reachesOne_of_blocks_le_13422 h40 hn hK hper hm hk

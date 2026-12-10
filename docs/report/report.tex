@@ -996,8 +996,11 @@ the same three theorems, so the local assembly above is no longer needed for the
 
 %=====================================================================
 \section{Integers that reach 1: Krasikov's method}\label{sec:krasikov}
-This section and the next describe two results outside the Applegate--Lagarias line of the
-report. Both are in \code{lake build} (they are imported by \code{Collatz.lean}).
+This section and Sections~\ref{sec:conway}--\ref{sec:circuit} describe results outside the
+Applegate--Lagarias line of the report. Unless stated otherwise they are in \code{lake build}
+(imported by \code{Collatz.lean}); the exceptions are the Krasikov--Lagarias certificates of
+levels $15$--$18$ (Section~\ref{sec:kl-high}) and the verification up to $2^{40}$
+(Section~\ref{sec:big40}).
 
 \subsection{Statement}
 Let $\pi_1(N)$ be the number of $n\le N$ that reach $1$. Crandall~\cite{Cra78} proved
@@ -1013,7 +1016,9 @@ $\exists\kappa>0\ \forall N\ge5,\ \kappa N^{8531/10000}\le\pi_1(N)$
 (\code{Collatz/KrasikovGen1.lean}, \code{Collatz/KrasikovGen1H11.lean}, \code{Collatz/K1H11/}).
 Unlike~\cite{KL03}, the bound holds for every $N\ge5$, not only for sufficiently large $N$, but
 it is stated for the target $1$ only (\cite{KL03} treats every target $a\not\equiv0\pmod 3$).
-The constant $\kappa$ is explicit in the proof but not stated.
+The constant $\kappa$ is explicit in the proof but not stated. With Krasikov and Lagarias' own
+system of difference inequalities the exponent reaches $0.8724$ in \code{lake build} and $0.903$
+on GitHub Actions (Section~\ref{sec:kl-high}).
 
 \subsection{Method}
 Let \lean{syracuse} $n$ be the odd part of $3n+1$ and let \lean{backTree m x} be the set of odd
@@ -1081,6 +1086,50 @@ $0.8295$, $0.8418$. We have compared the optima, not the two systems term by ter
   $1.5$ minutes and $8.2$\,GB; about $14$ CPU-minutes in all.
 \end{itemize}
 
+\subsection{The Krasikov--Lagarias system at levels 14--18}\label{sec:kl-high}
+\code{Collatz/KrasikovKL.lean} formalizes the system of~\cite{KL03} itself (the form without
+truncation of advanced terms) on the accelerated map. The weights $W_i$ live on the $3^{k-1}$
+residues $m=3i+2$ modulo $3^k$, and every row has at most two terms: the child $4a$ with ratio
+$4^{-\gamma}$, and $2(2a-1)/3$ (for $a\equiv2\pmod9$, ratio $(3/4)^\gamma$) or $(2a-1)/3$ (for
+$a\equiv8\pmod9$, ratio $(3/2)^\gamma$), whose class is known only modulo $3^{k-1}$, so the least
+of its three lifts is used. Soundness is proved once for every level, exponent and integer
+certificate, by strong induction on the number of predecessors under the Collatz map: the
+predecessor sets of the two children are disjoint subsets of that of $a$ that miss~$a$, so no
+elimination of advanced terms is needed. The rows are checked by \code{decide +kernel} in the
+Mathlib-free \code{Collatz/KLDefs.lean}, with the weights in blocks found through a binary tree of
+definitions; \code{scripts/krasikov_kl.py} finds the weights by power iteration and checks every
+row exactly before writing the modules (it is not trusted). The same certificates give the bound
+for every target $t>0$ with $3\nmid t$ (\code{Collatz/KrasikovKLTarget.lean}).
+\begin{center}
+\small
+\begin{tabular}{rrllL{0.3\textwidth}}
+\toprule
+level & rows & exponent & optimum & where\\
+\midrule
+$14$ & $1\,594\,323$ & $2181/2500=0.8724$ & $0.87245$ & \code{lake build}, \lean{card_reachesOne_ge_rpow_kl14}\\
+$15$ & $4\,782\,969$ & $2203/2500=0.8812$ & $0.88125$ & library \code{CollatzKL}, \lean{card_reachesOne_ge_rpow_kl15}\\
+$16$ & $14\,348\,907$ & $2223/2500=0.8892$ & $0.88927$ & \code{kl.yml}, run 48503860307\\
+$18$ & $129\,140\,163$ & $903/1000=0.903$ & $0.9032$ & \code{kl.yml}, run 48551160272\\
+\bottomrule
+\end{tabular}
+\end{center}
+Levels $16$ and $18$ are not committed (the level-$18$ table alone has about 1\,GB of source).
+The workflow \code{.github/workflows/kl.yml} regenerates the certificate (deterministically: the
+hashes of the generated files of level~$16$ matched a local generation), compiles the table and
+checks the piece modules with plain \code{lean -o} on several runners, then assembles
+\lean{card_reachesOne_ge_rpow_kl<K>}, audits its axioms with \code{\#guard_msgs} and compiles a
+check file stating that it proves a hand-written statement of \code{Collatz/KLClaims.lean}. The
+level-$18$ run (commit \code{358ccc8}, the workflow now on \code{main}) proved
+\lean{Collatz.card_reachesOne_ge_rpow_kl18} with exponent $903/1000$ against
+\lean{Collatz.KLClaims.kl18_903_1000}, i.e.\ $\exists\kappa>0\ \forall N\ge5,\
+\kappa N^{903/1000}\le\pi_1(N)$, with the axioms \code{propext}, \code{Classical.choice} and
+\code{Quot.sound} only: $26$ jobs (generation $17$ minutes, $24$ check jobs of $35$--$45$ minutes
+for the $729$ piece modules, assembly $5$ minutes), $1$\,h\,$52$\,min of wall clock and
+$17.1$ runner-hours; the hash of its \code{gen-sums.txt} is
+\code{9d65e6631a8cbee1c1b1258aeca5e0c725064d5e504fe1040819650267eac8cf}. As for the
+Applegate--Lagarias runs, the assembly trusts the piece oleans produced by the check jobs of the
+same run (Section~\ref{sec:olean}); they have not been replayed outside GitHub.
+
 \subsection{Comparison with the literature}\label{sec:kl-lit}
 We searched the web on 10 December 2026; the sources are listed with what we checked ourselves.
 \begin{itemize}
@@ -1107,11 +1156,15 @@ We searched the web on 10 December 2026; the sources are listed with what we che
   A further claim of $0.9295$ (B.~Daley, C~programs, no Lean statement of the bound) is only
   reported in a news item; we did not look further.
 \end{itemize}
-So $0.8531$ is the largest exponent we have kernel-checked ourselves, but \emph{not} the largest
-claimed to be kernel-checked: if the claims of~\cite{Msh26} hold, $0.8676$ is. What this part of
-the repository adds is the short soundness argument by induction on $\#\mathrm{backTree}$, its
-instances checked inside a Mathlib-based library with the standard axioms only, and an independent
-confirmation of the Table~2 optima and of the $k=12$ value.
+With the levels of Section~\ref{sec:kl-high}, the largest exponent we have kernel-checked is
+$0.903$ (level $18$, on GitHub Actions only), and $0.8724$ inside \code{lake build}; both are above
+the $0.8676$ claimed in~\cite{Msh26} (not checked by us) and $0.903$ is above Mazur's $0.90$ at the
+same level, which rests on \code{native_decide}. It is still below the unrefereed $0.9295$ mentioned
+above, and the optimum of each level is known from the linear programs, so the exponents themselves
+are not new as numbers. What this part of the repository adds is the short soundness arguments by
+induction on $\#\mathrm{backTree}$ and on the number of predecessors, their instances checked with
+\code{decide +kernel} and the standard axioms only, and an independent confirmation of the
+Table~2 optima and of the $k=12$ value.
 
 %=====================================================================
 \section{Conway's undecidability theorem}\label{sec:conway}
@@ -1171,6 +1224,65 @@ independently. The Collatz Conjecture Challenge lists~\cite{Con72} without a for
 theorem.
 
 %=====================================================================
+\section{Verification up to $2^{40}$}\label{sec:big40}
+\subsection{Statements}
+The largest finite computation of the repository (\code{CollatzBig/Big40.lean}) is outside
+\code{lake build} and outside CI: its chunk modules are compiled with \code{lean -o} and
+assembled by scripts (\code{scripts/big40_build.sh}). CI re-verifies the smaller range
+$n<434\cdot2^{24}=7\,281\,311\,744$ (\code{.github/workflows/big.yml}), with the cycle-length
+bound $492\,531$ and the coefficient stopping level $301\,993$. From $2^{40}$:
+\begin{itemize}
+\item \lean{CollatzBig.Big40.descends_below}: every $2\le n<2^{40}=1\,099\,511\,627\,776$ satisfies
+  $T^i(n)<n$ for some $1\le i\le1000$ (\lean{bounded_below}); hence every $1\le n<2^{40}$ reaches~$1$
+  (\lean{reachesOne_below}).
+\item \lean{odds_card_ge}, \lean{evens_card_ge}, \lean{cycle_length_ge}: a cycle through a positive
+  integer that does not reach~$1$ has at least $10\,781\,274$ odd and $17\,087\,915$ even steps,
+  hence length at least $27\,869\,189$; a periodic point of $T$ (in $\mathbb N$ or, for a positive
+  integer, in $\mathbb Z_2$) not reaching~$1$ has period at least $17\,087\,915$
+  (\lean{kstepT_period_ge}, \lean{natCast_periodic_ge}). Eliahou~\cite{Eli93} proved
+  the same bound $17\,087\,915$ on the number of elements of a cycle of~$T$.
+\item \lean{stopsBy_iff_goodSet}: for $k<17\,087\,915$ and $n\ge2$, $n$ has stopping time at most
+  $k$ iff $n\bmod2^k$ lies in \lean{goodSet} $k$ (Terras' coefficient stopping time conjecture up
+  to that level).
+\item \lean{CollatzBig.Cycle40.no_circuit} (circuits with $k<3\,149\,971\,404\,836$; superseded by
+  \lean{Collatz.no_circuit}) and the $m$-cycle bounds of \lean{CollatzBig.Cycle40} and
+  \lean{CollatzBig.Cycle40TwoAdic} (Section~\ref{sec:mcycle-two-adic}). Their arguments are in the
+  library (\code{Collatz/Cycle40.lean}, \code{Collatz/Cycle40TwoAdic.lean}) with the range as a
+  hypothesis, pinned in \code{CollatzTest/Statements.lean}.
+\end{itemize}
+
+\subsection{The kernel check}
+The checker \lean{resExt8 26 6 1 256 125} (\code{Collatz/Big40Defs.lean}) sieves the residues
+modulo $2^{26}$ up to $2^{32}$; $41\,347\,483$ classes modulo $2^{32}$ ($0.96\%$) survive, and
+their members $2^{32}m+r$ with $1\le m<256$, about $1.05\cdot10^{10}$ numbers, are followed until
+they drop. It is about $12$ times faster in the kernel than the checker of the smaller range: it
+performs eight steps of $T$ at a time through a packed table of the $256$ affine maps
+$T^8(256q+r)=3^{s_8(r)}q+T^8(r)$, and the certificate loop is written with \lean{Nat.rec} and
+\lean{Bool}, so the kernel does no instance unfolding. The base $n<2^{32}$ is the earlier
+verification. The cycle bounds use the convergents
+$16\,785\,921/10\,590\,737<\log_23<17\,087\,915/10\,781\,274$ (\lean{cycCheck3}), whose threshold
+$9.85\cdot10^{11}\approx0.896\cdot2^{40}$ lies below the verified range. An untrusted planner
+(\code{scripts/plan40.c}) mirrors the checker and splits the work into $662\,683$ residue
+declarations and $216$ cycle declarations, $512$ per module: $1\,299$ chunk modules
+(\code{CollatzBig/B40/}, generated byte-identically by \code{scripts/gen_big40.py}), which import
+only Mathlib-free definitions.
+
+\subsection{The run}
+The $1\,299$ chunk modules, with the $6\,008$ chunk modules of the base and \code{Cst0}--\code{Cst3}
+($7\,311$ in all), were compiled from \code{git archive} of commit \code{37c8893} on four rented
+CPU servers (Akash Network), one single-threaded \code{lean -o} process per module, on 10--11
+December 2026: about $12.5$ hours of wall clock and $1\,381$ CPU-hours ($1\,310$ for the $1\,299$
+modules, a full module $37$--$83$ minutes and at most $2.2$\,GB), at a cost of US\$$9.39$. The
+oleans were copied back and the assembly (\code{CollatzBig.Big40}, $7$\,s, $9.0$\,GB),
+\code{Cycle40}, \code{Cycle40TwoAdic} and their \code{\#guard\_msgs} axiom audits were compiled
+locally; all $29$ theorems depend only on \code{propext}, \code{Classical.choice} and
+\code{Quot.sound}, and \code{leanchecker} accepted the three assembly modules. The recompiled
+$2^{32}$ chunk oleans are byte-identical to those of the earlier rebuild. As for the
+Applegate--Lagarias modules (Section~\ref{sec:olean}), the chunk theorems are imported from their
+oleans: they rest on the \code{lean -o} runs on the rented servers and were not replayed. Hashes
+and timings are in \code{CollatzBig/PROVENANCE.md}.
+
+%=====================================================================
 \section{Circuits and $m$-cycles without Baker's theorem}\label{sec:circuit}
 \subsection{Statement}
 A \emph{circuit} (\lean{IsCircuit n k l}, \code{Collatz/Circuit.lean}) is a cycle of $T$ that
@@ -1195,7 +1307,8 @@ theorem Collatz.no_circuit_lt_ten_pow_490 {n k l : ℕ} (hc : IsCircuit n k l)
 The only verified range it uses is $n<1024$ (every such $n$ reaches~$1$), needed for
 $k<1636$. Earlier bounded forms in the repository needed the verified range
 $n<7\,281\,311\,744$ and gave $k<6\,586\,818\,670$ (\lean{CollatzBig.Circuit.no_circuit}, with
-numerals of up to $630$ million bits).
+numerals of up to $630$ million bits), or $n<2^{40}$ and gave $k<3\,149\,971\,404\,836$
+(\lean{CollatzBig.Cycle40.no_circuit}, Section~\ref{sec:big40}).
 
 \subsection{Argument}
 \begin{enumerate}
@@ -1338,7 +1451,7 @@ $n<1024$ (\code{Collatz} target, \lean{reachesOne_of_mcycle_two} \dots\ \lean{_e
 $2$ ($1$), $4$ ($3$), $6$ ($5$), $8$ ($7$) & $1\,636$, $306$, $253$, $200$\\
 $n<7\,281\,311\,744$ (\code{CollatzBig/MCycleTwoAdic.lean}) & $14$, $39$, $64$, $89$, $470$ &
 $397\,573\,379$, $171\,928\,773$, $118\,212\,940$, $64\,497\,107$, $10\,781\,274$\\
-$n<2^{40}$ (hypothesis form, \code{Collatz/Cycle40TwoAdic.lean}) & $7$, $12$, $117$, $1968$,
+$n<2^{40}$ (\code{CollatzBig/Cycle40TwoAdic.lean}) & $7$, $12$, $117$, $1968$,
 $5786$, $9604$, $13\,422$ & $137\,528\,045\,312$, $72\,057\,431\,991$, $6\,586\,818\,670$,
 $397\,573\,379$, $171\,928\,773$, $118\,212\,940$, $64\,497\,107$\\
 \bottomrule
@@ -1346,12 +1459,15 @@ $397\,573\,379$, $171\,928\,773$, $118\,212\,940$, $64\,497\,107$\\
 \end{center}
 The bounds on $k$ are those of the earlier tables, now valid for one more block; for
 $n<7.28\cdot10^9$ and $n<2^{40}$ the bounds for small $m$ do not improve, because the next Farey
-pair would need $M>N$. The $n<1024$ results are proved in the \code{Collatz} target. The
-\code{CollatzBig} wrappers \code{MCycleTwoAdic.lean} and \code{Cycle40TwoAdic.lean} (with their
-audits) discharge the verification hypotheses; at the time of writing they have only been
-type-checked against stand-ins for the \code{Ext} and \code{Big40} oleans, not compiled against the
-real ones (\code{scripts/assemble_ext.sh}, \code{scripts/big40_build.sh}), and the $2^{40}$
-verification itself is not yet compiled.
+pair would need $M>N$. Without the 2-adic step, $n<2^{40}$ gives the bounds for
+$m\le6,11,68,116,1967,5785,9603,13\,421$ (\lean{CollatzBig.Cycle40}); beyond $13\,422$ blocks the
+general bound $k\ge10\,781\,274$ (Section~\ref{sec:big40}) is stronger. The $n<1024$ results are
+proved in the \code{Collatz} target. The \code{CollatzBig} wrappers \code{MCycleTwoAdic.lean} and
+\code{Cycle40TwoAdic.lean} (with their audits) discharge the verification hypotheses;
+\code{Cycle40TwoAdic.lean} was compiled against the real \code{Big40} oleans with the $2^{40}$
+assembly (Section~\ref{sec:big40}), while \code{MCycleTwoAdic.lean} has so far only been
+type-checked against stand-ins for the \code{Ext} oleans (\code{scripts/assemble_ext.sh} compiles
+it).
 
 \emph{Why nothing better is possible this way for $m\ge2$.} The 2-adic information only says
 $s_j\ge2^{L_j}-1$ for a block of length $L_j$, which is small for short blocks. Without a
@@ -1414,14 +1530,17 @@ EvanOman's.
 The same library (\code{Collatz/}, \code{CollatzBig/}) formalizes many other partial results on
 the $3x+1$ problem, under the same axiom discipline. They include:
 \begin{itemize}
-\item kernel-checked verifications that every $2\le n<7\,281\,311\,744$ drops below itself, and
-  the resulting lower bound $492\,531$ on the length of a nontrivial cycle;
+\item kernel-checked verifications that every $2\le n<2^{40}$ drops below itself, and the
+  resulting lower bound $27\,869\,189$ on the length of a nontrivial cycle
+  (Section~\ref{sec:big40}; CI re-verifies $n<7\,281\,311\,744$ and the bound $492\,531$);
 \item Steiner's theorem on circuits without Baker's theorem, from EvanOman's effective measure
   for $\log_23$, and bounded forms of Steiner's and Simons--de Weger's cycle theorems, among them
   the unconditional bound $k\ge10^{490}$ for circuits (no analytic input) and the 2-adic gain of
   one block for $m$-cycles (Section~\ref{sec:circuit});
 \item the density theorems of Terras, Everett and Korec, and Lagarias' tail bound;
-\item a Krasikov-type count of the integers that reach $1$, with exponent $0.8531$ (Krasikov--Lagarias' method, modulus $3^{11}$; Section~\ref{sec:krasikov});
+\item Krasikov-type counts of the integers that reach $1$, with exponents up to $0.8724$ in
+  \code{lake build} and $0.903$ on GitHub Actions (Krasikov--Lagarias' difference inequalities;
+  Section~\ref{sec:krasikov});
 \item one-step-potential versions of the long-trajectory bound, with constants up to $5.789$;
 \item the $2$-adic theory of the map (conjugacy, Haar measure, mixing, Bernoulli property, CLT);
 \item parts of several recent papers;
@@ -1667,6 +1786,9 @@ tree search & \code{scripts/al_vec.c}, \code{scripts/al_gpu.cu}, \code{scripts/a
 sharded check & \code{.github/workflows/al.yml}, \code{scripts/al_build.sh}\\
 tree hashes, commands, run ids, jobs, runner-hours & \code{data/al/PROVENANCE.md}\\
 overview of the method, version~2 timings, GPU speedups & \code{docs/overview.md}, \S7\\
+Krasikov--Lagarias levels 14--18 & \code{Collatz/KrasikovKL.lean}, \code{Collatz/KLClaims.lean}, \code{.github/workflows/kl.yml}\\
+verification up to $2^{40}$, run, hashes & \code{CollatzBig/Big40.lean}, \code{CollatzBig/PROVENANCE.md}\\
+circuits and $m$-cycles from $2^{40}$ & \code{Collatz/Cycle40.lean}, \code{Collatz/Cycle40TwoAdic.lean}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1717,6 +1839,11 @@ J.~L. Davison,
 \emph{Some comments on an iteration problem},
 in: Proc.\ 6th Manitoba Conf.\ on Numerical Math.\ (Winnipeg, 1976), Congr.\ Numer.\
 \textbf{18} (1977), 55--59.
+
+\bibitem[Eli93]{Eli93}
+S.~Eliahou,
+\emph{The $3x+1$ problem: new lower bounds on nontrivial cycle lengths},
+Discrete Math.\ \textbf{118} (1993), 45--56.
 
 \bibitem[Fel18]{Fel18}
 B.~Felgenhauer,

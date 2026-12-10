@@ -1,4 +1,4 @@
-# Provenance of the 2^32 verification
+# Provenance of the CollatzBig verifications
 
 ## Clean rebuild of 2026-11-27
 
@@ -110,7 +110,12 @@ every chunk module from source on GitHub-hosted runners, with nothing prebuilt:
 Later runs reuse the compiled chunks of a shard from the Actions cache while the toolchain, the
 definitions and the shard's chunk sources are unchanged, and repeat only the assembly and audits.
 
-## Verification up to 2^40: generated, not yet compiled (2026-12-09)
+## Verification up to 2^40 (2026-12-09 to 2026-12-11)
+
+This verification is not part of CI (`big.yml` covers the range up to `434·2^24`); it was compiled
+once, as recorded here.
+
+### Generation (2026-12-09)
 
 `CollatzBig/B40/R0000`-`R1294` (residues, `resExt8 26 6 1 256 125`, 662 683 declarations) and
 `Y000`-`Y003` (`cycCheck3 1099511627776` for `b < 10781274`, 216 declarations), with the assembly
@@ -127,11 +132,115 @@ python3 scripts/gen_big40.py 26 6 1 256 125 decls.txt .
   blocks per number (fuel 125), model cost 544.6 CPU-hours, largest declaration 5.2 s.
 - Chunk sources (`CollatzBig/B40/*.lean` in queue order): sha256
   `0ab308922b597391938b9773d6c63d1e454739f862dbf0b1e8cddd207697ffdd`.
-- Checked so far (desktop, one thread each): `R0647` (512 declarations) 1378 s, 4.5 GB
+- Before the run (desktop, one thread each): `R0647` (512 declarations) 1378 s, 4.5 GB
   (model 1519 s); `R1294` (155 declarations, residues up to 2^26) 448 s, 3.7 GB (model 460 s);
-  `Y003` (1.18 million values of b) 61 s, 1.0 GB. The final theorems of `Big40.lean` elaborate and
-  pass the kernel against stand-ins for `resAll`, `cycAll` and the 2^32 base; the full path
+  `Y003` (1.18 million values of b) 61 s, 1.0 GB. The final theorems of `Big40.lean` elaborated and
+  passed the kernel against stand-ins for `resAll`, `cycAll` and the 2^32 base; the full path
   (chunks, assembly, `#guard_msgs` audit) was run on a small range (`--base toy`, n < 2^20).
+
+### Compilation on rented servers (2026-12-10/11)
+
+All 7311 chunk modules (the 1299 `B40` modules `R0000`-`R1294`, `Y000`-`Y003`; the 6000 `Res` and
+8 `Cyc` chunks of the 2^32 base; `Cst0`-`Cst3`) were compiled with `lean -o` from `git archive` of
+commit `37c889398b46db92295bbc856d65244cc4d1c39f` (no build products reused), toolchain
+`leanprover/lean4:v4.36.0`, one module per process (`LEAN_NUM_THREADS=1`, `MALLOC_ARENA_MAX=2`), on
+four rented CPU servers (Akash Network leases; setup `scripts/big40_setup.sh`, deployment as in
+`scripts/akash/`). Each server was benchmarked (single-thread and all-core speed, network) before
+use. The chunk sources and the definitions they import are unchanged from that commit to
+`8b0d9f5`.
+
+| Server | CPU | Modules | of which `B40` | CPU time |
+| --- | --- | --- | --- | --- |
+| rented server 1 | Intel Xeon Gold 6140 | 2023 | 411 | 532.2 h |
+| rented server 2 | AMD EPYC 7742 | 2670 | 431 | 399.5 h |
+| rented server 3 | AMD EPYC 7702 | 646 | 170 | 230.2 h |
+| rented server 4 | AMD EPYC 7713P | 1972 | 287 | 219.1 h |
+| **total** | | **7311** | **1299** | **1380.9 h** |
+
+- Wall clock: about 12:00 on 2026-12-10 to 00:11 on 2026-12-11 (JST), about 12.5 hours; 7311 OK,
+  0 failures. 168 jobs were requeued after infrastructure errors (132 lost ssh connections, 36 on
+  a worker that was killed or whose build tree was missing) and then compiled successfully. A
+  first start of the queue, before the project was set up on the servers, failed every job
+  immediately and was discarded.
+- `B40` modules: 1310.3 CPU-hours (mean 3631 s; a full residue module of 512 declarations
+  2219-4999 s; `Y000`-`Y003` 90-475 s), peak memory at most 2.2 GB; about 2.4 times the model of
+  `scripts/plan40.c`, which was fitted on a desktop CPU. `Res` chunks: 70.6 CPU-hours, peak at most
+  4.7 GB.
+- Cost: US$9.39 for the four leases.
+- Chunk sources (`CollatzBig/B40/*.lean` in queue order): sha256
+  `0ab308922b597391938b9773d6c63d1e454739f862dbf0b1e8cddd207697ffdd` (unchanged since generation).
+- `B40` build products (`CollatzBig/B40/*.olean` in queue order, concatenated): sha256
+  `c483e76d99d57d433de202fda0df6b4e2164a10c788afe1c5702985108a6eb48`.
+- Base build products (`Res*.olean`, `Cyc[0-9]*.olean`, concatenated in `ls` order): sha256
+  `adaab1617bd8384f15b92c3d2bd48573dbb5a38f6daed6176b3f12ca09fc9731`, byte-identical to the
+  2026-11-27 rebuild above. `Cst0`-`Cst3` oleans: sha256
+  `b868a7e28f7634f61525e87da8451fef35adb59d8c75d64bffde07625eee611a`.
+
+### Assembly, audit and replay (local, 2026-12-11)
+
+The oleans were copied back into a worktree of `main` at `8b0d9f5` (`lake build Collatz`); no
+chunk was recompiled locally. `scripts/assemble_big.sh` compiled `All`, `Bridge`, `CoeffStop` and
+`Audit` (22 s in all, 7.7 GB), and `scripts/big40_build.sh Big40 B40` (which skipped the 1299
+compiled chunks) compiled:
+
+| Module | Time | Memory |
+| --- | --- | --- |
+| `CollatzBig.Big40` | 7.2 s | 9.0 GB |
+| `CollatzBig.Big40Audit` | 4.8 s | 8.7 GB |
+| `CollatzBig.Cycle40` | 4.9 s | 8.8 GB |
+| `CollatzBig.Cycle40Audit` | 5.4 s | 8.7 GB |
+| `CollatzBig.Cycle40TwoAdic` | 5.3 s | 8.8 GB |
+| `CollatzBig.Cycle40TwoAdicAudit` | 5.5 s | 8.7 GB |
+
+`Audit.lean`, `Big40Audit.lean`, `Cycle40Audit.lean` and `Cycle40TwoAdicAudit.lean` passed, and
+`#print axioms` lists only `propext`, `Classical.choice` and `Quot.sound` for all 29 theorems of
+`CollatzBig.Big40` (`base_descends`, `base_bounded`, `descends_below`, `bounded_below`,
+`reachesOne_below`, `odds_card_ge`, `evens_card_ge`, `cycle_length_ge`, `kstepT_period_ge`,
+`natCast_periodic_ge`, `stops_at_coeff_stop`, `stopsBy_iff_goodSet`), `CollatzBig.Cycle40`
+(`no_circuit`, `reachesOne_of_circuit`, `reachesOne_of_blocks_le_6`, `_11`, `_68`, `_116`,
+`_1967`, `_5785`, `_9603`, `_13421`) and `CollatzBig.Cycle40TwoAdic`
+(`reachesOne_of_blocks_le_7`, `_12`, `_117`, `_1968`, `_5786`, `_9604`, `_13422`). Among them:
+
+```lean
+theorem CollatzBig.Big40.descends_below : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n
+theorem CollatzBig.Big40.reachesOne_below : ∀ n, 1 ≤ n → n < 1099511627776 → ReachesOne n
+theorem CollatzBig.Big40.bounded_below : ∀ n, 2 ≤ n → n < 1099511627776 →
+    ∃ i, 1 ≤ i ∧ i ≤ 1000 ∧ kstepT^[i] n < n
+theorem CollatzBig.Big40.odds_card_ge (hc : IsCycle n p) (hnr : ¬ ReachesOne n) :
+    10781274 ≤ (odds n p).card
+theorem CollatzBig.Big40.evens_card_ge (hc : IsCycle n p) (hnr : ¬ ReachesOne n) :
+    17087915 ≤ (evens n p).card
+theorem CollatzBig.Big40.cycle_length_ge (hc : IsCycle n p) (hnr : ¬ ReachesOne n) : 27869189 ≤ p
+theorem CollatzBig.Big40.kstepT_period_ge (hn : 1 ≤ n) (hp : 1 ≤ p) (h : kstepT^[p] n = n)
+    (hnr : ¬ ReachesOne n) : 17087915 ≤ p
+theorem CollatzBig.Big40.stopsBy_iff_goodSet (hk : k < 17087915) (hn : 2 ≤ n) :
+    (∃ j ∈ Icc 1 k, kstepT^[j] n < n) ↔ n % 2 ^ k ∈ goodSet k
+theorem CollatzBig.Cycle40.no_circuit (hc : IsCircuit n k l) (hk : k < 3149971404836) :
+    n = 1 ∧ k = 1 ∧ l = 1
+theorem CollatzBig.Cycle40.reachesOne_of_blocks_le_68 (hn : 1 ≤ n) (hK : 1 ≤ K)
+    (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 68) (hk : oddCount K n < 6586818670) :
+    ReachesOne n
+theorem CollatzBig.Cycle40TwoAdic.reachesOne_of_blocks_le_117 (hn : 1 ≤ n) (hK : 1 ≤ K)
+    (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 117) (hk : oddCount K n < 6586818670) :
+    ReachesOne n
+```
+
+The remaining bounds of `Cycle40` are `(m, k) = (6, 137528045312)`, `(11, 72057431991)`,
+`(116, 6586818670)`, `(1967, 397573379)`, `(5785, 171928773)`, `(9603, 118212940)`,
+`(13421, 64497107)`, and of `Cycle40TwoAdic` `(7, 137528045312)`, `(12, 72057431991)`,
+`(1968, 397573379)`, `(5786, 171928773)`, `(9604, 118212940)`, `(13422, 64497107)` (no nontrivial
+cycle with at most `m` odd blocks and fewer than `k` odd steps). The statements of
+`Collatz.Cycle40.*` and `Collatz.Cycle40TwoAdic.*`, with the hypothesis `h40` in place of
+`descends_below`, are pinned in `CollatzTest/Statements.lean`.
+
+- `lake env leanchecker` on `CollatzBig.Big40`, `CollatzBig.Cycle40` and
+  `CollatzBig.Cycle40TwoAdic`: all three exit 0 (about 10 s and 8.4 GB each). This replays the
+  declarations of these modules; the 1299 `B40` chunk theorems and the 2^32 base are imported from
+  their oleans, i.e. they rest on the `lean -o` runs on the rented servers (no `--fresh` replay).
+- Assembly build products: sha256 `6f3b1cead6456e2fe5297252459d7fbfaa5938ebb8021f79aea5b366f271711d`
+  (`Big40.olean`), `c33ae6bfee3d14bfa06d6cfbfa7f8bad24fe66f8548f72c86a6fe49d3825180a`
+  (`Cycle40.olean`), `80c9250a33ab335b1837b60d70e5675a8dc0ac96f31ad93db7855c9711b7cc30`
+  (`Cycle40TwoAdic.olean`).
 
 ## Replay of library modules with `leanchecker` and `alcheck` (2026-12-10)
 
@@ -157,3 +266,17 @@ Imported modules are trusted as loaded from the oleans (no `--fresh` replay); fo
 constants `alcheck` uses the axiom lists stored by their defining modules. The `--lib` variant is
 a small local patch of `scripts/ALCheck.lean` and is not committed. Tool hashes: `leanchecker`
 `2b2ff088…`, `alcheck` `b91db91d…`, the variant `c0ffd2f7…`.
+
+Later on 2026-12-10 the modules added that day were replayed in the same way, from the oleans of
+`lake build`: `Collatz.KLDefs`, `KrasikovKL`, `KrasikovKL14` with its certificate pieces
+`KL14.P00`-`P08` and `KL14.Table`, `ThirdParty.EvanOman.TwoLogBound`, `CircuitFull`,
+`MCycleTwoAdic`, `Cycle40TwoAdic`, `CollatzTest.Statements`, and, after the `kl-target` merge
+(`4cc9a83`), `KrasikovKL14` again and `KrasikovKLTarget`. The v4.36.0 `leanchecker` accepted every
+module; `leanchecker --fresh Collatz.CircuitFull` re-checked its whole import closure, including
+Lean core and Mathlib (24 min, 9.4 GB). `alcheck` replayed each module's constants and recounted
+the axioms; every module passed except `Collatz.KLDefs`, a module-system file whose compiler
+auxiliary `klAll_spec._f` is exported as an axiom, which `alcheck`'s module-form rule rejects (a
+limitation of the tool; `leanchecker` accepts `KLDefs`). Only `propext`, `Classical.choice` and
+`Quot.sound` occur; the `KL14` certificate pieces use only `propext` and `Quot.sound`. The level-15
+library `CollatzKL` was not checked in that run. Imported modules are trusted as loaded from their
+oleans, except in the `--fresh` run.

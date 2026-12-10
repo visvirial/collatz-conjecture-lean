@@ -40,6 +40,8 @@ name: Krasikov-Lagarias certificate (high level)
 # row of level 16 and 2.1 GB per process; table 0.9 GB of oleans at 9/10, 21-bit weights): expect
 # about 15 job-hours of checks, e.g. jobs=24 of about 40 minutes each, and a generate job of about
 # 15 minutes (power iteration 5 minutes and 7 GB; 27 table modules of 1.6 GB each).
+# Measured: level 18, 903/1000, jobs=24 (run 48551160272): generate 17 minutes; check jobs 35-45
+# minutes; assemble 5 minutes; 1 h 52 min wall clock, 17.1 runner-hours in all.
 
 on:
   workflow_dispatch:

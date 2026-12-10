@@ -69,7 +69,7 @@ jobs:
       - name: Select the chunks of this shard
         id: key
         run: |
-          ls CollatzBig | grep -E '^(Res|Cyc|Cst|Ext[0-9]|ExtCyc)[0-9A-Za-z]*\.lean$' | sort \
+          ls CollatzBig | grep -E '^(Res|Cyc|Cst|Ext|ExtCyc)[0-9]+\.lean$' | sort \
             | awk -v n="$SHARDS" -v s="${{ matrix.shard }}" 'NR % n == s' > mine.txt
           echo "$(wc -l < mine.txt) chunks"
           h=$(cat lean-toolchain Collatz/Defs.lean Collatz/ExtDefs.lean Collatz/CoeffStopDefs.lean \
@@ -129,7 +129,7 @@ jobs:
           path: .lake/build/lib/lean/CollatzBig
       - name: Check that every chunk was compiled
         run: |
-          n_src=$(ls CollatzBig | grep -cE '^(Res|Cyc|Cst|Ext[0-9]|ExtCyc)[0-9A-Za-z]*\.lean$')
+          n_src=$(ls CollatzBig | grep -cE '^(Res|Cyc|Cst|Ext|ExtCyc)[0-9]+\.lean$')
           n_obj=$(ls .lake/build/lib/lean/CollatzBig/*.olean | wc -l)
           echo "sources $n_src, oleans $n_obj"
           test "$n_src" -eq "$n_obj"
