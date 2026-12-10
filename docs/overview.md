@@ -9,7 +9,7 @@ Collatz (3x+1) problem. It contains (i) kernel-checked verifications that every
 `2 ≤ n < 7 281 311 744` drops below itself, and the resulting lower bound `492 531` on the length
 of a nontrivial cycle; (ii) Baker-free, bounded forms of Steiner's theorem on 1-cycles (no
 nontrivial circuit with fewer than `10^490` odd steps, with no verification hypothesis) and of Simons–de Weger's theorem on
-`m`-cycles (up to `m = 469`); (iii) the density theorems of Terras, Everett and Korec, the exact
+`m`-cycles (up to `m = 470`); (iii) the density theorems of Terras, Everett and Korec, the exact
 distribution of stopping times and Lagarias' exponential tail bound, and Terras' coefficient
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method, exponent `0.8531`) and for the length of convergent trajectories
@@ -194,6 +194,33 @@ lattice points, which gives (`CollatzBig.MCycle`):
 
 Simons and de Weger [2005] excluded all cycles with `m ≤ 68` using Baker's theorem. For `m ≥ 2`
 there is no closed form for `n`, so the integrality step of 4.2 does not transfer.
+
+**The 2-adic size of the block starts** (`Collatz.MCycleTwoAdic`). Let `s_j` be the block starts
+(odd elements preceded by an even one) and `e_j` the even element after each odd run. The product
+identity is exactly `2^K / 3^k = ∏_j (1 + 1/s_j) / (1 + 1/e_j)`, so only the block starts need a
+lower bound, not the minimum of the cycle. For odd `y`, `2 (T y + 1) = 3 (y + 1)`; multiplying over
+all odd steps and cancelling the factors of consecutive odd elements around the cycle gives
+`2^k ∏ (e_j + 1) = 3^k ∏ (s_j + 1)`, hence `2^k ∣ P = ∏ (s_j + 1)` (for `m = 1` this is
+`n ≡ -1 mod 2^k` of 4.2). With `s_j ≥ N`, induction on the blocks gives
+`N^(m-1) P ≤ (N + 1)^(m-1) (∏ s_j + N^(m-1))` (the product `∏ (1 + 1/s_j)` is largest when `m - 1`
+of the `s_j` equal `N`), and with `P ≥ 2^k`:
+
+    N^(m-1) 2^K (2^k - (N + 1)^(m-1)) ≤ (N + 1)^(m-1) 3^k 2^k      (mcycle_size_two_adic).
+
+Once `2^k` is well above `(N + 1)^(m-1) M` (a lower bound on `k` from the plain argument with a
+coarser pair), the Farey condition becomes `(1 + 1/N)^(m-1) < 1 + 1/M`: one block is free. Nothing
+more follows from the 2-adic information: a block of length `L` only forces `s_j ≥ 2^L - 1`, and
+`m - 1` blocks of length about `log₂ N` starting near `N` still cost about `1/N` each; refining with
+the exact factor `1 + (1 - (2/3)^L)/s_j` (with `s_j + 1 = 2^L u`, `u` odd) lowers the worst cost
+per block by 14% for `N = 1024` but only by `4 · 10^-4` for `N = 7.28 · 10^9` and `7 · 10^-5` for
+`N = 2^40` (not used).
+Without a verified range nothing is gained for `m ≥ 2`. Each row of the tables extends by one block:
+
+| verified range | `m ≤` (was) | no nontrivial cycle with fewer odd steps than |
+| --- | --- | --- |
+| `n < 1024` (`Collatz` target) | 2 (1), 4 (3), 6 (5), 8 (7) | 1 636, 306, 253, 200 |
+| `n < 7 281 311 744` (`CollatzBig.MCycleTwoAdic`) | 14, 39, 64, 89, 470 | 397 573 379, 171 928 773, 118 212 940, 64 497 107, 10 781 274 |
+| `n < 2^40` (`Collatz.Cycle40TwoAdic`, hypothesis form) | 7, 12, 117, 1968, 5786, 9604, 13422 | 137 528 045 312, 72 057 431 991, 6 586 818 670, 397 573 379, 171 928 773, 118 212 940, 64 497 107 |
 
 ### 4.4 Integer periodic points
 

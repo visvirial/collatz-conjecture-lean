@@ -38,7 +38,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Every `2 ≤ n < 7281311744` (`= 434·2^24`) drops below itself, hence reaches 1 | `CollatzBig.Ext.descends_below` | (verification) |
 | A nontrivial cycle has length `≥ 492531` (`≥ 301994` in the accelerated convention) | `CollatzBig.Ext.cycle_length_ge` | cf. Eliahou 1993 |
 | No nontrivial circuit (1-cycle) with fewer than `10^490` odd steps, without Baker and without any verification hypothesis | `Collatz.no_circuit_lt_ten_pow_490` | Steiner 1978 (bounded form) |
-| No nontrivial cycle with `≤ 68` odd blocks and fewer than `64497107` odd steps (up to 469 blocks with smaller bounds) | `CollatzBig.MCycle.reachesOne_of_blocks_le_68` | Simons–de Weger 2005 (bounded form) |
+| No nontrivial cycle with `≤ 68` odd blocks and fewer than `64497107` odd steps (up to 470 blocks with smaller bounds) | `CollatzBig.MCycle.reachesOne_of_blocks_le_68`, `CollatzBig.MCycleTwoAdic.reachesOne_of_blocks_le_89` | Simons–de Weger 2005 (bounded form) |
 | Conjecture ⟺ descent in 64 of the 1024 classes mod `2^10` | `conjecture_iff_survivors_descend` | cf. Terras 1976 (classes mod `2^k`) |
 | Almost every `n` drops below itself (density 0 of exceptions) | `almost_all_descend`, `density_not_descends` | Terras 1976, Everett 1977 |
 | Exact density of stopping time `≤ k`, exponential tail `≈ 2^(-0.05k)` | `density_stopsBy`, `density_tail_le` | Terras 1976, Lagarias 1985 (Thm D) |
@@ -91,7 +91,8 @@ lake test       # CollatzTest: axiom audit of every Collatz.* declaration, and t
 
 The large verifications (`CollatzBig/`) are not a Lake target, because `lake build` would recompile
 every chunk (about 4.5 GB of memory and 40 s each). They are compiled with `lean -o` and assembled
-by scripts; `CollatzBig/Audit.lean`, `ExtAudit.lean`, `CircuitAudit.lean` and `MCycleAudit.lean` check their axioms with
+by scripts; `CollatzBig/Audit.lean`, `ExtAudit.lean`, `CircuitAudit.lean`, `MCycleAudit.lean` and
+`MCycleTwoAdicAudit.lean` check their axioms with
 `#guard_msgs`. See [Large verification](#large-verification-collatzbig).
 
 ## Results in detail
@@ -169,6 +170,24 @@ theorem CollatzBig.MCycle.reachesOne_of_blocks_le_68 (hn : 1 ≤ n) (hK : 1 ≤ 
 
 (Simons and de Weger excluded all `m ≤ 68` with Baker's theorem; for `m = 1` the integrality of
 the circuit equation gives the larger bound above, which does not carry over to `m ≥ 2`.)
+
+The 2-adic fact behind the unconditional circuit bound also helps for `m ≥ 2`, but only by one
+block (`Collatz/MCycleTwoAdic.lean`). Write `s_j` for the block starts and `e_j` for the even
+element after each odd run; then `2^K / 3^k = ∏ (1 + 1/s_j) / (1 + 1/e_j)` (so only the block starts
+need to be large, not the minimum of the cycle), and since `2 (T y + 1) = 3 (y + 1)` for odd `y`,
+`2^k ∏ (e_j + 1) = 3^k ∏ (s_j + 1)`, hence `2^k ∣ ∏ (s_j + 1)`. With all `s_j ≥ N` the product
+`∏ (1 + 1/s_j)` is largest when `m - 1` of them equal `N`, which gives
+`N^(m-1) 2^K (2^k - (N + 1)^(m-1)) ≤ (N + 1)^(m-1) 3^k 2^k` (`mcycle_size_two_adic`): for large `k`,
+`(1 + 1/N)^m` becomes `(1 + 1/N)^(m-1)`. A block of length 1 can still start near `N`, so nothing
+more is gained, and without a verified range nothing at all for `m ≥ 2`. Every row of the tables
+extends by one block (`CollatzBig/MCycleTwoAdic.lean`, `Collatz/Cycle40TwoAdic.lean`,
+`CollatzBig/Cycle40TwoAdic.lean`):
+
+| verified range | odd blocks `m ≤` (was) → no nontrivial cycle with odd steps `<` |
+| --- | --- |
+| `n < 1024` (`Collatz` target) | `2` (`1`) → 1636; `4` (`3`) → 306; `6` (`5`) → 253; `8` (`7`) → 200 |
+| `n < 7281311744` | `14` (`13`) → 397573379; `39` (`38`) → 171928773; `64` (`63`) → 118212940; `89` (`88`) → 64497107; `470` (`469`) → 10781274 |
+| `n < 2^40` | `7` (`6`) → 137528045312; `12` (`11`) → 72057431991; `117` (`116`) → 6586818670; `1968` (`1967`) → 397573379; `5786`, `9604`, `13422` (`5785`, `9603`, `13421`) → 171928773, 118212940, 64497107 |
 
 ### Density and stopping times
 
@@ -465,7 +484,9 @@ theorem conjecture_iff_three_mul_Q : Conjecture ↔ ∀ n : ℕ, 1 ≤ n → ∃
 | `CollatzBig.Big40` (prepared, not yet compiled) | `n < 2^40` | 1299 modules (`B40/R*`, `B40/Y*`), 662899 declarations | `descends_below`, `cycle_length_ge` (27869189), `stopsBy_iff_goodSet` (level `< 17087915`) |
 | `CollatzBig.Circuit` | — | `CircuitCert` | `no_circuit` |
 | `CollatzBig.MCycle` | — | `MCycleCert` | `reachesOne_of_blocks_le_13` … `_469` |
+| `CollatzBig.MCycleTwoAdic` | — | — (certificates in `Collatz/Log23Chain.lean`) | `reachesOne_of_blocks_le_14` … `_470` |
 | `CollatzBig.Cycle40` (prepared, compiled after `Big40`) | from `n < 2^40` | — (certificates in `Collatz/Log23Chain.lean`) | `no_circuit` (`k < 3149971404836`), `reachesOne_of_blocks_le_6` … `_13421` |
+| `CollatzBig.Cycle40TwoAdic` (prepared, compiled after `Big40`) | from `n < 2^40` | — | `reachesOne_of_blocks_le_7` … `_13422` |
 
 Chunk theorems are `kallFrom (resCheck 24 256 1000) lo len = true` and similar, proved by
 `decide +kernel` (the kernel has GMP-accelerated `Nat`). Chunk modules import only the Mathlib-free
@@ -481,7 +502,7 @@ lake build Collatz
 scripts/distributed/run.sh WORKDIR local:16 otherhost:16      # compile all 10267 chunks with lean -o
 scripts/distributed/watch.sh WORKDIR                          # completion, failures, dead workers, stalls
 scripts/assemble_big.sh                                       # All, Bridge, CoeffStop, Audit
-scripts/assemble_ext.sh                                       # Ext, Circuit, MCycle and their audits
+scripts/assemble_ext.sh                                       # Ext, Circuit, MCycle(TwoAdic), audits
 ```
 
 Remote hosts need a copy of the project with `lake build Collatz.Defs Collatz.ExtDefs Collatz.CoeffStopDefs`.
@@ -499,7 +520,7 @@ gcc -O2 -fopenmp -o plan40 scripts/plan40.c
 python3 scripts/gen_big40.py 26 6 1 256 125 decls.txt .          # byte-identical CollatzBig/B40, Big40
 QUEUE=CollatzBig/B40/queue.txt scripts/distributed/run.sh WORKDIR local:8 otherhost:16
 scripts/assemble_big.sh                                          # the base range
-scripts/big40_build.sh Big40 B40                                 # Big40, Cycle40 and their axiom audits
+scripts/big40_build.sh Big40 B40                                 # Big40, Cycle40(TwoAdic), axiom audits
 ```
 
 On GitHub Actions this is `.github/workflows/big40.yml` (resumable, split over several dispatches);
@@ -516,8 +537,8 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Basic.lean`, `Descent.lean`, `Residue.lean`, `Verify.lean`, `Main.lean` | Definitions, reduction to descent, residue certificates, `n < 1024` |
 | `Collatz/Defs.lean`, `Kernel.lean`, `ExtDefs.lean`, `ExtKernel.lean`, `CoeffStopDefs.lean` | Mathlib-free kernel checkers and their soundness |
 | `Collatz/Big40Defs.lean`, `Big40Cert.lean`, `Big40Chunk.lean`, `Big40Kernel.lean` | Checkers, convergent certificates, chunk commands and soundness for `n < 2^40` |
-| `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
-| `Collatz/PowRatio.lean`, `Log23Chain.lean`, `Cycle40.lean`, `Log23Conv.lean`, `CircuitTwoAdic.lean` | Bounds on `2^x/3^y` without large numerals (`scripts/log23_chain.py`, `scripts/log23_conv.py`); circuits and `m`-cycles from `n < 2^40`; circuits with `k < 10^490`, unconditionally |
+| `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean`, `MCycleTwoAdic.lean` | Cycle constraints |
+| `Collatz/PowRatio.lean`, `Log23Chain.lean`, `Cycle40.lean`, `Log23Conv.lean`, `CircuitTwoAdic.lean`, `Cycle40TwoAdic.lean` | Bounds on `2^x/3^y` without large numerals (`scripts/log23_chain.py`, `scripts/log23_conv.py`); circuits and `m`-cycles from `n < 2^40`; circuits with `k < 10^490`, unconditionally; `m`-cycles, 2-adic form |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |

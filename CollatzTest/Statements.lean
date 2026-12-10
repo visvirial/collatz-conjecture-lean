@@ -186,6 +186,33 @@ example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
     (hk : oddCount K n < 64497107) : ReachesOne n :=
   Cycle40.reachesOne_of_blocks_le_13421 h40 hn hK hper hm hk
 
+/-! `m`-cycles, 2-adic form (`Collatz.MCycleTwoAdic`, `Collatz.Cycle40TwoAdic`): the block starts
+`s_j` satisfy `2^k ∣ ∏ (s_j + 1)`, so one block drops out of the size bound. -/
+
+example {N n K e : ℕ} (hn : 1 ≤ n) (hper : kstepT^[K] n = n) (hbig : ∀ i, N ≤ kstepT^[i] n)
+    (hm : oddBlocks K n ≤ e + 1) :
+    N ^ e * 2 ^ K * 2 ^ oddCount K n
+      ≤ (N + 1) ^ e * (3 ^ oddCount K n * 2 ^ oddCount K n + N ^ e * 2 ^ K) :=
+  mcycle_size_two_adic hn hper hbig hm
+example {n K : ℕ} (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 2)
+    (hk : oddCount K n < 1636) : ReachesOne n :=
+  reachesOne_of_mcycle_two hn hK hper hm hk
+example {n K : ℕ} (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 8)
+    (hk : oddCount K n < 200) : ReachesOne n :=
+  reachesOne_of_mcycle_eight hn hK hper hm hk
+example (hExt : ∀ n, 2 ≤ n → n < 7281311744 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 89)
+    (hk : oddCount K n < 64497107) : ReachesOne n :=
+  ExtTwoAdic.reachesOne_of_blocks_le_89 hExt hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 7)
+    (hk : oddCount K n < 137528045312) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_7 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 13422)
+    (hk : oddCount K n < 64497107) : ReachesOne n :=
+  Cycle40TwoAdic.reachesOne_of_blocks_le_13422 h40 hn hK hper hm hk
+
 /-! J. H. Conway 1972: the generalized Collatz problem is undecidable (`Collatz.Conway`). -/
 
 example : ∃ g : Conway.GenCollatz, (∀ i, g.b i = 0) ∧
