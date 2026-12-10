@@ -49,6 +49,8 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | Krasikov–Lagarias 2003 (method at their `k = 12`; their Table 2 stops at `k = 11`, 0.8418) |
 | At least `κ N^0.8724` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_kl14` | Krasikov–Lagarias 2003 (difference inequalities at their `k = 14`) |
 | … `κ N^0.8812` (separate library `CollatzKL`, not built by default) | `card_reachesOne_ge_rpow_kl15` | Krasikov–Lagarias 2003 (their `k = 15`) |
+| For every `t > 0` with `3 ∤ t`: at least `κ_t N^0.8724` integers `≤ N` have an orbit through `t` (`N ≥ N_t`; under `step` and under the accelerated map `kstepT`) | `card_reaches_ge_rpow_kl14`, `card_reachesT_ge_rpow_kl14` | Krasikov–Lagarias 2003; Mazur 2026 (any target `t`, `3 ∤ t`) |
+| … `κ_t N^0.8812` (library `CollatzKL`) | `card_reaches_ge_rpow_kl15`, `card_reachesT_ge_rpow_kl15` | as above |
 | Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
@@ -282,12 +284,22 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   `native_decide`; here everything is checked by `decide +kernel`.
   `scripts/krasikov_kl.py` finds the weights by power iteration, checks every row exactly and writes
   the modules.
+- `Collatz/KrasikovKLTarget.lean`: the same certificates for an arbitrary target `t > 0` with
+  `3 ∤ t` (`card_reaches_ge_kl` for `step`, `card_reachesT_ge_kl` for the accelerated map
+  `kstepT`, the map of Krasikov–Lagarias and Mazur). The induction starts from a node `2^s t` that
+  is `≡ 2 (mod 3)`, not periodic, and `≡ 5` modulo `3^k`, so that it has the (positive) weight of
+  `5`; the last condition uses that `4` has order `3^(k-1)` modulo `3^k`. If `t` lies on a cycle
+  (`{1, 2, 4}` or any other), its orbit is bounded by some `B` and `2^B t` is not periodic, so no
+  cycle has to be excluded. A `step`-orbit through a node `≡ 2 (mod 3)` is also a `kstepT`-orbit
+  through it.
 - `Collatz/KrasikovKL14.lean`: level 14 (1594323 rows, `Collatz/KL14/`, 243 pieces in 9 modules,
   about 2–5 minutes and 1.1 GB each, about 30 CPU-minutes in all), exponent `2181/2500 = 0.8724`
-  (`card_reachesOne_ge_rpow_kl14`); the optimum of the level is about `0.87245`.
+  (`card_reachesOne_ge_rpow_kl14`; for an arbitrary target `t`, `3 ∤ t`:
+  `card_reaches_ge_rpow_kl14`, `card_reachesT_ge_rpow_kl14`); the optimum of the level is about `0.87245`.
 - `CollatzKL/KrasikovKL15.lean` (separate Lake library `CollatzKL`, not a default target:
   `lake build CollatzKL`): level 15 (4782969 rows, 729 pieces in 9 modules), exponent
-  `2203/2500 = 0.8812` (`card_reachesOne_ge_rpow_kl15`); the optimum of the level is about `0.88125`.
+  `2203/2500 = 0.8812` (`card_reachesOne_ge_rpow_kl15`; any target: `card_reaches_ge_rpow_kl15`,
+  `card_reachesT_ge_rpow_kl15`); the optimum of the level is about `0.88125`.
   The weight table (38 MB of source) takes about 2 minutes and 1.7 GB; each of the 9 check modules
   (81 pieces, 531441 rows) about 6.5 minutes and 1.2 GB, about 1 CPU-hour in all.
   The unrefereed repository `msharpe248/collatz` states `0.8676` at `k = 14` as kernel-checked;
@@ -573,7 +585,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean`, `MCycleTwoAdic.lean` | Cycle constraints |
 | `Collatz/PowRatio.lean`, `Log23Chain.lean`, `Cycle40.lean`, `Log23Conv.lean`, `CircuitTwoAdic.lean`, `Cycle40TwoAdic.lean` | Bounds on `2^x/3^y` without large numerals (`scripts/log23_chain.py`, `scripts/log23_conv.py`); circuits and `m`-cycles from `n < 2^40`; circuits with `k < 10^490`, unconditionally; `m`-cycles, 2-adic form |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
-| `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `KLDefs.lean`, `KrasikovKL.lean`, `KrasikovKL14.lean`, `KL14/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
+| `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `KLDefs.lean`, `KrasikovKL.lean`, `KrasikovKLTarget.lean`, `KrasikovKL14.lean`, `KL14/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |
 | `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean`, `ConjugacyOrder.lean` | The 2-adic map |
 | `Collatz/RozierTerracolParadox.lean`, `TaoSyracuseValuation.lean`, `MonksArithProg.lean`, `ApplegateLagariasSemigroup.lean`, `OptimalCycleMin.lean` | Results from recent papers |

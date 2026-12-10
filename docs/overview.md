@@ -304,7 +304,17 @@ even steps, so `p ≥ 301 994` (`CollatzBig.Ext.kstepT_period_ge`).
   modules). Level 14 (1594323 rows, 243 pieces in 9 modules, about 30 CPU-minutes) gives
   `2181/2500 = 0.8724` (`card_reachesOne_ge_rpow_kl14`, the optimum of the level is about
   `0.87245`); level 15 (4782969 rows, the separate library `CollatzKL`) gives `2203/2500 = 0.8812`
-  (`card_reachesOne_ge_rpow_kl15`, optimum about `0.88125`).  The level-15 check modules take about 6.5 minutes and 1.2 GB each (about 1 CPU-hour in all; about 0.7 ms per row). The estimated optima of
+  (`card_reachesOne_ge_rpow_kl15`, optimum about `0.88125`). The same certificates give the bound
+  for every target `t > 0` with `3 ∤ t`, as stated by Mazur (2026): `κ_t N^γ ≤ #{n ≤ N | the orbit
+  of n passes through t}` for `N ≥ N_t` (`Collatz/KrasikovKLTarget.lean`; `card_reaches_ge_rpow_kl14`
+  and `_kl15` for `step`, `card_reachesT_ge_rpow_kl14` and `_kl15` for the accelerated map `kstepT`,
+  which is Mazur's `T`). The induction is started at a node `a = 2^s t` with `a ≡ 2 (mod 3)`, `a`
+  not periodic and `a ≡ 5 (mod 3^k)` (so `a` has the weight of `5`, the only weight known to be
+  positive; such `s` exists because `4` has order `3^(k-1)` mod `3^k`). Cycles need no
+  exclusion: if `t` is not periodic neither is any `2^m t`, and if `t` is periodic (the cycle
+  `{1, 2, 4}` or a hypothetical other cycle) its orbit is bounded by some `B`, while a periodic
+  point above `t` would lie on the orbit of `t`, so `2^B t` is not periodic. Only `pred(a) ⊆
+  pred(t)` is used, and a `step`-orbit through `a ≡ 2 (mod 3)` is also a `kstepT`-orbit through it.  The level-15 check modules take about 6.5 minutes and 1.2 GB each (about 1 CPU-hour in all; about 0.7 ms per row). The estimated optima of
   the next levels are about `0.8893` (16), `0.8966` (17) and `0.903` (18); the kernel cost grows by
   a factor of about 3 per level (measured about 0.7–0.8 ms per row; extrapolated about 3 CPU-hours for level 16 and 30 CPU-hours for level 18, in modules of the same size).
 - **Long trajectories** [Applegate–Lagarias 2003]. A potential `h` on the residues mod 243 with
