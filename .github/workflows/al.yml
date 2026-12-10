@@ -238,7 +238,7 @@ jobs:
   generate:
     needs: [tree, costs]
     if: >-
-      always() && needs.tree.result == 'success' &&
+      !cancelled() && needs.tree.result == 'success' &&
       (needs.costs.result == 'success' || needs.costs.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -321,7 +321,7 @@ jobs:
 
   chunks:
     needs: generate
-    if: always() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]'
+    if: ${{ !cancelled() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     # actions: write: scripts/al_chunk_part.sh deletes this shard's partial cache entries
@@ -510,7 +510,7 @@ jobs:
   # assembly job (also of a later run, `runs`) reads them with one download.
   marks:
     needs: [generate, chunks]
-    if: always() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]'
+    if: ${{ !cancelled() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -534,7 +534,7 @@ jobs:
   assemble1:
     needs: [generate, chunks, marks]
     if: >-
-      always() && inputs.assemble && (inputs.checker == '3' || inputs.checker == '4' || inputs.checker == '5') &&
+      !cancelled() && inputs.assemble && (inputs.checker == '3' || inputs.checker == '4' || inputs.checker == '5') &&
       needs.generate.result == 'success' &&
       (needs.chunks.result == 'success' || needs.chunks.result == 'skipped') &&
       (needs.marks.result == 'success' || needs.marks.result == 'skipped')
@@ -612,7 +612,7 @@ jobs:
   assemble:
     needs: [generate, chunks, marks, assemble1]
     if: >-
-      always() && inputs.assemble && needs.generate.result == 'success' &&
+      !cancelled() && inputs.assemble && needs.generate.result == 'success' &&
       (needs.chunks.result == 'success' || needs.chunks.result == 'skipped') &&
       (needs.marks.result == 'success' || needs.marks.result == 'skipped') &&
       (needs.assemble1.result == 'success' || needs.assemble1.result == 'skipped')

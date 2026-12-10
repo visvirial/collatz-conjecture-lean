@@ -35,8 +35,8 @@ fi
 # under memory pressure the kernel kills a lean process (the step fails, the earlier parts stay
 # cached) rather than the runner process (a lost runner loses the whole job and its log)
 echo 1000 > /proc/self/oom_score_adj || true
-( lo=; while sleep 20; do a=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
-    if [ -z "$lo" ] || [ "$a" -lt "$lo" ]; then lo=$a; echo "$lo" > out/minavail.txt; fi; done ) &
+( lo=; while :; do a=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+    if [ -z "$lo" ] || [ "$a" -lt "$lo" ]; then lo=$a; echo "$lo" > out/minavail.txt; fi; sleep 20; done ) &
 mon=$!
 O=out/ALGen/$TAG
 if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then export AL_MODCOST=$AL3_MODCOST; fi
