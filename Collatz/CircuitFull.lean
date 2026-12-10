@@ -4,7 +4,7 @@ import Collatz.ThirdParty.EvanOman.TwoLogBound
 /-!
 # Steiner's theorem: the only circuit is `1 → 2 → 1`
 
-Steiner (1977) proved with Baker's theorem that the only circuit (a `T`-cycle made of one run of
+Steiner (1978) proved with Baker's theorem that the only circuit (a `T`-cycle made of one run of
 odd steps followed by one run of even steps) is the trivial one. We prove it here without
 Baker's theorem, from three ingredients:
 
@@ -105,7 +105,7 @@ theorem IsCircuit.lt_ten_pow_mul {n k l : ℕ} (hc : IsCircuit n k l) :
     nlinarith
   exact_mod_cast this
 
-/-- **Steiner's theorem** (Steiner 1977), without Baker's theorem: the only circuit is
+/-- **Steiner's theorem** (Steiner 1978), without Baker's theorem: the only circuit is
 `1 → 2 → 1`. Uses EvanOman's effective irrationality measure for `log 3 / log 2`
 (`Collatz.ThirdParty.EvanOman.two_log_power_bound`). -/
 theorem no_circuit {n k l : ℕ} (hc : IsCircuit n k l) : n = 1 ∧ k = 1 ∧ l = 1 := by

@@ -1175,7 +1175,7 @@ theorem.
 \subsection{Statement}
 A \emph{circuit} (\lean{IsCircuit n k l}, \code{Collatz/Circuit.lean}) is a cycle of $T$ that
 consists of $k\ge1$ odd steps followed by $l\ge1$ even steps and returns to its start~$n$.
-Steiner~\cite{Ste77} proved, using Baker's theory of linear forms in logarithms, that the only
+Steiner~\cite{Ste78} proved, using Baker's theory of linear forms in logarithms, that the only
 circuit of positive integers is $1\to2\to1$. The repository proves this theorem without Baker's
 theorem (\code{Collatz/CircuitFull.lean}, in \code{lake build}, pinned in \code{CollatzTest}):
 \begin{lstlisting}
@@ -1368,7 +1368,7 @@ used to free one block in a Farey argument, but did not search for it specifical
 \subsection{Comparison with Steiner's theorem and related work}\label{sec:circuit-lit}
 We searched the literature and GitHub on 10 December 2026; we mark what we read ourselves.
 \begin{itemize}
-\item \emph{Steiner's theorem.} Steiner~\cite{Ste77} reduces a circuit to an inequality for
+\item \emph{Steiner's theorem.} Steiner~\cite{Ste78} reduces a circuit to an inequality for
   $(k+l)/k$, forces it to be a convergent of $\log_23$, bounds $k$ from above by Baker's theorem
   and checks the remaining convergents numerically (we have not seen Steiner's text; this is
   the account of~\cite[\S1.4]{SdW05} and the annotation in~\cite{Lag03}). The Baker-free half of
@@ -1828,7 +1828,7 @@ J.~Simons and B.~de~Weger,
 Acta Arith.\ \textbf{117} (2005), no.~1, 51--70; revised preprint (2010),
 \url{https://deweger.net/papers/[35a]SidW-3n+1-v1.44[2010].pdf}.
 
-\bibitem[Ste77]{Ste77}
+\bibitem[Ste78]{Ste78}
 R.~P. Steiner,
 \emph{A theorem on the Syracuse problem},
 in: Proc.\ 7th Manitoba Conf.\ on Numerical Math.\ and Computing (Winnipeg, 1977), Congr.\

@@ -209,7 +209,7 @@ theorem Collatz.no_circuit {n k l : ℕ} (hc : IsCircuit n k l) : n = 1 ∧ k = 
 theorem Collatz.reachesOne_of_isCircuit {n k l : ℕ} (hc : IsCircuit n k l) : ReachesOne n
 ```
 
-This is Steiner's theorem (Steiner 1977, who used Baker's theorem); the Baker-free analytic input
+This is Steiner's theorem (Steiner 1978, who used Baker's theorem); the Baker-free analytic input
 is EvanOman's, and `EvanOman/collatz-lean` also states the full theorem for its own formulation
 (`steiner_one_circuit_unconditional`). The two new modules compile in about 27 s and 9 s on one thread
 (peak memory 7.4 GB, mostly the Mathlib import).
