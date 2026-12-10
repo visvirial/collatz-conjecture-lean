@@ -105,9 +105,13 @@ jobs:
       - name: Install numpy and Lean
         run: |
           python -m pip install -q "numpy==$NUMPY_VERSION"
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+          curl -sSfL --retry 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan may fetch the toolchain on first use: fetch it here, with retries, and not in the
+          # parallel lean processes (run 48503860307 lost a check job to a failed download there)
+          for i in 1 2 3 4 5 6; do "$HOME/.elan/bin/lean" --version && break; sleep $((20 * i)); done
+          "$HOME/.elan/bin/lean" --version
       - name: Generate the certificate
         run: |
           case "$K$U$V$PER$NJOBS$PROCS" in *[!0-9]*) echo "inputs must be numbers"; exit 1;; esac
@@ -186,9 +190,13 @@ jobs:
           path: tbl
       - name: Install Lean
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+          curl -sSfL --retry 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan may fetch the toolchain on first use: fetch it here, with retries, and not in the
+          # parallel lean processes (run 48503860307 lost a check job to a failed download there)
+          for i in 1 2 3 4 5 6; do "$HOME/.elan/bin/lean" --version && break; sleep $((20 * i)); done
+          "$HOME/.elan/bin/lean" --version
       - name: Select this job's modules and compute the cache key
         id: key
         run: |
@@ -215,12 +223,14 @@ jobs:
         run: |
           mkdir -p done; cp -r done/. tbl/out/ 2> /dev/null || true
           before=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
-          scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part0.txt
+          rc=0; scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part0.txt || rc=$?
           after=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
           mkdir -p done/KLGen/KL$K; cp tbl/out/KLGen/KL$K/P*.olean tbl/out/KLGen/KL$K/P*.time done/KLGen/KL$K/ 2> /dev/null || true
           [ "$after" = "$before" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+          exit $rc
+      # also after a failed part: OUT holds only the oleans of successful lean processes
       - uses: actions/cache/save@v4
-        if: steps.p0.outputs.new == 'true'
+        if: ${{ !cancelled() && steps.p0.outputs.new == 'true' }}
         with:
           path: done
           key: ${{ steps.key.outputs.key }}-p1
@@ -228,12 +238,13 @@ jobs:
         id: p1
         run: |
           before=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
-          scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part1.txt
+          rc=0; scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part1.txt || rc=$?
           after=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
           cp tbl/out/KLGen/KL$K/P*.olean tbl/out/KLGen/KL$K/P*.time done/KLGen/KL$K/ 2> /dev/null || true
           [ "$after" = "$before" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+          exit $rc
       - uses: actions/cache/save@v4
-        if: steps.p1.outputs.new == 'true'
+        if: ${{ !cancelled() && steps.p1.outputs.new == 'true' }}
         with:
           path: done
           key: ${{ steps.key.outputs.key }}-p2
@@ -302,9 +313,13 @@ jobs:
           cat meta.txt
       - name: Install Lean
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+          curl -sSfL --retry 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan may fetch the toolchain on first use: fetch it here, with retries, and not in the
+          # parallel lean processes (run 48503860307 lost a check job to a failed download there)
+          for i in 1 2 3 4 5 6; do "$HOME/.elan/bin/lean" --version && break; sleep $((20 * i)); done
+          "$HOME/.elan/bin/lean" --version
       - name: Build Collatz.KrasikovKL and Collatz.KLClaims
         run: |
           lake exe cache get

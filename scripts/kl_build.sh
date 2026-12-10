@@ -13,7 +13,8 @@
 #       the piece modules named in the file LIST (P00, P01, ...; JOBS at a time) whose .olean is not
 #       in OUT yet. Each lean process is preferred by the OOM killer over the runner and writes its
 #       .olean through a temporary name, so OUT only ever holds complete oleans of successful
-#       processes; its time and peak memory go to OUT/KLGen/KL<K>/<module>.time.
+#       processes; its time and peak memory go to OUT/KLGen/KL<K>/<module>.time. A failed module
+#       does not stop the others; the command fails at the end.
 #   kl_build.sh asm GEN OUT K U V
 #       (inside `lake env`, with Collatz.KrasikovKL and Collatz.KLClaims built) the assembly
 #       KLGen/KrasikovKL<K>.lean, then a check file from a fixed template: the axiom audit of the
@@ -64,8 +65,8 @@ check)
       mv "$O/tmp/{}.time" "$O/$D/{}.time"; mv "$O/tmp/{}.olean" "$O/$D/{}.olean"
       echo "{}: $(tail -n1 "$O/$D/{}.time")"
     else
-      cat "$O/tmp/{}.log" "$O/tmp/{}.time"; echo "module {} FAILED"; exit 255
-    fi'
+      cat "$O/tmp/{}.log" "$O/tmp/{}.time"; echo "module {} FAILED"; exit 1
+    fi' || { echo "some modules FAILED (the others were checked)"; exit 1; }
   ;;
 asm)
   G=${2:?}; O=$(abs "${3:?}"); K=${4:?}; U=${5:?}; V=${6:?}
