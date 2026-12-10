@@ -43,6 +43,8 @@ import Collatz.Log23Chain
 import Collatz.Cycle40
 import Collatz.Log23Conv
 import Collatz.CircuitTwoAdic
+import Collatz.ThirdParty.EvanOman.TwoLogBound
+import Collatz.CircuitFull
 import Collatz.MCycleTwoAdic
 import Collatz.Cycle40TwoAdic
 import Collatz.Crandall

@@ -37,7 +37,8 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | --- | --- | --- |
 | Every `2 ≤ n < 7281311744` (`= 434·2^24`) drops below itself, hence reaches 1 | `CollatzBig.Ext.descends_below` | (verification) |
 | A nontrivial cycle has length `≥ 492531` (`≥ 301994` in the accelerated convention) | `CollatzBig.Ext.cycle_length_ge` | cf. Eliahou 1993 |
-| No nontrivial circuit (1-cycle) with fewer than `10^490` odd steps, without Baker and without any verification hypothesis | `Collatz.no_circuit_lt_ten_pow_490` | Steiner 1978 (bounded form; the full theorem is proved Baker-free in `EvanOman/collatz-lean`, built and checked by us) |
+| The only circuit (1-cycle) is `1 → 2 → 1`, without Baker's theorem | `Collatz.no_circuit` | Steiner 1977 (with Baker); Baker-free measure `\|S log 2 - K log 3\| ≥ 10^-1300 K^-600` formalized by EvanOman (`EvanOman/collatz-lean`, MIT, copied in `Collatz/ThirdParty/EvanOman/`) |
+| No nontrivial circuit with fewer than `10^490` odd steps, with no analytic input and no verification hypothesis | `Collatz.no_circuit_lt_ten_pow_490` | Steiner 1977 (bounded form) |
 | No nontrivial cycle with `≤ 68` odd blocks and fewer than `64497107` odd steps (up to 470 blocks with smaller bounds) | `CollatzBig.MCycle.reachesOne_of_blocks_le_68`, `CollatzBig.MCycleTwoAdic.reachesOne_of_blocks_le_89` | Simons–de Weger 2005 (bounded form) |
 | Conjecture ⟺ descent in 64 of the 1024 classes mod `2^10` | `conjecture_iff_survivors_descend` | cf. Terras 1976 (classes mod `2^k`) |
 | Almost every `n` drops below itself (density 0 of exceptions) | `almost_all_descend`, `density_not_descends` | Terras 1976, Everett 1977 |
@@ -146,7 +147,7 @@ The verified range is in fact not needed: a circuit with `k` odd steps starts at
 excluded by the verification of `n < 1024` (`no_circuit_lt_1636`). (The congruence is classical:
 Davison 1977 writes a circuit start as `2^k h - 1`, and Simons–de Weger 2005, §1.4, and Hercher 2023,
 Lemma 8, state `n ≥ 2^k - 1`; other Lean repositories formalize the same argument with smaller
-bounds, and one claims the full Steiner theorem without Baker, see `docs/report/report.tex`,
+bounds, and one proves the full Steiner theorem without Baker (its measure is used below), see `docs/report/report.tex`,
 "Circuits and m-cycles without Baker's theorem". What is new here is only the size of the kernel-checked
 certificate.) For `k ≥ 1636` the size bound
 `n ≥ 2^1636 - 1` is enough for every Farey pair of convergents up to about `10^491`
@@ -160,6 +161,33 @@ unconditionally and inside the `Collatz` target:
 theorem Collatz.no_circuit_lt_ten_pow_490 {n k l : ℕ} (hc : IsCircuit n k l) (hk : k < 10 ^ 490) :
     n = 1 ∧ k = 1 ∧ l = 1
 ```
+
+**Steiner's theorem.** The remaining circuits are excluded with an effective irrationality measure
+instead of a longer chain. `Collatz/ThirdParty/EvanOman/TwoLogBound.lean` is copied from
+[`EvanOman/collatz-lean`](https://github.com/EvanOman/collatz-lean) (commit `e7f1b6d`, file
+`Collatz/Theory/EffectiveIrrationality.lean`, by EvanOman, MIT license, see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)): only the 809 lines that its bound needs, proofs
+unchanged, namespace renamed to `Collatz.ThirdParty.EvanOman`. It proves without Baker's theorem
+(signed moments of an explicit kernel, a determinant criterion)
+
+```lean
+theorem Collatz.ThirdParty.EvanOman.two_log_power_bound (S K : ℕ) (hK : 0 < K) :
+    1 / ((10:ℝ)^1300 * (K:ℝ)^600) ≤ |(S:ℝ) * Real.log 2 - K * Real.log 3|
+```
+
+With `D = 2^(k+l) - 3^k` the circuit equation gives `n D < 3^k` and
+`0 < (k+l) log 2 - k log 3 ≤ D / 3^k`, so `n < 10^1300 k^600` (`IsCircuit.lt_ten_pow_mul`); with
+`n ≥ 2^k - 1` this forces `k < 2^20` (`ten_pow_mul_lt_two_pow`), and the bounded form above
+finishes. `Collatz/CircuitFull.lean` (in the `Collatz` target; both modules compile in about 36 s
+on one thread):
+
+```lean
+theorem Collatz.no_circuit {n k l : ℕ} (hc : IsCircuit n k l) : n = 1 ∧ k = 1 ∧ l = 1
+theorem Collatz.reachesOne_of_isCircuit {n k l : ℕ} (hc : IsCircuit n k l) : ReachesOne n
+```
+
+The Baker-free analytic input is EvanOman's; `EvanOman/collatz-lean` also states the full theorem
+for its own formulation of the map (`steiner_one_circuit_unconditional`).
 
 More generally (`Collatz/MCycle.lean`, `CollatzBig/MCycle.lean`), a `T`-cycle of length `K` with
 `k` odd steps, `m` odd blocks and all elements `≥ N` satisfies `N^m 2^K ≤ (N+1)^m 3^k` (only block
@@ -572,6 +600,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Big40Defs.lean`, `Big40Cert.lean`, `Big40Chunk.lean`, `Big40Kernel.lean` | Checkers, convergent certificates, chunk commands and soundness for `n < 2^40` |
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean`, `MCycleTwoAdic.lean` | Cycle constraints |
 | `Collatz/PowRatio.lean`, `Log23Chain.lean`, `Cycle40.lean`, `Log23Conv.lean`, `CircuitTwoAdic.lean`, `Cycle40TwoAdic.lean` | Bounds on `2^x/3^y` without large numerals (`scripts/log23_chain.py`, `scripts/log23_conv.py`); circuits and `m`-cycles from `n < 2^40`; circuits with `k < 10^490`, unconditionally; `m`-cycles, 2-adic form |
+| `Collatz/ThirdParty/EvanOman/TwoLogBound.lean`, `Collatz/CircuitFull.lean` | EvanOman's Baker-free measure for `\|S log 2 - K log 3\|` (copied, MIT, see `THIRD_PARTY_NOTICES.md`); Steiner's theorem `no_circuit` |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `KLDefs.lean`, `KrasikovKL.lean`, `KrasikovKL14.lean`, `KL14/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |
@@ -584,4 +613,5 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). `Collatz/ThirdParty/EvanOman/` is copied from `EvanOman/collatz-lean` (MIT,
+copyright EvanOman); its notice is in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

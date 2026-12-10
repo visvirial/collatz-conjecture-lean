@@ -7,9 +7,11 @@
 We describe a Lean 4 + Mathlib formalization of a broad selection of partial results on the
 Collatz (3x+1) problem. It contains (i) kernel-checked verifications that every
 `2 ≤ n < 7 281 311 744` drops below itself, and the resulting lower bound `492 531` on the length
-of a nontrivial cycle; (ii) Baker-free, bounded forms of Steiner's theorem on 1-cycles (no
-nontrivial circuit with fewer than `10^490` odd steps, with no verification hypothesis) and of Simons–de Weger's theorem on
-`m`-cycles (up to `m = 470`); (iii) the density theorems of Terras, Everett and Korec, the exact
+of a nontrivial cycle; (ii) Steiner's theorem on 1-cycles without Baker's theorem (the only
+circuit is `1 → 2 → 1`), from EvanOman's Baker-free irrationality measure for `log₂ 3` (copied
+from `EvanOman/collatz-lean` under the MIT license) and our bounded form with no analytic input
+(no nontrivial circuit with fewer than `10^490` odd steps, with no verification hypothesis), and a
+Baker-free bounded form of Simons–de Weger's theorem on `m`-cycles (up to `m = 470`); (iii) the density theorems of Terras, Everett and Korec, the exact
 distribution of stopping times and Lagarias' exponential tail bound, and Terras' coefficient
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method and the Krasikov–Lagarias difference inequalities, exponent `0.8724`, and `0.8812` in an optional library) and for the length of convergent trajectories
@@ -170,7 +172,7 @@ other Lean repositories with smaller bounds (`bohemian-miser/solve-collatz`: `k 
 `moreisee/collatz-conjecture-lean`: `k ≥ 971`); `EvanOman/collatz-lean` proves the full Steiner
 theorem unconditionally from a Baker-free irrationality measure (we built its commit `e7f1b6d`:
 axioms propext, Classical.choice, Quot.sound; `leanchecker --fresh` passes), which supersedes the
-bounded form below for circuits. Only the size of the certificate below is new (report, "Circuits and m-cycles without Baker's theorem"). Circuits with
+bounded form below for circuits; we now use its measure, see **Full theorem** below. Only the size of the certificate below is new (report, "Circuits and m-cycles without Baker's theorem"). Circuits with
 `k < 1636` are excluded from the verification of `n < 1024` (`no_circuit_lt_1636`). For
 `k ≥ 1636`, `n ≥ 2^1636 - 1`, and the plain Farey argument applies to every pair with
 `2^c / 3^d ≥ 1 + 1/M`, `M < 2^1636` (`circuit_k_ge_of_farey_two_pow`). For consecutive
@@ -187,6 +189,30 @@ with `b + d ≥ 10^490`, every circuit with `k < 10^490` is `1 → 2 → 1`
 (`Collatz.no_circuit_lt_ten_pow_490`; no descent hypothesis, in the `Collatz` target). Going further
 would only need a longer chain (after this theorem, `n ≥ 2^(10^490) - 1` for any remaining circuit,
 so `M` is no longer a constraint); the generated file grows quadratically with the exponent.
+
+**Full theorem.** An effective irrationality measure removes the need for a longer chain.
+`Collatz/ThirdParty/EvanOman/TwoLogBound.lean` is copied (809 lines, proofs unchanged, namespace
+renamed to `Collatz.ThirdParty.EvanOman`, MIT notice in `THIRD_PARTY_NOTICES.md`) from
+`Collatz/Theory/EffectiveIrrationality.lean` of `EvanOman/collatz-lean`, commit `e7f1b6d`, by
+EvanOman. It proves, without Baker's theorem (signed moments of an explicit kernel on `[6, 9]`
+approximating `log(4/3)` and `log(9/8)` simultaneously, and a determinant criterion),
+
+  `1 / (10^1300 K^600) ≤ |S log 2 - K log 3|`   for all `S`, `K > 0`  (`two_log_power_bound`).
+
+For a circuit, with `D = 2^K - 3^k`, the circuit equation gives `n D < 3^k` and
+`0 < K log 2 - k log 3 ≤ D / 3^k`, so `n < 10^1300 k^600` (`IsCircuit.lt_ten_pow_mul`). Together
+with `n ≥ 2^k - 1` this forces `k < 2^20` (`ten_pow_mul_lt_two_pow`), and the bounded form finishes
+(`Collatz/CircuitFull.lean`, in the `Collatz` target):
+
+```lean
+theorem Collatz.no_circuit {n k l : ℕ} (hc : IsCircuit n k l) : n = 1 ∧ k = 1 ∧ l = 1
+theorem Collatz.reachesOne_of_isCircuit {n k l : ℕ} (hc : IsCircuit n k l) : ReachesOne n
+```
+
+This is Steiner's theorem (Steiner 1977, who used Baker's theorem); the Baker-free analytic input
+is EvanOman's, and `EvanOman/collatz-lean` also states the full theorem for its own formulation
+(`steiner_one_circuit_unconditional`). The two new modules compile in about 27 s and 9 s on one thread
+(peak memory 7.4 GB, mostly the Mathlib import).
 
 ### 4.3 Cycles with few odd blocks
 

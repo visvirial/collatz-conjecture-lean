@@ -1176,9 +1176,18 @@ theorem.
 A \emph{circuit} (\lean{IsCircuit n k l}, \code{Collatz/Circuit.lean}) is a cycle of $T$ that
 consists of $k\ge1$ odd steps followed by $l\ge1$ even steps and returns to its start~$n$.
 Steiner~\cite{Ste77} proved, using Baker's theory of linear forms in logarithms, that the only
-circuit of positive integers is $1\to2\to1$. The repository proves a bounded form without Baker's
-theorem and without any large verified range (\code{Collatz/CircuitTwoAdic.lean}, in
-\code{lake build}, pinned in \code{CollatzTest}):
+circuit of positive integers is $1\to2\to1$. The repository proves this theorem without Baker's
+theorem (\code{Collatz/CircuitFull.lean}, in \code{lake build}, pinned in \code{CollatzTest}):
+\begin{lstlisting}
+theorem Collatz.no_circuit {n k l : ℕ} (hc : IsCircuit n k l) :
+    n = 1 ∧ k = 1 ∧ l = 1
+\end{lstlisting}
+The analytic input is EvanOman's Baker-free irrationality measure
+$|S\log2-K\log3|\ge10^{-1300}K^{-600}$ for $K>0$ (\lean{two_log_power_bound}), copied with
+attribution under the MIT license from~\cite{Oma26} into
+\code{Collatz/ThirdParty/EvanOman/TwoLogBound.lean} (Section~\ref{sec:circuit-full}). The
+repository's own part is a bounded form, proved without Baker's theorem, without any analytic
+input and without any large verified range (\code{Collatz/CircuitTwoAdic.lean}):
 \begin{lstlisting}
 theorem Collatz.no_circuit_lt_ten_pow_490 {n k l : ℕ} (hc : IsCircuit n k l)
     (hk : k < 10 ^ 490) : n = 1 ∧ k = 1 ∧ l = 1
@@ -1214,7 +1223,8 @@ For consecutive convergents $a/b$, $c/d$ of $\log_23$ the gap $2^c/3^d-1$ is abo
 reciprocal of the next denominator, so $M$ stays below $2^{1636}$ for all convergent pairs up to
 about $10^{491}$; the bound $10^{490}$ is limited only by the length of the certificate chain
 below. Beyond it no new idea is needed: any remaining circuit has $n\ge2^{10^{490}}-1$, so $M$ is
-no longer a constraint, but the chain has to be extended.
+no longer a constraint, but the chain has to be extended. With an effective irrationality
+measure for $\log_23$ no extension is needed (Section~\ref{sec:circuit-full}).
 
 \subsection{The certificate}
 The pair used is the first pair of consecutive convergents $a/b<\log_23<c/d$ with
@@ -1254,6 +1264,37 @@ $2E+200$ digits, but it is not trusted: a wrong bound only makes the Lean check 
 $1\,630$ bits); it compiles in $61$--$76$\,s ($7.8$\,GB peak, measured with \code{lean -o} on a desktop machine), and \code{leanchecker} replays it in $12$\,s. Its size grows quadratically with~$E$
 (both $B$ and the number of nodes are linear in~$E$). By comparison, the bounded form from the
 verified range used single numerals of $630$ million bits (\code{CollatzBig/CircuitCert.lean}).
+
+\subsection{The full theorem from EvanOman's measure}\label{sec:circuit-full}
+\code{Collatz/CircuitFull.lean} combines the bounded form with the measure
+\[
+  \frac1{10^{1300}K^{600}}\le|S\log2-K\log3|\qquad(S,K\in\mathbb N,\ K>0)
+\]
+of~\cite{Oma26}. EvanOman proves it with signed moments of the explicit kernel
+$(x-6)^6(x-8)^4(x-9)^3(x-7)/x^6$ on $[6,8]$ and $[8,9]$, which give simultaneous rational
+approximations to $\log(4/3)$ and $\log(9/8)$ with integer coefficients (after clearing
+denominators with $\operatorname{lcm}(1,\dots,n)\le4^n$), and a determinant criterion; Baker's
+theory is not used. We copied the declarations that this bound depends on (809 of the
+$2\,121$ lines up to it in \code{Collatz/Theory/EffectiveIrrationality.lean}, commit
+\code{e7f1b6d}) into \code{Collatz/ThirdParty/EvanOman/TwoLogBound.lean}, renamed the namespace to
+\lean{Collatz.ThirdParty.EvanOman} and left the proofs unchanged; the file header names the
+source, and the MIT notice is in \code{THIRD_PARTY_NOTICES.md}. It depends only on Mathlib and
+compiles in about $27$\,s on one thread ($7.4$\,GB peak, mostly the Mathlib import).
+\begin{enumerate}
+\item \emph{Size from the measure} (\lean{IsCircuit.lt_ten_pow_mul}). With $K=k+l$ and
+  $D=2^K-3^k\ge1$ the circuit equation gives $nD<3^k$, and
+  $0<K\log2-k\log3=\log(2^K/3^k)\le D/3^k$. The measure gives
+  $3^k\le10^{1300}k^{600}D$, hence $n<10^{1300}k^{600}$.
+\item \emph{Size from the congruence.} $n\ge2^k-1$, and $10^{1300}k^{600}<2^k$ for
+  $k\ge2^{20}$ (\lean{ten_pow_mul_lt_two_pow}, via $2^j\le k<2^{j+1}$ with $j=\lfloor\log_2k\rfloor$
+  and $4335+600(j+1)\le2^j$). So every circuit has $k<2^{20}$.
+\item \emph{Bounded form.} Since $2^{20}<10^{490}$, \lean{no_circuit_lt_ten_pow_490} leaves only
+  $1\to2\to1$.
+\end{enumerate}
+EvanOman's repository states the full theorem as well
+(\lean{steiner_one_circuit_unconditional}, for its own formulation of the map); we use only the measure and state the result for \lean{IsCircuit}. The certificate
+of Section~\ref{sec:circuit} is far longer than needed here (any pair of convergents with
+$b+d>2^{20}$ would do), but it is already in the library.
 
 \subsection{Cycles with few odd blocks: one block for free}\label{sec:mcycle-two-adic}
 For a cycle of $T$ with $K$ steps, $k$ odd steps and $m$ maximal runs of odd steps (\emph{blocks}),
@@ -1330,9 +1371,9 @@ We searched the literature and GitHub on 10 December 2026; we mark what we read 
 \item \emph{Steiner's theorem.} Steiner~\cite{Ste77} reduces a circuit to an inequality for
   $(k+l)/k$, forces it to be a convergent of $\log_23$, bounds $k$ from above by Baker's theorem
   and checks the remaining convergents numerically (we have not seen Steiner's text; this is
-  the account of~\cite[\S1.4]{SdW05} and the annotation in~\cite{Lag03}). The conclusion
-  ``no circuit at all'' is stronger than ours; the Baker-free half of his argument is the same as
-  ours.
+  the account of~\cite[\S1.4]{SdW05} and the annotation in~\cite{Lag03}). The Baker-free half of
+  his argument is the same as ours; for the other half we use EvanOman's effective measure in place
+  of Baker's theorem (Section~\ref{sec:circuit-full}).
 \item \emph{The congruence is classical.} Davison~\cite{Dav77} already writes the start of a
   circuit as $n=2^kh-1$ (annotation in~\cite{Lag03}, entry~48). Simons and
   de~Weger~\cite[\S1.4]{SdW05} state explicitly that $x_0=a2^k-1\ge2^k-1$ makes the linear form
@@ -1354,14 +1395,19 @@ We searched the literature and GitHub on 10 December 2026; we mark what we read 
   $|S\log2-K\log3|\ge10^{-1300}K^{-600}$ and the full Steiner theorem unconditionally
   (\lean{steiner_one_circuit_unconditional}). We built commit \code{e7f1b6d} on 10 December 2026:
   the theorem depends only on propext, Classical.choice and Quot.sound, and \code{leanchecker --fresh}
-  accepts its modules. It therefore supersedes every bounded form, including ours, for circuits: with $n\ge2^k-1$ such a measure leaves only $k$ of order $10^4$ to a
-  continued-fraction check. The Collatz Conjecture Challenge lists no formalization of
-  Steiner's or Simons--de~Weger's theorem (checked 10 December 2026).
+  accepts its modules. It supersedes every bounded form, including ours, for circuits: with
+  $n\ge2^k-1$ such a measure leaves only $k$ of order $10^4$ to a continued-fraction check. We
+  copied the measure into the repository and derived \lean{Collatz.no_circuit} from it
+  (Section~\ref{sec:circuit-full}); the full theorem is EvanOman's result as much as ours. The
+  Collatz Conjecture Challenge lists no formalization of Steiner's or Simons--de~Weger's theorem
+  (checked 10 December 2026).
 \end{itemize}
 What this part of the repository adds is an efficient certificate: an explicit, kernel-checked
 bound $k\ge10^{490}$ with neither Baker's theorem nor a large verified range, from an $8.4$\,MB
-chain of rational bounds instead of evaluated powers. We do not claim the first Baker-free
-argument, the first formal bounded Steiner theorem, or the strongest formal result on circuits.
+chain of rational bounds instead of evaluated powers, and the statement of Steiner's theorem for
+\lean{IsCircuit} on top of EvanOman's measure. We do not claim the first Baker-free argument, the
+first formal bounded Steiner theorem, or the first formal proof of Steiner's theorem, which is
+EvanOman's.
 
 %=====================================================================
 \section{Other results in the repository}
@@ -1370,9 +1416,10 @@ the $3x+1$ problem, under the same axiom discipline. They include:
 \begin{itemize}
 \item kernel-checked verifications that every $2\le n<7\,281\,311\,744$ drops below itself, and
   the resulting lower bound $492\,531$ on the length of a nontrivial cycle;
-\item bounded forms of Steiner's and Simons--de Weger's cycle theorems, proved without Baker's
-  theorem, among them the unconditional bound $k\ge10^{490}$ for circuits and the 2-adic gain
-  of one block for $m$-cycles (Section~\ref{sec:circuit});
+\item Steiner's theorem on circuits without Baker's theorem, from EvanOman's effective measure
+  for $\log_23$, and bounded forms of Steiner's and Simons--de Weger's cycle theorems, among them
+  the unconditional bound $k\ge10^{490}$ for circuits (no analytic input) and the 2-adic gain of
+  one block for $m$-cycles (Section~\ref{sec:circuit});
 \item the density theorems of Terras, Everett and Korec, and Lagarias' tail bound;
 \item a Krasikov-type count of the integers that reach $1$, with exponent $0.8531$ (Krasikov--Lagarias' method, modulus $3^{11}$; Section~\ref{sec:krasikov});
 \item one-step-potential versions of the long-trajectory bound, with constants up to $5.789$;
@@ -1771,7 +1818,8 @@ in: Automated Deduction -- CADE~28, Lecture Notes in Computer Science (LNAI) 126
 \bibitem[Oma26]{Oma26}
 GitHub user \code{EvanOman},
 \emph{collatz-lean} (self-published Lean~4 repository, not refereed),
-file \code{Collatz/Theory/EffectiveIrrationality.lean};
+file \code{Collatz/Theory/EffectiveIrrationality.lean} (MIT license; the part used here is
+copied to \code{Collatz/ThirdParty/EvanOman/TwoLogBound.lean});
 \url{https://github.com/EvanOman/collatz-lean}, commit \code{e7f1b6d} (December 2026).
 
 \bibitem[SdW05]{SdW05}

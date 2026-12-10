@@ -158,6 +158,16 @@ example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n k l : ℕ
   Cycle40.no_circuit h40 hc hk
 example {n k l : ℕ} (hc : IsCircuit n k l) (hk : k < 10 ^ 490) : n = 1 ∧ k = 1 ∧ l = 1 :=
   no_circuit_lt_ten_pow_490 hc hk
+
+/-! Steiner's theorem without Baker (`Collatz.CircuitFull`), from EvanOman's effective
+irrationality measure (`Collatz.ThirdParty.EvanOman`, MIT, see `THIRD_PARTY_NOTICES.md`). -/
+
+example (S K : ℕ) (hK : 0 < K) :
+    1 / ((10 : ℝ) ^ 1300 * (K : ℝ) ^ 600) ≤ |(S : ℝ) * Real.log 2 - K * Real.log 3| :=
+  ThirdParty.EvanOman.two_log_power_bound S K hK
+example {n k l : ℕ} (hc : IsCircuit n k l) : n = 1 ∧ k = 1 ∧ l = 1 := no_circuit hc
+example {n k l : ℕ} (hc : IsCircuit n k l) : ReachesOne n := reachesOne_of_isCircuit hc
+
 example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
     (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 6)
     (hk : oddCount K n < 137528045312) : ReachesOne n :=
