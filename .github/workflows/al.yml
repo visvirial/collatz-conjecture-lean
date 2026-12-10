@@ -24,8 +24,12 @@ name: Applegate-Lagarias kernel search
 # API's artifact list; every download retried). In module form the final assembly job reads no K
 # olean at all; in classic form it downloads all of them.
 #
-# At most 14 chunk (and assemble1) jobs run at a time, which leaves room under the account's limit
-# of 20 concurrent jobs.
+# At most 28 cost, chunk and assemble1 jobs run at a time (the repository variable MAX_PARALLEL
+# overrides this), which leaves room under the account's limit of 40 concurrent jobs (GitHub Pro)
+# for the other repository using up to 10 and for the Lean CI.
+#
+# Checkouts: only the tree of this ratio is fetched (sparse checkout without the other trees,
+# about 1.2 GB), and only by the jobs that read it (tree, assemble1, assemble).
 #
 # Nothing holds the whole tree in memory (1/2 has 3.1e7 leaves; a runner has 16 GB): the
 # tree job sorts the tree into depth-first preorder (scripts/gen_al.py --sort, GNU sort with bounded
@@ -56,9 +60,13 @@ name: Applegate-Lagarias kernel search
 # theorems, so a chunk olean checked against another version of the checker would be trusted under
 # this one. Every shard artifact therefore carries checker-<shard>.txt (the checker version and a
 # hash of lean-toolchain and the checker sources), and the assembly refuses to run unless there is
-# one for every shard and each matches its own checkout. The actions/cache entries (per shard) only
-# save re-checking a shard in a later run; the repository's 10 GB cache limit may evict them (the
-# 16 shards of 15/31 with checker 3 are about 9.1 GB), while the assembly uses the artifacts.
+# one for every shard and each matches its own checkout. The assembly uses the artifacts; the
+# actions/cache entries only save work when a chunk job is re-run: a chunk job checks its shard in
+# AL_PARTS parts and caches the oleans after each (scripts/al_chunk_part.sh), so that a job whose
+# runner was lost resumes after its last finished part, and deletes these entries once its
+# artifacts are uploaded (the repository's 10 GB cache would otherwise be full of chunk oleans, as
+# 256 shards of 1/2 are about 56 GB, and evict the Lean CI's entry). AL_KEEP_SHARD_CACHE=1 also
+# keeps the whole shard under the exact key, as earlier versions did, for a later run.
 #
 # Module form (AL_FORM below; scripts/gen_al.py --form): the generated files are Lean `module`s, so
 # each olean comes in three parts, M.olean (the exported statements), M.olean.server and
@@ -132,6 +140,8 @@ env:
   AL_COST_LEAVES: "2000000"
   # module (Lean module system) or classic; the same in all runs of a split check (the marker says)
   AL_FORM: module
+  # 1: a chunk job also caches its whole shard under the exact key (see above)
+  AL_KEEP_SHARD_CACHE: "0"
 
 permissions:
   contents: read
@@ -148,6 +158,12 @@ jobs:
       cjobs: ${{ steps.c.outputs.cjobs }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+            /data/al/tree-${{ inputs.p }}-${{ inputs.q }}.txt.xz*
+          sparse-checkout-cone-mode: false
       - name: Join a split tree, or fetch it from its release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -181,11 +197,16 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: true
-      max-parallel: 14
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
       matrix:
         cjob: ${{ fromJSON(needs.tree.outputs.cjobs) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: sorted
@@ -226,6 +247,11 @@ jobs:
       ashards: ${{ steps.s.outputs.ashards }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: sorted
@@ -298,14 +324,26 @@ jobs:
     if: always() && needs.generate.result == 'success' && needs.generate.outputs.shards != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    # actions: write: scripts/al_chunk_part.sh deletes this shard's partial cache entries
+    permissions:
+      contents: read
+      actions: write
+    env:
+      SHARD: ${{ matrix.shard }}
+      AL_PARTS: "4"
+      GH_TOKEN: ${{ github.token }}
     strategy:
       fail-fast: false
-      # the account runs at most 20 jobs at once: leave room for the other workflows
-      max-parallel: 14
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
       matrix:
         include: ${{ fromJSON(needs.generate.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: plan
@@ -366,18 +404,62 @@ jobs:
           echo "key=al-$V-$TAG-$h" >> "$GITHUB_OUTPUT"
           # the checker these oleans are checked with (compared by the assembly)
           echo "ck=$V $(cat lean-toolchain $CK | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      # an entry under the exact key (AL_KEEP_SHARD_CACHE, or an earlier version of this workflow)
+      # holds the whole shard; otherwise the newest partial entry of a lost or failed attempt
+      # (scripts/al_chunk_part.sh), whose modules are not compiled again
       - uses: actions/cache/restore@v4
         id: cache
         with:
           path: out
           key: ${{ steps.key.outputs.key }}
-      - name: Check the chunk modules of this shard
+          restore-keys: ${{ steps.key.outputs.key }}-p
+      # AL_PARTS (4) parts, each followed by a cache save of all oleans so far
+      - name: Check the chunk modules of this shard, part 1 of 4
+        id: p1
         if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          if [ "$CHECKER" = 3 ] || [ "$CHECKER" = 4 ] || [ "$CHECKER" = 5 ]; then export AL_MODCOST=$AL3_MODCOST; fi
-          AL_LEAN_PATH=$PWD/core scripts/al_build.sh gen $TAG out 4 K ${{ matrix.shard }} $SHARDS
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.key }}
+        run: scripts/al_chunk_part.sh 0
       - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true' && steps.p1.outputs.new == 'true'
+        with:
+          path: out
+          key: ${{ steps.key.outputs.key }}-p1
+      - name: Check the chunk modules of this shard, part 2 of 4
+        id: p2
         if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.key }}
+        run: scripts/al_chunk_part.sh 1
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true' && steps.p2.outputs.new == 'true'
+        with:
+          path: out
+          key: ${{ steps.key.outputs.key }}-p2
+      - name: Check the chunk modules of this shard, part 3 of 4
+        id: p3
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.key }}
+        run: scripts/al_chunk_part.sh 2
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true' && steps.p3.outputs.new == 'true'
+        with:
+          path: out
+          key: ${{ steps.key.outputs.key }}-p3
+      - name: Check the chunk modules of this shard, part 4 of 4
+        id: p4
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.key }}
+        run: scripts/al_chunk_part.sh 3
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true' && steps.p4.outputs.new == 'true'
+        with:
+          path: out
+          key: ${{ steps.key.outputs.key }}-p4
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true' && env.AL_KEEP_SHARD_CACHE == '1'
         with:
           path: out
           key: ${{ steps.key.outputs.key }}
@@ -417,6 +499,12 @@ jobs:
             out/ALGen/${{ env.TAG }}/*.ir
             out/ALGen/${{ env.TAG }}/*.ir.sig
           retention-days: 30
+      # the artifacts hold the shard now: its partial cache entries only fill the repository's
+      # 10 GB cache (and evict the Lean CI's Mathlib/.lake entry)
+      - name: Delete this shard's partial cache entries
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.key }}
+        run: scripts/al_chunk_part.sh clean
 
   # The markers and sums of this run's shards (`alm-*`) in one artifact `al-marks`, so that an
   # assembly job (also of a later run, `runs`) reads them with one download.
@@ -455,11 +543,17 @@ jobs:
     strategy:
       # a failed job (e.g. a download) can be re-run alone
       fail-fast: false
-      max-parallel: 14
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
       matrix:
         ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+            /data/al/tree-${{ inputs.p }}-${{ inputs.q }}.txt.xz*
+          sparse-checkout-cone-mode: false
       - name: Join a split tree, or fetch it from its release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -526,6 +620,12 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+            /data/al/tree-${{ inputs.p }}-${{ inputs.q }}.txt.xz*
+          sparse-checkout-cone-mode: false
       - name: Join a split tree, or fetch it from its release
         env:
           GH_TOKEN: ${{ github.token }}
