@@ -115,8 +115,11 @@ For a cycle with `a` even and `b` odd steps (orbit `xᵢ`), `2^a ∏ xᵢ = ∏ 
 (`Collatz/Cycle.lean`). With the verification below `1024`, a direct exponent check gives cycle
 length `≥ 106` (`noCycleExponents_1024`). `cycCheck2` (`Collatz/CycleBound.lean`) refutes the
 inequalities with the convergents `176251/111202 < log₂ 3 < 301994/190537` and small integers only;
-with `7281311744` it gives length `≥ 492531` (odd `≥ 190537`, even `≥ 301994`), which is the
-ceiling of this method.
+with `7281311744` it gives length `≥ 492531` (odd `≥ 190537`, even `≥ 301994`), the most these
+convergents can give. `cycCheck3` (`Collatz/Big40Defs.lean`) uses the next convergents
+`16785921/10590737 < log₂ 3 < 17087915/10781274`; with a verified range `N > 9.85·10^11` it gives
+odd `≥ 10781274`, even `≥ 17087915` (Eliahou's bound) and length `≥ 27869189`. The verification
+up to `2^40` that this needs is prepared (`CollatzBig.Big40` below) but not yet compiled.
 
 A positive integer periodic point of the 2-adic map with period `p` that does not reach 1 is a Collatz cycle with exactly `p`
 even steps (`Collatz/NatCycles.lean`: `card_evens_kstepT`), so `p ≥ 65`, and `p ≥ 301994` with the
@@ -438,6 +441,7 @@ theorem conjecture_iff_three_mul_Q : Conjecture ↔ ∀ n : ℕ, 1 ≤ n → ∃
 | --- | --- | --- | --- |
 | `CollatzBig.All` | `n < 2^32` | 6008 (`Res*`, `Cyc*`) | `descends_below`, `cycle_length_ge` (205078) |
 | `CollatzBig.Ext` | `n < 434·2^24` | +4255 (`Ext*`, `ExtCyc*`) | `descends_below`, `cycle_length_ge` (492531), `stopsBy_iff_goodSet` |
+| `CollatzBig.Big40` (prepared, not yet compiled) | `n < 2^40` | 1299 modules (`B40/R*`, `B40/Y*`), 662899 declarations | `descends_below`, `cycle_length_ge` (27869189), `stopsBy_iff_goodSet` (level `< 17087915`) |
 | `CollatzBig.Circuit` | — | `CircuitCert` | `no_circuit` |
 | `CollatzBig.MCycle` | — | `MCycleCert` | `reachesOne_of_blocks_le_13` … `_469` |
 
@@ -459,6 +463,25 @@ scripts/assemble_ext.sh                                       # Ext, Circuit, MC
 ```
 
 Remote hosts need a copy of the project with `lake build Collatz.Defs Collatz.ExtDefs Collatz.CoeffStopDefs`.
+
+The verification up to `2^40` (`CollatzBig.Big40`) uses the faster checker `resExt8`
+(`Collatz/Big40Defs.lean`: eight accelerated steps per kernel step through a packed table, and a
+`Bool`/`Nat.rec` form of `cert`, about 12 times faster than `resExt`), a sieve from `2^26` down
+to `2^32` for `1 ≤ m < 256`, and the base range `n < 2^32` of `CollatzBig.All`. Each chunk module
+is one `big40_chunk` command (`Collatz/Big40Chunk.lean`) with the boundaries of its 512
+declarations, combined inside the module. About 550 CPU-hours on a fast desktop CPU:
+
+```sh
+gcc -O2 -fopenmp -o plan40 scripts/plan40.c
+./plan40 26 6 1 256 125 4000000 > decls.txt                      # about 2.5 minutes on 2 threads
+python3 scripts/gen_big40.py 26 6 1 256 125 decls.txt .          # byte-identical CollatzBig/B40, Big40
+QUEUE=CollatzBig/B40/queue.txt scripts/distributed/run.sh WORKDIR local:8 otherhost:16
+scripts/assemble_big.sh                                          # the base range
+scripts/big40_build.sh Big40 B40                                 # Big40 and its axiom audit
+```
+
+On GitHub Actions this is `.github/workflows/big40.yml` (resumable, split over several dispatches);
+rented hosts are described in `scripts/akash/README.md`.
 The same steps run on GitHub Actions in `.github/workflows/big.yml` (200 parallel jobs).
 The last clean rebuild on our machines (the 10263 `Res`/`Cyc`/`Ext` chunks from `git archive` of two
 commits with byte-identical chunk sources, about 92 hours of compute, then assembled and audited)
@@ -470,6 +493,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | --- | --- |
 | `Collatz/Basic.lean`, `Descent.lean`, `Residue.lean`, `Verify.lean`, `Main.lean` | Definitions, reduction to descent, residue certificates, `n < 1024` |
 | `Collatz/Defs.lean`, `Kernel.lean`, `ExtDefs.lean`, `ExtKernel.lean`, `CoeffStopDefs.lean` | Mathlib-free kernel checkers and their soundness |
+| `Collatz/Big40Defs.lean`, `Big40Cert.lean`, `Big40Chunk.lean`, `Big40Kernel.lean` | Checkers, convergent certificates, chunk commands and soundness for `n < 2^40` |
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |

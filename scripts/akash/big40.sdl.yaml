@@ -1,0 +1,51 @@
+# Akash SDL template for a 2^40 chunk build host (see README.md). Fill in SSH_PUBKEY and the
+# commit; adjust cpu/memory to the bids (about 3 GB of memory per parallel lean process).
+version: "2.0"
+services:
+  build:
+    image: ubuntu:24.04
+    env:
+      - SSH_PUBKEY=REPLACE_WITH_PUBLIC_KEY
+      - REPO=https://github.com/visvirial/collatz-conjecture-lean.git
+      - COMMIT=REPLACE_WITH_COMMIT
+    command:
+      - bash
+      - -c
+    args:
+      - >-
+        apt-get update -qq && apt-get install -y -qq openssh-server curl git ca-certificates
+        time rsync >/dev/null &&
+        mkdir -p /root/.ssh /run/sshd && echo "$SSH_PUBKEY" > /root/.ssh/authorized_keys &&
+        chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys &&
+        git clone -q "$REPO" /root/collatz-work/proj && cd /root/collatz-work/proj &&
+        git checkout -q "$COMMIT" &&
+        curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+        | sh -s -- -y --default-toolchain "$(cat lean-toolchain)" &&
+        LEAN=/root/.elan/bin/lean scripts/big40_setup.sh &&
+        exec /usr/sbin/sshd -D -e
+    expose:
+      - port: 22
+        as: 22
+        to:
+          - global: true
+profiles:
+  compute:
+    build:
+      resources:
+        cpu:
+          units: 64
+        memory:
+          size: 192Gi
+        storage:
+          size: 20Gi
+  placement:
+    akash:
+      pricing:
+        build:
+          denom: uakt
+          amount: 100000
+deployment:
+  build:
+    akash:
+      profile: build
+      count: 1
