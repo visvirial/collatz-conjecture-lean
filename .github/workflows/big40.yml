@@ -13,8 +13,13 @@ name: CollatzBig 2^40 (chunks and assembly)
 #   together cover all shards, and `big-run` = a run of big.yml (at most 7 days old: artifact
 #   retention) for the 2^32 chunks that the base range CollatzBig.descends_below needs.
 #
-# Matrix: at most 256 jobs per run; the account runs at most 20 jobs at once (shared with other
-# repositories), so max-parallel stays at 14.
+# Matrix: at most 256 jobs per run; at most 28 run at a time (the repository variable MAX_PARALLEL
+# overrides this): the account (GitHub Pro) runs at most 40 jobs at once, shared with another
+# repository using up to 10.
+#
+# A chunk job (about 4 hours) compiles its shard in two parts and caches the oleans after the
+# first (key `<key>-p1`), so that a re-run of a job whose runner was lost restores them and
+# compiles only the modules without an olean; the partial entry is deleted after the full save.
 
 on:
   workflow_dispatch:
@@ -55,13 +60,23 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    # actions: write: the partial cache entry of the shard is deleted at the end
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
+      # without the AL trees (about 1.2 GB), which no job here reads
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
@@ -79,25 +94,70 @@ jobs:
             Collatz/Big40Chunk.lean $(sed 's|^\(.*\)$|CollatzBig/\1.lean|' mine.txt) \
             | sha256sum | cut -c1-40)
           echo "key=b40-v1-$SHARDS-${{ matrix.shard }}-$h" >> "$GITHUB_OUTPUT"
+      # the whole shard (exact key), or the partial entry of a lost or failed attempt
       - uses: actions/cache/restore@v4
         id: cache
         with:
           path: .lake/build/lib/lean/CollatzBig/B40
           key: ${{ steps.key.outputs.key }}
-      - name: Compile the modules of this shard
+          restore-keys: ${{ steps.key.outputs.key }}-p
+      - name: Compile the modules of this shard, part 1 of 2
+        id: p1
         if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          PART: "0"
         run: |
           export LEAN_PATH=$PWD/.lake/build/lib/lean
+          # part 0: the first ceil(n/2) modules of mine.txt (one round of 3 processes for 5 or 6
+          # modules), part 1: the rest; modules with an olean (restored from a partial entry) skipped
+          h=$(( ($(wc -l < mine.txt) + 1) / 2 ))
+          awk -v h="$h" -v p="$PART" '(p == 0) == (NR <= h)' mine.txt \
+            | while read -r m; do test -s ".lake/build/lib/lean/CollatzBig/$m.olean" || echo "$m"; done > todo.txt
+          echo "$(wc -l < todo.txt) modules to compile"
+          # under memory pressure the kernel kills a lean process rather than the runner process
+          echo 1000 > /proc/self/oom_score_adj || true
           # peak memory per process is up to about 4.5 GB (16 GB runner)
-          xargs -P 3 -I{} sh -c '
+          xargs -r -P 3 -I{} sh -c '
             /usr/bin/time -f "{} %e s %M KB" \
               lean -o .lake/build/lib/lean/CollatzBig/{}.olean CollatzBig/{}.lean
-          ' < mine.txt
+          ' < todo.txt
+          if [ -s todo.txt ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true' && steps.p1.outputs.new == 'true'
+        with:
+          path: .lake/build/lib/lean/CollatzBig/B40
+          key: ${{ steps.key.outputs.key }}-p1
+      - name: Compile the modules of this shard, part 2 of 2
+        id: p2
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          PART: "1"
+        run: |
+          export LEAN_PATH=$PWD/.lake/build/lib/lean
+          # part 0: the first ceil(n/2) modules of mine.txt (one round of 3 processes for 5 or 6
+          # modules), part 1: the rest; modules with an olean (restored from a partial entry) skipped
+          h=$(( ($(wc -l < mine.txt) + 1) / 2 ))
+          awk -v h="$h" -v p="$PART" '(p == 0) == (NR <= h)' mine.txt \
+            | while read -r m; do test -s ".lake/build/lib/lean/CollatzBig/$m.olean" || echo "$m"; done > todo.txt
+          echo "$(wc -l < todo.txt) modules to compile"
+          # under memory pressure the kernel kills a lean process rather than the runner process
+          echo 1000 > /proc/self/oom_score_adj || true
+          # peak memory per process is up to about 4.5 GB (16 GB runner)
+          xargs -r -P 3 -I{} sh -c '
+            /usr/bin/time -f "{} %e s %M KB" \
+              lean -o .lake/build/lib/lean/CollatzBig/{}.olean CollatzBig/{}.lean
+          ' < todo.txt
+          if [ -s todo.txt ]; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/cache/save@v4
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           path: .lake/build/lib/lean/CollatzBig/B40
           key: ${{ steps.key.outputs.key }}
+      - name: Delete the partial cache entry of this shard
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh cache delete "${{ steps.key.outputs.key }}-p1" -R "$GITHUB_REPOSITORY" || true
       - name: Check this shard's oleans
         run: for f in $(cat mine.txt); do test -s .lake/build/lib/lean/CollatzBig/$f.olean; done
       - uses: actions/upload-artifact@v4
@@ -117,6 +177,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
