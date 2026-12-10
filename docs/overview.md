@@ -12,7 +12,7 @@ nontrivial circuit with fewer than `10^490` odd steps, with no verification hypo
 `m`-cycles (up to `m = 470`); (iii) the density theorems of Terras, Everett and Korec, the exact
 distribution of stopping times and Lagarias' exponential tail bound, and Terras' coefficient
 stopping time conjecture up to level `301 993`; (iv) lower bounds for the number of integers
-reaching 1 (Crandall; Krasikov's method, exponent `0.8531`) and for the length of convergent trajectories
+reaching 1 (Crandall; Krasikov's method and the Krasikov–Lagarias difference inequalities, exponent `0.8724`, and `0.8812` in an optional library) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
 with ratios from `28/59` to `26/53`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.48486`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
@@ -284,6 +284,28 @@ even steps, so `p ≥ 301 994` (`CollatzBig.Ext.kstepT_period_ge`).
   `0.8676` (`k = 14`), reported as kernel-checked (not checked by us); Mazur's 2026 preprint states
   `0.90` with `native_decide` certificates. Details and sources: report, "Comparison with the
   literature".
+- **Krasikov–Lagarias difference inequalities** [Krasikov–Lagarias 2003]. `Collatz/KrasikovKL.lean`
+  works with their own system (the form `L^NT_k` without truncation) on the accelerated map: weights
+  `w_i` on the residues `m = 3i + 2` mod `3^k`, and for a node `a ≡ 2 (mod 3)` the children `4a`
+  (ratio `4^(-γ)`), `2(2a - 1)/3` when `a ≡ 2 (mod 9)` (ratio `(3/4)^γ`) and `(2a - 1)/3` when
+  `a ≡ 8 (mod 9)` (ratio `(3/2)^γ`). The class of the second child is known only modulo `3^(k-1)`,
+  so its weight is replaced by the least of its three lifts. Rows have at most two terms, against
+  about ten for the Syracuse form above, and the exponents are those of the Syracuse form one level
+  lower (`k = h + 1`). Soundness: `wt(a) (x/a)^γ ≤ K · #{n ≤ x reaching a under step}` for
+  non-periodic `a ≡ 2 (mod 3)`, by strong induction on the number of predecessors (the two
+  children's predecessor sets are disjoint subsets of that of `a` that miss `a`; for `x < 4a` the
+  bound is trivial), applied to `a = 5`. Unlike the induction on time in Krasikov–Lagarias and in
+  Mazur's 2026 Lean development, this needs no elimination of the advanced term, hence no second
+  certificate. Mazur used the system at level 18 (`0.90`) with `native_decide`; here the rows are
+  checked by `decide +kernel` (`Collatz/KLDefs.lean`, Mathlib-free; weights in blocks of 729
+  numbers found through a binary tree of definitions; `scripts/krasikov_kl.py` computes the weights
+  by power iteration, rounds them to integers and checks every row exactly before writing the
+  modules). Level 14 (1594323 rows, 243 pieces in 9 modules, about 30 CPU-minutes) gives
+  `2181/2500 = 0.8724` (`card_reachesOne_ge_rpow_kl14`, the optimum of the level is about
+  `0.87245`); level 15 (4782969 rows, the separate library `CollatzKL`) gives `2203/2500 = 0.8812`
+  (`card_reachesOne_ge_rpow_kl15`, optimum about `0.88125`).  The level-15 check modules take about 6.5 minutes and 1.2 GB each (about 1 CPU-hour in all; about 0.7 ms per row). The estimated optima of
+  the next levels are about `0.8893` (16), `0.8966` (17) and `0.903` (18); the kernel cost grows by
+  a factor of about 3 per level (measured about 0.7–0.8 ms per row; extrapolated about 3 CPU-hours for level 16 and 30 CPU-hours for level 18, in modules of the same size).
 - **Long trajectories** [Applegate–Lagarias 2003]. A potential `h` on the residues mod 243 with
   `h(a) + 2 ≤ h(a') + 5·[odd move]` for some backward move from every residue mod 729
   prime to 3 gives, for
@@ -1005,7 +1027,7 @@ shape; ours was written independently and is not the first in Lean.
   `26/53` too, except its claim check, which was run locally (7.3); its oleans were replayed with
   `leanchecker` and audited with `alcheck` like those of the other ratios. Natural
   extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger modulus for the
-  Krasikov exponent (`0.8531` mod `3^11`; the scheme keeps growing slowly with the modulus), and an integrality argument for `m ≥ 2` in
+  Krasikov–Lagarias exponent (`0.8812` at level 15; levels 16–18 would give about `0.889`–`0.903` at roughly 3 times the kernel cost per level), and an integrality argument for `m ≥ 2` in
   4.3.
 
 ## References

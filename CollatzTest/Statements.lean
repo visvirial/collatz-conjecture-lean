@@ -45,6 +45,11 @@ example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
     κ * (N : ℝ) ^ ((8531 : ℝ) / 10000) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
   card_reachesOne_ge_rpow_krasikov1_h11
 
+open Classical in
+example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
+    κ * (N : ℝ) ^ ((2181 : ℝ) / 2500) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
+  card_reachesOne_ge_rpow_kl14
+
 example (x : ℤ_[2]) : TwoAdic.Qequiv (TwoAdic.T x) = TwoAdic.shift (TwoAdic.Qequiv x) :=
   TwoAdic.Qequiv_conj x
 example {p : ℕ} (hp : 1 ≤ p) : Nat.card {x : ℤ_[2] // TwoAdic.T^[p] x = x} = 2 ^ p :=
