@@ -225,7 +225,12 @@ even steps, so `p ≥ 301 994` (`CollatzBig.Ext.kstepT_period_ge`).
   pieces) the exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`), matching
   their `0.84`. Mod `3^11` (`Collatz/KrasikovGen1H11.lean`; 531441 inequalities in 81 pieces over
   the 9 modules `Collatz/K1H11/P*.lean`, the constants in blocks found through a binary tree of
-  definitions) it is `8531/10000 = 0.8531` (`card_reachesOne_ge_rpow_krasikov1_h11`).
+  definitions) it is `8531/10000 = 0.8531` (`card_reachesOne_ge_rpow_krasikov1_h11`), their `k = 12`,
+  beyond their Table 2 (`k ≤ 11`). This is not a new record: the unrefereed repository
+  `msharpe248/collatz` lists the same optimum `0.8531361` for `k = 12` and states Lean bounds up to
+  `0.8676` (`k = 14`), reported as kernel-checked (not checked by us); Mazur's 2026 preprint states
+  `0.90` with `native_decide` certificates. Details and sources: report, "Comparison with the
+  literature".
 - **Long trajectories** [Applegate–Lagarias 2003]. A potential `h` on the residues mod 243 with
   `h(a) + 2 ≤ h(a') + 5·[odd move]` for some backward move from every residue mod 729
   prime to 3 gives, for
@@ -899,6 +904,20 @@ The paper's enumeration of the known paradoxical sequences is not included.
 
 The main theorem of the paper (almost all orbits attain almost bounded values) is not formalized.
 
+### 9.3 Conway's undecidability theorem (1972)
+
+`Collatz/Conway/` proves that reaching 1 under a generalized Collatz map `g n = a_(n mod p) n + b_(n mod p)`
+is undecidable: `Conway.exists_genCollatz_undecidable` gives one map with all `b_i = 0` for which
+`{n | ∃ k, g^[k] n = 1}` is not `ComputablePred`, and `Conway.genCollatz_reach_one_undecidable` is the
+uniform problem (map given as a list of integer triples). The route: Mathlib's halting problem for
+`Nat.Partrec.Code` is the search for a step bound `y` with `evaln y c 0 ≠ none`; the primitive
+recursive test is compiled along `Nat.Primrec'` into a structured counter program, then into a
+counter machine with one unbounded search loop; the machine is encoded FRACTRAN-style (state and
+registers as prime exponents, step `n ↦ a_(n mod P) n`, halting configuration sent to 1). FRACTRAN
+halting is also undecidable in the Coq Library of Undecidability, and the unrefereed Lean repository
+`moreisee/collatz-conjecture-lean` (November 2026, not checked by us) states a theorem of the same
+shape; ours was written independently and is not the first in Lean.
+
 ## 10. Engineering notes
 
 - **`decide +kernel` at scale.** The kernel evaluates `Nat` literals with GMP, so `Nat.rec` loops
@@ -923,7 +942,7 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
 - The verified range (`7.3·10^9`) is far below published computations; it was chosen as the point
   where the cycle method saturates.
 - Not formalized: Tao's theorem that almost all orbits attain almost bounded values (only the
-  elementary layer of 9.2 is), the Krasikov–Lagarias exponent 0.84, and the full
+  elementary layer of 9.2 is) and the full
   Steiner and Simons–de Weger theorems.
 - `long_stopping_AL_28_59` and `long_stopping_AL_14_29(_paper, _paper_num)` are proved in generated modules that are checked on GitHub Actions; they
   are not part of `lake build` or `lake test`. The evidence is the workflow runs listed in 7.3.
@@ -942,6 +961,8 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   Math. Comp. 72 (2003), 1035–1049.
 - D. J. Bernstein, *A non-iterative 2-adic statement of the 3N+1 conjecture*, Proc. AMS 121 (1994), 405–408.
 - D. J. Bernstein, J. C. Lagarias, *The 3x+1 conjugacy map*, Canad. J. Math. 48 (1996), 1154–1169.
+- J. H. Conway, *Unpredictable iterations*, Proc. 1972 Number Theory Conf., Univ. of Colorado,
+  Boulder (1972), 49–52.
 - R. E. Crandall, *On the "3x+1" problem*, Math. Comp. 32 (1978), 1281–1292.
 - S. Eliahou, *The 3x+1 problem: new lower bounds on nontrivial cycle lengths*, Discrete Math.
   118 (1993), 45–56.

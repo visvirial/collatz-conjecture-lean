@@ -46,7 +46,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Almost every `n` gets below `n^c` for every `c > log 3 / log 4` | `korec` | Korec 1994 |
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
-| At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | Krasikov–Lagarias 2003 (method; their table stops at 0.84) |
+| At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | Krasikov–Lagarias 2003 (method at their `k = 12`; their Table 2 stops at `k = 11`, 0.8418) |
 | Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
@@ -217,7 +217,10 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   exponent is `8417/10000 = 0.8417` (`card_reachesOne_ge_rpow_krasikov1`). Moduli `3^3 … 3^10`
   give `0.689 … 0.842`, the values of Krasikov–Lagarias' Table 2 (their `k` is `h + 1`).
 - `Collatz/KrasikovGen1H11.lean`: the same mod `3^11`, exponent `8531/10000 = 0.8531`
-  (`card_reachesOne_ge_rpow_krasikov1_h11`), beyond Krasikov–Lagarias' `0.84`. The constants
+  (`card_reachesOne_ge_rpow_krasikov1_h11`), beyond the range of Krasikov–Lagarias' Table 2
+  (`k ≤ 11`, best `0.8418`). Not a new record: the unrefereed repository `msharpe248/collatz` lists
+  the same optimum for `k = 12` and states larger exponents (up to `0.8676`, reported as kernel-checked;
+  not checked by us); see `docs/report/report.tex`, "Comparison with the literature". The constants
   (24 bits) are in 243 blocks found through a binary tree of definitions, so that a kernel lookup
   shifts one block instead of the whole table (`Collatz/K1H11/Table.lean`); the 531441 inequalities
   are checked in 81 pieces over the 9 generated modules `Collatz/K1H11/P*.lean`
@@ -229,6 +232,9 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   generalized Collatz map `g n = a_(n mod p) n` whose orbit of the start value reaches `1` exactly when
   the code halts. `exists_genCollatz_undecidable` fixes one such map;
   `genCollatz_reach_one_undecidable` is the uniform form (map given by its coefficient list).
+  Related: the Coq Library of Undecidability proves FRACTRAN halting undecidable, and the unrefereed
+  Lean repository `moreisee/collatz-conjecture-lean` (November 2026, not checked by us) states a theorem
+  of the same shape; this one was written independently.
 - `Collatz/LongStop.lean`, `Collatz/LongStopGen.lean`: a potential on the residues mod `3^J`
   (`scripts/longstop_cert.py`) gives backward paths from `4` in which a proportion `≥ P/Q` of the steps
   are odd. Mod `3^5` with `P/Q = 2/5` gives `γ = 1/(log 2 - (2/5) log 3) ≈ 3.94` (`long_stopping_log`);
