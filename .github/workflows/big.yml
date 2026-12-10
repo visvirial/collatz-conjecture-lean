@@ -40,12 +40,19 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      # the account runs at most 20 jobs at once: leave room for the other workflows
-      max-parallel: 14
+      # the account runs at most 40 jobs at once (GitHub Pro, shared with another repository using
+      # up to 10): 28 here unless the repository variable MAX_PARALLEL says otherwise
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
+      # without the AL trees (about 1.2 GB), which no job here reads
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
@@ -98,7 +105,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      # without the AL trees (about 1.2 GB), which no job here reads
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
