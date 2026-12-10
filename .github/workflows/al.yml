@@ -24,7 +24,7 @@ name: Applegate-Lagarias kernel search
 # API's artifact list; every download retried). In module form the final assembly job reads no K
 # olean at all; in classic form it downloads all of them.
 #
-# At most 28 cost, chunk and assemble1 jobs run at a time (the repository variable MAX_PARALLEL
+# At most 24 cost, chunk and assemble1 jobs run at a time (the repository variable MAX_PARALLEL
 # overrides this), which leaves room under the account's limit of 40 concurrent jobs (GitHub Pro)
 # for the other repository using up to 10 and for the Lean CI.
 #
@@ -197,7 +197,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: true
-      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '24') }}
       matrix:
         cjob: ${{ fromJSON(needs.tree.outputs.cjobs) }}
     steps:
@@ -334,7 +334,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '24') }}
       matrix:
         include: ${{ fromJSON(needs.generate.outputs.shards) }}
     steps:
@@ -543,7 +543,7 @@ jobs:
     strategy:
       # a failed job (e.g. a download) can be re-run alone
       fail-fast: false
-      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '24') }}
       matrix:
         ashard: ${{ fromJSON(needs.generate.outputs.ashards) }}
     steps:

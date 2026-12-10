@@ -13,7 +13,7 @@ name: CollatzBig 2^40 (chunks and assembly)
 #   together cover all shards, and `big-run` = a run of big.yml (at most 7 days old: artifact
 #   retention) for the 2^32 chunks that the base range CollatzBig.descends_below needs.
 #
-# Matrix: at most 256 jobs per run; at most 28 run at a time (the repository variable MAX_PARALLEL
+# Matrix: at most 256 jobs per run; at most 24 run at a time (the repository variable MAX_PARALLEL
 # overrides this): the account (GitHub Pro) runs at most 40 jobs at once, shared with another
 # repository using up to 10.
 #
@@ -66,7 +66,7 @@ jobs:
       actions: write
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '24') }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:

@@ -42,8 +42,8 @@ jobs:
     strategy:
       fail-fast: false
       # the account runs at most 40 jobs at once (GitHub Pro, shared with another repository using
-      # up to 10): 28 here unless the repository variable MAX_PARALLEL says otherwise
-      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '28') }}
+      # up to 10): 24 here unless the repository variable MAX_PARALLEL says otherwise
+      max-parallel: ${{ fromJSON(vars.MAX_PARALLEL || '24') }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
