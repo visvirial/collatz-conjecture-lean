@@ -450,6 +450,7 @@ theorem conjecture_iff_three_mul_Q : Conjecture ↔ ∀ n : ℕ, 1 ≤ n → ∃
 | `CollatzBig.Big40` (prepared, not yet compiled) | `n < 2^40` | 1299 modules (`B40/R*`, `B40/Y*`), 662899 declarations | `descends_below`, `cycle_length_ge` (27869189), `stopsBy_iff_goodSet` (level `< 17087915`) |
 | `CollatzBig.Circuit` | — | `CircuitCert` | `no_circuit` |
 | `CollatzBig.MCycle` | — | `MCycleCert` | `reachesOne_of_blocks_le_13` … `_469` |
+| `CollatzBig.Cycle40` (prepared, compiled after `Big40`) | from `n < 2^40` | — (certificates in `Collatz/Log23Chain.lean`) | `no_circuit` (`k < 3149971404836`), `reachesOne_of_blocks_le_6` … `_13421` |
 
 Chunk theorems are `kallFrom (resCheck 24 256 1000) lo len = true` and similar, proved by
 `decide +kernel` (the kernel has GMP-accelerated `Nat`). Chunk modules import only the Mathlib-free
@@ -483,7 +484,7 @@ gcc -O2 -fopenmp -o plan40 scripts/plan40.c
 python3 scripts/gen_big40.py 26 6 1 256 125 decls.txt .          # byte-identical CollatzBig/B40, Big40
 QUEUE=CollatzBig/B40/queue.txt scripts/distributed/run.sh WORKDIR local:8 otherhost:16
 scripts/assemble_big.sh                                          # the base range
-scripts/big40_build.sh Big40 B40                                 # Big40 and its axiom audit
+scripts/big40_build.sh Big40 B40                                 # Big40, Cycle40 and their axiom audits
 ```
 
 On GitHub Actions this is `.github/workflows/big40.yml` (resumable, split over several dispatches);
@@ -501,6 +502,7 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Defs.lean`, `Kernel.lean`, `ExtDefs.lean`, `ExtKernel.lean`, `CoeffStopDefs.lean` | Mathlib-free kernel checkers and their soundness |
 | `Collatz/Big40Defs.lean`, `Big40Cert.lean`, `Big40Chunk.lean`, `Big40Kernel.lean` | Checkers, convergent certificates, chunk commands and soundness for `n < 2^40` |
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
+| `Collatz/PowRatio.lean`, `Log23Chain.lean`, `Cycle40.lean` | Bounds on `2^x/3^y` without large numerals (`scripts/log23_chain.py`); circuits and `m`-cycles from `n < 2^40` |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
 | `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |
