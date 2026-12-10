@@ -46,7 +46,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Almost every `n` gets below `n^c` for every `c > log 3 / log 4` | `korec` | Korec 1994 |
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
-| At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | improves Krasikov–Lagarias 2003 (0.84) |
+| At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | Krasikov–Lagarias 2003 (method; their table stops at 0.84) |
 | Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |

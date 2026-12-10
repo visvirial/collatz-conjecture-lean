@@ -933,7 +933,7 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `26/53` too, except its claim check, which was run locally (7.3); its oleans were replayed with
   `leanchecker` and audited with `alcheck` like those of the other ratios. Natural
   extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger modulus for the
-  Krasikov exponent (`0.8417` mod `3^10`; the scheme gives `0.8531` mod `3^11`), and an integrality argument for `m ≥ 2` in
+  Krasikov exponent (`0.8531` mod `3^11`; the scheme keeps growing slowly with the modulus), and an integrality argument for `m ≥ 2` in
   4.3.
 
 ## References
