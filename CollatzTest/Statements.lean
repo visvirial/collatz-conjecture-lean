@@ -49,6 +49,8 @@ open Classical in
 example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
     κ * (N : ℝ) ^ ((2181 : ℝ) / 2500) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
   card_reachesOne_ge_rpow_kl14
+-- the hand-written form of `Collatz/KLClaims.lean` (the claim check of .github/workflows/kl.yml)
+example : KLClaims.kl14_2181_2500 := card_reachesOne_ge_rpow_kl14
 
 example (x : ℤ_[2]) : TwoAdic.Qequiv (TwoAdic.T x) = TwoAdic.shift (TwoAdic.Qequiv x) :=
   TwoAdic.Qequiv_conj x
