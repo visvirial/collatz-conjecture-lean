@@ -56,6 +56,7 @@ import Collatz.KLDefs
 import Collatz.KrasikovKL
 import Collatz.KrasikovKLTarget
 import Collatz.KrasikovKL14
+import Collatz.KLClaims
 import Collatz.CoeffStopDefs
 import Collatz.CoeffStop
 import Collatz.ExtDefs

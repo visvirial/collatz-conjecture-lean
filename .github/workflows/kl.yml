@@ -1,0 +1,343 @@
+name: Krasikov-Lagarias certificate (high level)
+
+# Checks the Krasikov-Lagarias difference inequalities at level K with exponent U/V from scratch
+# (Collatz/KrasikovKL.lean) and proves `Collatz.card_reachesOne_ge_rpow_kl<K>`, of the same form as
+# the committed `card_reachesOne_ge_rpow_kl14`. Nothing generated is committed (level 18: 1.3e8
+# rows, about 1 GB of table source); every run regenerates it.
+#
+# generate: scripts/krasikov_kl.py (power iteration with numpy, exact integer check of every row,
+#   deterministic; pinned Python and numpy) writes the table modules KLGen/KL<K>/T*.lean (raw hex
+#   literals and the lookup subtrees over them) and Table.lean (the top of the tree, `W`), the piece modules KLGen/KL<K>/P*.lean (27
+#   pieces of 6561 rows each, `decide +kernel`) and the assembly KLGen/KrasikovKL<K>.lean. The
+#   sha256 of every generated file goes to gen-sums.txt (its own hash is printed in the log and
+#   kept in the final artifact, so a run can be compared with a local generation). The generator
+#   is untrusted: the kernel re-checks every row. The same job compiles the Mathlib-free checker
+#   (Collatz/Defs.lean, Collatz/KLDefs.lean) and the table with plain `lean -o`
+#   (scripts/kl_build.sh) and uploads the oleans (`kl-table`) and the piece and assembly sources
+#   (`kl-src`; the table sources are not uploaded, their hashes are in gen-sums.txt).
+# check: `jobs` jobs, each a contiguous range of the piece modules, `procs` lean processes at a
+#   time on top of the `kl-table` oleans, in 3 parts with a cache save of the finished oleans after
+#   each (a re-run of a lost or failed job resumes after its last finished part; the partial cache
+#   entries are deleted once the job's artifact is uploaded). Uploads the piece oleans (`klp-<job>`)
+#   with a marker: the checker hash and the hash of gen-sums.txt they were checked with.
+# assemble: builds Collatz.KrasikovKL and Collatz.KLClaims with Lake (Mathlib cache), checks that
+#   every piece module is there and every marker matches this checkout and this generation, compiles
+#   the assembly and a check file from a fixed template (scripts/kl_build.sh asm): the axiom audit
+#   of the theorem (`#guard_msgs`: only propext, Classical.choice, Quot.sound) and that it proves
+#   `Collatz.KLClaims.kl<K>_<U>_<V>`, a statement written by hand in Collatz/KLClaims.lean (the
+#   run fails if there is none for K, U, V).
+#
+# Lean does not re-check imported theorems, so all jobs of a run use the run's commit and the
+# oleans of this run only (the cache key of a check job includes the checker and generation hashes).
+#
+# Concurrency: max_parallel (input), else the repository variable MAX_PARALLEL, else 24 check jobs
+# at a time (the account's limit of 40 concurrent jobs is shared with other runs).
+#
+# Measured: level 16, 2223/2500, 6 jobs (run 48503860307): generate 2 minutes; 81 piece modules of
+# 177147 rows, about 220 s and 1.3 GB each with 4 processes on a 4-core runner (1.25 ms per row,
+# 5.0 CPU-hours); check jobs 13-18 minutes; assemble 2.5 minutes. The generated files had the same
+# hashes as a local generation. Level 18 (729 piece modules; locally 1.25-1.3 times the time per
+# row of level 16 and 2.1 GB per process; table 0.9 GB of oleans at 9/10, 21-bit weights): expect
+# about 15 job-hours of checks, e.g. jobs=24 of about 40 minutes each, and a generate job of about
+# 15 minutes (power iteration 5 minutes and 7 GB; 27 table modules of 1.6 GB each).
+
+on:
+  workflow_dispatch:
+    inputs:
+      k:
+        description: "level K (weights mod 3^K; 3^(K-1) rows)"
+        required: true
+        default: "16"
+      u:
+        description: "exponent numerator U (U/V in lowest terms, below the optimum of the level)"
+        required: true
+        default: "2223"
+      v:
+        description: "exponent denominator V"
+        required: true
+        default: "2500"
+      jobs:
+        description: "number of check jobs (at most 256)"
+        required: true
+        default: "6"
+      max_parallel:
+        description: "check jobs at a time (empty: repository variable MAX_PARALLEL, else 24)"
+        required: false
+        default: ""
+      procs:
+        description: "lean processes at a time in a check job (4 cores, 16 GB)"
+        required: true
+        default: "4"
+      per:
+        description: "pieces of 6561 rows per module"
+        required: true
+        default: "27"
+
+env:
+  K: ${{ inputs.k }}
+  U: ${{ inputs.u }}
+  V: ${{ inputs.v }}
+  PER: ${{ inputs.per }}
+  NJOBS: ${{ inputs.jobs }}
+  PROCS: ${{ inputs.procs }}
+  TAG: kl${{ inputs.k }}_${{ inputs.u }}_${{ inputs.v }}
+  PYTHON_VERSION: "3.12"
+  NUMPY_VERSION: "2.4.6"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      jobs: ${{ steps.m.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install numpy and Lean
+        run: |
+          python -m pip install -q "numpy==$NUMPY_VERSION"
+          curl -sSfL --retry 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan may fetch the toolchain on first use: fetch it here, with retries, and not in the
+          # parallel lean processes (run 48503860307 lost a check job to a failed download there)
+          for i in 1 2 3 4 5 6; do "$HOME/.elan/bin/lean" --version && break; sleep $((20 * i)); done
+          "$HOME/.elan/bin/lean" --version
+      - name: Generate the certificate
+        run: |
+          case "$K$U$V$PER$NJOBS$PROCS" in *[!0-9]*) echo "inputs must be numbers"; exit 1;; esac
+          # table modules of about 6561 blocks (level 18: 27 modules of about 36 MB)
+          TP=$(( 3 ** (K - 1) / 729 / 6561 )); [ "$TP" -ge 1 ] || TP=1
+          echo "1000" > /proc/self/oom_score_adj || true
+          TM=(); if [ -x /usr/bin/time ]; then TM=(/usr/bin/time -v); fi
+          "${TM[@]}" python scripts/krasikov_kl.py $K $U $V gen --lib KLGen --big $TP --per $PER \
+            2> >(tee gen.log >&2)
+          (cd gen && find . -type f | LC_ALL=C sort | xargs sha256sum) > gen-sums.txt
+          {
+            echo "commit $GITHUB_SHA"
+            echo "command scripts/krasikov_kl.py $K $U $V gen --lib KLGen --big $TP --per $PER"
+            echo "python $(python -c 'import sys; print(sys.version.split()[0])') numpy $(python -c 'import numpy; print(numpy.__version__)')"
+            echo "gen-sums $(sha256sum < gen-sums.txt | cut -c1-64)"
+          } > meta.txt
+          cat meta.txt; du -sh gen; ls gen/KLGen/KL$K | wc -l
+      - name: Compile the checker and the table
+        run: |
+          scripts/kl_build.sh core core
+          scripts/kl_build.sh table gen out core $K 4
+          # the marker every piece olean is checked against
+          echo "$(cat core/checker.txt) $(grep '^gen-sums ' meta.txt)" > out/table.txt
+          cat out/table.txt
+          mkdir -p src/gen/KLGen/KL$K
+          cp gen/KLGen/KL$K/P*.lean gen/KLGen/KL$K/Table.lean src/gen/KLGen/KL$K/
+          cp gen/KLGen/KrasikovKL$K.lean src/gen/KLGen/
+          cp gen-sums.txt meta.txt gen.log src/
+          rm -rf gen
+          mkdir -p tbl && mv core tbl/core && mv out tbl/out && rm -f tbl/out/KLGen/KL$K/*.time
+          du -sh src tbl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kl-src
+          path: src
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kl-table
+          path: tbl
+          compression-level: 0
+          retention-days: 7
+      - id: m
+        run: echo "jobs=$(jq -nc --argjson n "$NJOBS" '[range($n)]')" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: generate
+    if: ${{ !cancelled() && needs.generate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    # actions: write: deleting this job's partial cache entries
+    permissions:
+      contents: read
+      actions: write
+    env:
+      JOB: ${{ matrix.job }}
+      GH_TOKEN: ${{ github.token }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel != '' && inputs.max_parallel || vars.MAX_PARALLEL || '24') }}
+      matrix:
+        job: ${{ fromJSON(needs.generate.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kl-src
+      - uses: actions/download-artifact@v4
+        with:
+          name: kl-table
+          path: tbl
+      - name: Install Lean
+        run: |
+          curl -sSfL --retry 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan may fetch the toolchain on first use: fetch it here, with retries, and not in the
+          # parallel lean processes (run 48503860307 lost a check job to a failed download there)
+          for i in 1 2 3 4 5 6; do "$HOME/.elan/bin/lean" --version && break; sleep $((20 * i)); done
+          "$HOME/.elan/bin/lean" --version
+      - name: Select this job's modules and compute the cache key
+        id: key
+        run: |
+          # the table oleans were compiled with this checkout's checker, from this generation
+          ck="kl-checker $(cat lean-toolchain Collatz/Defs.lean Collatz/KLDefs.lean | sha256sum | cut -c1-64)"
+          [ "$(cat tbl/core/checker.txt)" = "$ck" ] || { echo "the table was compiled with another checker"; exit 1; }
+          [ "$(cat tbl/out/table.txt)" = "$ck $(grep '^gen-sums ' meta.txt)" ] || { echo "table marker mismatch"; exit 1; }
+          (cd gen/KLGen/KL$K && ls P*.lean | sed 's/\.lean$//' | LC_ALL=C sort) > all.txt
+          n=$(wc -l < all.txt); lo=$((n * JOB / NJOBS)); hi=$((n * (JOB + 1) / NJOBS))
+          sed -n "$((lo + 1)),${hi}p" all.txt > mine.txt
+          echo "modules $lo..$((hi - 1)) of $n: $(head -n1 mine.txt)..$(tail -n1 mine.txt)"
+          # three parts (the last ones get the remainder)
+          m=$(wc -l < mine.txt)
+          for p in 0 1 2; do sed -n "$((m * p / 3 + 1)),$((m * (p + 1) / 3))p" mine.txt > part$p.txt; done
+          h=$(cat tbl/out/table.txt mine.txt $(sed "s|^|gen/KLGen/KL$K/|; s|$|.lean|" mine.txt) | sha256sum | cut -c1-40)
+          echo "key=kl-$TAG-$JOB-$h" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: done
+          key: ${{ steps.key.outputs.key }}-p
+          restore-keys: ${{ steps.key.outputs.key }}-p
+      - name: Check part 1 of 3
+        id: p0
+        run: |
+          mkdir -p done; cp -r done/. tbl/out/ 2> /dev/null || true
+          before=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
+          rc=0; scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part0.txt || rc=$?
+          after=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
+          mkdir -p done/KLGen/KL$K; cp tbl/out/KLGen/KL$K/P*.olean tbl/out/KLGen/KL$K/P*.time done/KLGen/KL$K/ 2> /dev/null || true
+          [ "$after" = "$before" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+          exit $rc
+      # also after a failed part: OUT holds only the oleans of successful lean processes
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.p0.outputs.new == 'true' }}
+        with:
+          path: done
+          key: ${{ steps.key.outputs.key }}-p1
+      - name: Check part 2 of 3
+        id: p1
+        run: |
+          before=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
+          rc=0; scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part1.txt || rc=$?
+          after=$(ls tbl/out/KLGen/KL$K/P*.olean 2> /dev/null | wc -l)
+          cp tbl/out/KLGen/KL$K/P*.olean tbl/out/KLGen/KL$K/P*.time done/KLGen/KL$K/ 2> /dev/null || true
+          [ "$after" = "$before" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+          exit $rc
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.p1.outputs.new == 'true' }}
+        with:
+          path: done
+          key: ${{ steps.key.outputs.key }}-p2
+      - name: Check part 3 of 3
+        run: scripts/kl_build.sh check gen tbl/out tbl/core $K $PROCS part2.txt
+      - name: Collect this job's oleans and their marker
+        run: |
+          mkdir -p up
+          while read -r m; do
+            f=tbl/out/KLGen/KL$K/$m.olean; test -s "$f" || { echo "missing $m"; exit 1; }
+            cp "$f" up/; echo "$m: $(tail -n1 tbl/out/KLGen/KL$K/$m.time 2> /dev/null || echo cached)"
+          done < mine.txt | tee up/times-$JOB.txt
+          (cd up && sha256sum P*.olean) > up/sums-$JOB.txt
+          cp tbl/out/table.txt up/marker-$JOB.txt
+          du -sh up
+      - uses: actions/upload-artifact@v4
+        with:
+          name: klp-${{ matrix.job }}
+          path: up
+          retention-days: 7
+      - name: Delete this job's partial cache entries
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          for k in $(gh cache list -R "$GITHUB_REPOSITORY" --key "$KEY-p" --limit 100 --json key --jq '.[].key' 2> /dev/null || true); do
+            gh cache delete "$k" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && echo "deleted cache entry $k" || echo "could not delete $k (ignored)"
+          done
+
+  assemble:
+    needs: [generate, check]
+    if: ${{ !cancelled() && needs.generate.result == 'success' && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kl-src
+      - uses: actions/download-artifact@v4
+        with:
+          name: kl-table
+          path: tbl
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: klp-*
+          merge-multiple: true
+          path: pieces
+      - name: Check the pieces and their markers
+        run: |
+          ck="kl-checker $(cat lean-toolchain Collatz/Defs.lean Collatz/KLDefs.lean | sha256sum | cut -c1-64)"
+          want="$ck $(grep '^gen-sums ' meta.txt)"
+          [ "$(cat tbl/out/table.txt)" = "$want" ] || { echo "table marker mismatch"; exit 1; }
+          for j in $(seq 0 $((NJOBS - 1))); do
+            [ "$(cat pieces/marker-$j.txt)" = "$want" ] || { echo "marker of job $j missing or different"; exit 1; }
+            (cd pieces && sha256sum -c --quiet sums-$j.txt) || { echo "sums of job $j"; exit 1; }
+          done
+          (cd gen/KLGen/KL$K && ls P*.lean | sed 's/\.lean$//') | while read -r m; do
+            test -s pieces/$m.olean || { echo "missing $m"; exit 1; }; done
+          mv pieces/P*.olean tbl/out/KLGen/KL$K/
+          cat pieces/times-*.txt | awk '{ s += $2; if ($4 > mx) mx = $4 } END { printf "piece modules: %d, %.0f s in all (%.2f h), largest %.2f GB\n", NR, s, s / 3600, mx / 1048576 }'
+          cat meta.txt
+      - name: Install Lean
+        run: |
+          curl -sSfL --retry 5 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          # elan may fetch the toolchain on first use: fetch it here, with retries, and not in the
+          # parallel lean processes (run 48503860307 lost a check job to a failed download there)
+          for i in 1 2 3 4 5 6; do "$HOME/.elan/bin/lean" --version && break; sleep $((20 * i)); done
+          "$HOME/.elan/bin/lean" --version
+      - name: Build Collatz.KrasikovKL and Collatz.KLClaims
+        run: |
+          lake exe cache get
+          lake build Collatz.KrasikovKL Collatz.KLClaims
+      - name: Assemble, audit and check the claim
+        run: |
+          set -o pipefail
+          lake env scripts/kl_build.sh asm gen tbl/out $K $U $V 2>&1 | tee claim.txt
+      - name: Keep the result
+        run: |
+          mkdir -p final
+          cp claim.txt meta.txt gen-sums.txt gen.log pieces/times-*.txt final/
+          cp gen/KLGen/KrasikovKL$K.lean gen/ClaimCheck.lean final/
+          ls -la final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kl-final
+          path: final
+          retention-days: 90

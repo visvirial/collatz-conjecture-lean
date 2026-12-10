@@ -49,6 +49,8 @@ open Classical in
 example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
     κ * (N : ℝ) ^ ((2181 : ℝ) / 2500) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
   card_reachesOne_ge_rpow_kl14
+-- the hand-written form of `Collatz/KLClaims.lean` (the claim check of .github/workflows/kl.yml)
+example : KLClaims.kl14_2181_2500 := card_reachesOne_ge_rpow_kl14
 
 open Classical in
 example (t : ℕ) (ht : 0 < t) (h3 : t % 3 ≠ 0) : ∃ κ : ℝ, 0 < κ ∧ ∃ N0 : ℕ, ∀ N : ℕ, N0 ≤ N →
