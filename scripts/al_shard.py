@@ -4,6 +4,11 @@ oleans an assembly job reads.
 
   al_shard.py K MODULES SHARD NSH          the K (chunk) modules of chunk shard SHARD of NSH
   al_shard.py KMAP MODULES NSH             `<K module> <shard>` for every K module
+  al_shard.py KPART MODULES SHARD NSH PART NPART
+                                           part PART (0..NPART-1) of the K modules of chunk shard
+                                           SHARD of NSH: the shard's range cut again into NPART
+                                           contiguous ranges of about equal weight (al.yml checks
+                                           a shard in parts and caches the oleans after each)
   al_shard.py A1 MODULES SHARD NSH         the modules.txt lines of the bottom assembly modules
                                            (importing no other assembly module) of assemble1 job
                                            SHARD of NSH
@@ -107,6 +112,12 @@ def main(a):
     if a[0] == "K":
         ks, sh = kshards(lines, int(a[3]))
         print("".join(f"{l[0]}\n" for l, s in zip(ks, sh) if s == int(a[2])), end="")
+    elif a[0] == "KPART":
+        ks, sh = kshards(lines, int(a[3]))
+        mine = [l for l, s in zip(ks, sh) if s == int(a[2])]
+        mc = int(os.environ.get("AL_MODCOST", "1000000"))
+        pa = ranges(mine, lambda l: int(l[1]) + mc, int(a[5]))
+        print("".join(f"{l[0]}\n" for l, p in zip(mine, pa) if p == int(a[4])), end="")
     elif a[0] == "KMAP":
         ks, sh = kshards(lines, int(a[2]))
         print("".join(f"{l[0]} {s}\n" for l, s in zip(ks, sh)), end="")

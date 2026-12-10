@@ -16,6 +16,11 @@
 #     .olean alone) are not rebuilt; the K oleans the others read must be
 #     present (scripts/al_shard.py NEED: in module form none once all A modules are built);
 #   ALL: both. JOBS lean processes run in parallel (each up to ~4 GB).
+# K only: AL_PART="PART NPART" restricts the shard to its part PART (0..NPART-1; scripts/al_shard.py
+# KPART), so that a CI job can cache its oleans after each part; AL_SKIP_DONE=1 skips the modules
+# whose olean files are all present already (restored from such a cache) and lists the modules it
+# compiles in OLEANDIR/todo-TAG.txt. AL_TIME=1 records the wall time and peak memory of every lean
+# process in M.olean.time.
 # The shard assignment adds AL_MODCOST (default 1000000) to the estimated steps of every module, its
 # fixed cost (checkers 3-5 use a smaller value, as al.yml).
 #
@@ -47,16 +52,18 @@ done_ok() { local o; o=$(obj "$1"); if [ "$(head -n1 "$(src "$1")")" = module ];
 setup() { local f=$1 o; shift; o=$f; printf '{"name": "%s", "isModule": true, "importArts": {' "$f"
   local sep=""; for i in "$@"; do case $i in ALGen.*)
     printf '%s"%s": [["%s"]]' "$sep" "$i" "$(realpath "$(obj "$i")")"; sep=", ";; esac; done; echo '}, "dynlibs": [], "plugins": [], "options": {}}'; }
+# the lean command, under /usr/bin/time with AL_TIME=1 (o: the olean of the caller, comp)
+tm() { if [ "${AL_TIME:-}" = 1 ]; then /usr/bin/time -f "%e s %M KB" -o "$o.time" "$@"; else "$@"; fi; }
 comp() {
   local o; o=$(obj "$1")
   if [ "$(head -n1 "$(src "$1")")" = module ] && grep -q "^import ALGen\." "$(src "$1")"; then
     setup "$1" $(grep "^$1 " "$LIST" | cut -d' ' -f3-) > "$o.setup.json"
-    lean -R "$GEN" --setup "$o.setup.json" -o "$o" "$(src "$1")" > "$o.log" 2>&1
-  else lean -R "$GEN" -o "$o" "$(src "$1")" > "$o.log" 2>&1; fi \
+    tm lean -R "$GEN" --setup "$o.setup.json" -o "$o" "$(src "$1")" > "$o.log" 2>&1
+  else tm lean -R "$GEN" -o "$o" "$(src "$1")" > "$o.log" 2>&1; fi \
     || { cat "$o.log"; echo "FAILED $1"; return 1; }
   done_ok "$1" || { echo "FAILED $1: missing olean parts"; return 1; }
 }
-export -f comp done_ok setup
+export -f comp done_ok setup tm
 # module form: the library modules the generated files import must be modules themselves (a new
 # checker's files are converted by scripts/lean_modularize.py)
 if [ "$(head -n1 "$GEN/ALGen/$TAG/Final.lean")" = module ]; then
@@ -65,9 +72,19 @@ if [ "$(head -n1 "$GEN/ALGen/$TAG/Final.lean")" = module ]; then
 fi
 if [ "$WHAT" = K ] || [ "$WHAT" = ALL ]; then
   # the K modules of this shard: a contiguous range of modules.txt (scripts/al_shard.py)
-  AL_MODCOST=$MC python3 scripts/al_shard.py K "$LIST" "$SHARD" "$NSH" > "$OUT/mine-$TAG.txt"
-  echo "$(wc -l < "$OUT/mine-$TAG.txt") chunk modules"
-  xargs -P "$JOBS" -I{} bash -c 'comp {}' < "$OUT/mine-$TAG.txt" || { echo "chunk modules failed"; exit 1; }
+  if [ -n "${AL_PART:-}" ]; then
+    read -r PART NPART <<< "$AL_PART"
+    AL_MODCOST=$MC python3 scripts/al_shard.py KPART "$LIST" "$SHARD" "$NSH" "$PART" "$NPART" > "$OUT/mine-$TAG.txt"
+    echo "part $PART of $NPART: $(wc -l < "$OUT/mine-$TAG.txt") chunk modules"
+  else
+    AL_MODCOST=$MC python3 scripts/al_shard.py K "$LIST" "$SHARD" "$NSH" > "$OUT/mine-$TAG.txt"
+    echo "$(wc -l < "$OUT/mine-$TAG.txt") chunk modules"
+  fi
+  if [ "${AL_SKIP_DONE:-}" = 1 ]; then
+    while read -r m; do done_ok "$m" || echo "$m"; done < "$OUT/mine-$TAG.txt" > "$OUT/todo-$TAG.txt"
+    echo "$(wc -l < "$OUT/todo-$TAG.txt") of them to compile (the others are compiled already)"
+  else cp "$OUT/mine-$TAG.txt" "$OUT/todo-$TAG.txt"; fi
+  xargs -r -P "$JOBS" -I{} bash -c 'comp {}' < "$OUT/todo-$TAG.txt" || { echo "chunk modules failed"; exit 1; }
   while read -r m; do done_ok "$m" || { echo "incomplete $m"; exit 1; }; done < "$OUT/mine-$TAG.txt"
 fi
 if [ "$WHAT" = A1 ]; then
