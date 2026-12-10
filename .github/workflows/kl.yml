@@ -33,7 +33,12 @@ name: Krasikov-Lagarias certificate (high level)
 # Concurrency: max_parallel (input), else the repository variable MAX_PARALLEL, else 24 check jobs
 # at a time (the account's limit of 40 concurrent jobs is shared with other runs).
 
+# The push trigger only registers the workflow (GitHub dispatches only workflows it has seen run):
+# a push run skips every job.
 on:
+  push:
+    branches: [kl-big]
+    paths: [".github/workflows/kl.yml"]
   workflow_dispatch:
     inputs:
       k:
@@ -82,6 +87,7 @@ permissions:
 
 jobs:
   generate:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     outputs:
