@@ -35,6 +35,16 @@ example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
     κ * (N : ℝ) ^ ((303 : ℝ) / 625) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
   card_reachesOne_ge_rpow_krasikov
 
+open Classical in
+example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
+    κ * (N : ℝ) ^ ((8417 : ℝ) / 10000) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
+  card_reachesOne_ge_rpow_krasikov1
+
+open Classical in
+example : ∃ κ : ℝ, 0 < κ ∧ ∀ N : ℕ, 5 ≤ N →
+    κ * (N : ℝ) ^ ((8531 : ℝ) / 10000) ≤ (((range (N + 1)).filter ReachesOne).card : ℝ) :=
+  card_reachesOne_ge_rpow_krasikov1_h11
+
 example (x : ℤ_[2]) : TwoAdic.Qequiv (TwoAdic.T x) = TwoAdic.shift (TwoAdic.Qequiv x) :=
   TwoAdic.Qequiv_conj x
 example {p : ℕ} (hp : 1 ≤ p) : Nat.card {x : ℤ_[2] // TwoAdic.T^[p] x = x} = 2 ^ p :=
@@ -128,6 +138,63 @@ end Collatz.TwoAdic
 example (a d : ℕ) (hd : 1 ≤ d) :
     Conjecture ↔ ∀ n, 1 ≤ a + d * n → ReachesOne (a + d * n) :=
   MonksAP.conjecture_iff_arith_prog a d hd
+
+/-! Circuits and `m`-cycles from the verification below `2^40` (`Collatz.Cycle40`); the hypothesis
+`h40` is discharged by `CollatzBig.Big40.descends_below` outside the `Collatz` target. -/
+
+example {a b c d N M S k₀ n k l : ℕ} (hdet : b * c = a * d + 1)
+    (hlow : 2 ^ a < 3 ^ b) (hup : (M + 1) * 3 ^ d ≤ M * 2 ^ c) (hMS : M ≤ S * N)
+    (hS : ∀ s < S, 1 ≤ s → k₀ ≤ s * d % b) (hk₀ : M + 1 ≤ 2 ^ k₀)
+    (hsmall : ∀ y, 1 ≤ y → y < N → ReachesOne y) (hc : IsCircuit n k l) (hk : k < b + d) :
+    n = 1 ∧ k = 1 ∧ l = 1 := no_circuit_of_farey_two_adic hdet hlow hup hMS hS hk₀ hsmall hc hk
+
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n k l : ℕ}
+    (hc : IsCircuit n k l) (hk : k < 3149971404836) : n = 1 ∧ k = 1 ∧ l = 1 :=
+  Cycle40.no_circuit h40 hc hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 6)
+    (hk : oddCount K n < 137528045312) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_6 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 11)
+    (hk : oddCount K n < 72057431991) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_11 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 68)
+    (hk : oddCount K n < 6586818670) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_68 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 116)
+    (hk : oddCount K n < 6586818670) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_116 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 1967)
+    (hk : oddCount K n < 397573379) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_1967 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 5785)
+    (hk : oddCount K n < 171928773) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_5785 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 9603)
+    (hk : oddCount K n < 118212940) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_9603 h40 hn hK hper hm hk
+example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
+    (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 13421)
+    (hk : oddCount K n < 64497107) : ReachesOne n :=
+  Cycle40.reachesOne_of_blocks_le_13421 h40 hn hK hper hm hk
+
+/-! J. H. Conway 1972: the generalized Collatz problem is undecidable (`Collatz.Conway`). -/
+
+example : ∃ g : Conway.GenCollatz, (∀ i, g.b i = 0) ∧
+    ¬ComputablePred fun n : ℕ => ∃ k, g^[k] n = 1 := Conway.exists_genCollatz_undecidable
+example : ¬ComputablePred fun x : List (ℤ × ℤ × ℕ) × ℕ => ∃ k, (Conway.codeEval x.1)^[k] x.2 = 1 :=
+  Conway.genCollatz_reach_one_undecidable
+example (c : List (ℤ × ℤ × ℕ)) (n : ℕ) : Conway.codeEval c n = if c = [] then n else
+    ((((c.getD (n % c.length) (1, 0, 1)).1 * n + (c.getD (n % c.length) (1, 0, 1)).2.1) /
+      ((c.getD (n % c.length) (1, 0, 1)).2.2 : ℤ)).toNat) := rfl
+example (g : Conway.GenCollatz) (n : ℕ) : ((g n : ℕ) : ℚ) = g.a (n % g.p) * n + g.b (n % g.p) :=
+  Conway.GenCollatz.cast_apply g n
 
 open Collatz
 
