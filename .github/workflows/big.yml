@@ -21,6 +21,7 @@ on:
       - "!**/*.md"
       - "!CollatzBig/B40/**"
       - "!CollatzBig/Big40*.lean"
+      - "!CollatzBig/Cycle40*.lean"
 
 env:
   SHARDS: 200
