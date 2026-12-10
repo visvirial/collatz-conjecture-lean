@@ -292,8 +292,8 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   claim check for 14/29, 15/31, 31/64 and 20/41, the 22/45 run 46489185494 for 22/45 and the 24/49 run 46589969677 for 24/49; for 26/53 the
   assembly run 47613383306 passed `Final` and its audit, and the claim check was run locally
   with the same commit and artifacts after the job reached its time limit. The `K`, `A` and `Final` oleans of the checker 4
-  runs of 4/9, 28/59, 14/29, 15/31, 31/64, 20/41, 22/45 and 24/49 were replayed outside GitHub with `leanchecker`
-  (152 566 `K` and 1 218 `A` modules, all passed, and the claim checks). Details, hashes and the trust
+  runs of 4/9, 28/59, 14/29, 15/31, 31/64, 20/41, 22/45, 24/49 and 26/53 were replayed outside GitHub with `leanchecker`
+  (333 847 `K` and 2 238 `A` modules, all passed, and the claim checks), and audited with `alcheck`. Details, hashes and the trust
   statement are in `data/al/PROVENANCE.md`.
   The generated files are now Lean `module`s (`gen_al.py --form module`, the default; `--form
   classic` writes the earlier files byte for byte), and so are the 22 library files they import

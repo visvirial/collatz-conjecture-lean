@@ -1008,10 +1008,11 @@ the $3x+1$ problem, under the same axiom discipline. They include:
 \item bounded forms of Steiner's and Simons--de Weger's cycle theorems, proved without Baker's
   theorem;
 \item the density theorems of Terras, Everett and Korec, and Lagarias' tail bound;
-\item a Krasikov-type count of the integers that reach $1$, with exponent $0.4848$;
+\item a Krasikov-type count of the integers that reach $1$, with exponent $0.8417$ (Krasikov--Lagarias' value $0.84$);
 \item one-step-potential versions of the long-trajectory bound, with constants up to $5.789$;
 \item the $2$-adic theory of the map (conjugacy, Haar measure, mixing, Bernoulli property, CLT);
-\item parts of several recent papers.
+\item parts of several recent papers;
+\item Conway's theorem that reaching $1$ under generalized Collatz maps is undecidable.
 \end{itemize}
 Four results from the literature were added recently (module headers in \code{Collatz/}):
 \begin{itemize}
@@ -1151,6 +1152,11 @@ item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
   modules on a rented 128-thread machine (about $1\,940$ process-hours), \code{Final} ($18$\,s,
   $28.9$\,GB) and the claim check, all passed; this container allowed enough memory maps for
   \code{Final}.
+\item \emph{Done for $26/53$ (runs 47272232527, 47359207703, 47613383306).} The $181\,281$
+  \code{K} modules on rented 64-core servers (about $3\,800$ process-hours, about 14~USD), the
+  $1\,020$ \code{A} modules on the local machine, \code{Final} ($68$\,s, $57$\,GB) and the claim
+  check, all passed; \code{alcheck} audited all $182\,303$ modules (axioms \lean{propext},
+  \lean{Classical.choice}, \lean{Quot.sound}).
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with

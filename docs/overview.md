@@ -641,7 +641,10 @@ modules (about 5 800 process-hours on two rented CPU machines), the 648 `A` modu
 and 8 `A` modules, `Final` and the claim check, which that run predates), and so was a checker 4
 run of 4/9 (47286902828). The 24/49 run 46589969677 was replayed on a rented 128-thread
 machine: all 72 486 `K` and 436 `A` modules (about 1 940 process-hours), `Final` (18 s, 28.9 GB)
-and the claim check passed.
+and the claim check passed. The 26/53 oleans were replayed too: all 181 281 `K` modules on rented
+64-core servers (about 3 800 process-hours), the 1 020 `A` modules, `Final` (68 s, 57 GB) and the
+claim check passed, and `alcheck` audited all 182 303 modules (`data/al/PROVENANCE.md`, "Replay and
+axiom audit of 26/53").
 
 ### 7.4 GPU search
 
@@ -901,10 +904,10 @@ The main theorem of the paper (almost all orbits attain almost bounded values) i
   `long_stopping_AL_15_31` was first proved with checker 3 and a local assembly (too little memory
   on a runner), then re-checked with checker 4 entirely on GitHub Actions (run 46424372631).
 - `31/64`, `20/41`, `22/45` and `24/49` are proved with checker 4 entirely on GitHub Actions (7.3);
-  `26/53` too, except its claim check, which was run locally (7.3). Its oleans are not yet
-  replayed with `leanchecker`. Natural
-  extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger certificate for the
-  Krasikov exponent (it grows slowly with the modulus), and an integrality argument for `m ≥ 2` in
+  `26/53` too, except its claim check, which was run locally (7.3); its oleans were replayed with
+  `leanchecker` and audited with `alcheck` like those of the other ratios. Natural
+  extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger modulus for the
+  Krasikov exponent (`0.8417` mod `3^10`; the scheme gives `0.8531` mod `3^11`), and an integrality argument for `m ≥ 2` in
   4.3.
 
 ## References

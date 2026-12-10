@@ -1063,6 +1063,37 @@ new axiom in `K00000`, an `A00000` proof replaced by `sorryAx`, and the latter w
 audits; `alcheck` rejected each (the earlier version accepted the last; the classic-form
 correction alone rejected even the untampered modules, counting library theorems as axioms).
 
+## Replay and axiom audit of 26/53 (checker 4)
+
+The oleans of the 26/53 check were the local completion of 2026-12-07: `K` and `A` oleans from the
+artifacts `al-*` of the chunk runs 47272232527 (37 shards) and 47359207703 (160 shards) and `asm-*`
+of the assembly run 47613383306, `Final` compiled locally by `al_build.sh` (sha256
+`922459ede7833b4c92c29d093bf57db508995f892fb070d3cb6e7a5df1015567`; recompiled with `lean -R gen`
+to the same hash). The 160 checker markers all agree, the `K`/`A` olean names equal `modules.txt`
+(181 281 and 1 020), and the generated sources equal `gen-47613383306.tar.xz` of the release below.
+Library checkout `49875d7`, toolchain `leanprover/lean4:v4.36.0`.
+
+* `alcheck` (2026-12-09, local machine, classic form; binary sha256 `c93d31535e8f9120…`, the same as
+  in the eight-ratio audit above): 182 303 modules `OK` (181 281 `K`, 1 020 `A`, `Final`, the claim
+  check), none `FAIL`; the closure of generated imports from `Final` and the claim check is exactly
+  these modules; the union of axioms is `propext`, `Classical.choice`, `Quot.sound` (3 h 02 min).
+  `alcheck-26-53.tar.xz` (sha256 `6b4045bb99955239ea31ba768eb836733b360f5bda241d0214b1f27afbc0db0d`).
+* `leanchecker`, one process per module:
+  * all 181 281 `K` modules on rented 64-core servers (Akash Network, 64 processes each, 2026-12-09/10;
+    3 801 process-hours, about 14 USD);
+  * the 1 020 `A` modules on the local machine (6 at a time, about 40 s and 6.3 GB each);
+  * `Final` (68 s, 57 GB);
+  * the claim check (`claim_check : Claims.paperNum_26_53 := long_stopping_AL_26_53_paper_num`
+    with its `#guard_msgs` axiom audit), compiled and replayed.
+
+  Every module returned status 0 with an empty log. Five server leases were closed by mistake
+  during the run; their unfinished parts were re-run from scratch. The result files, the scripts
+  and the sha256 of all 182 302 replayed oleans are in `leanchecker-replay-26-53.tar.xz` (sha256
+  `7079e4a2d2ab4d9425a232954febe917096bf72da03886f13b0ef4b2b718e75b`).
+
+With this, every ratio checked so far has its chunk and assembly proofs replayed by the kernel
+outside GitHub and audited for axioms from the proof terms.
+
 ## Preparation for ratio 1/2 (not yet run)
 
 Streaming generation (`gen_al.py --sort`, `--plan`, `--shard`; `al_cert` in batches of 65 536
@@ -1211,8 +1242,9 @@ logs and run metadata of the runs 46339250673, 46343478655, 46254585172, 4626755
 (26/53),
 the logs of the local 15/31 assembly and the `leanchecker` replay results of 14/29, of
 15/31, 31/64, 20/41 and 22/45, of 4/9 and 28/59, and of 24/49, and the
-log of the local 26/53 completion (`local-26-53-claim-check.tar.xz`), and the `alcheck` audit of
-the eight ratios (`alcheck-replay-8.tar.xz`) are attached to the release
+log of the local 26/53 completion (`local-26-53-claim-check.tar.xz`), the `alcheck` audit of
+the eight ratios (`alcheck-replay-8.tar.xz`), and the `alcheck` audit and `leanchecker` replay of
+26/53 (`alcheck-26-53.tar.xz`, `leanchecker-replay-26-53.tar.xz`) are attached to the release
 [`al-evidence-2026-12-01`](https://github.com/visvirial/collatz-conjecture-lean/releases/tag/al-evidence-2026-12-01)
 (with `SHA256SUMS`). On 2026-12-09 `alcheck-replay-8.tar.xz`, `leanchecker-14-29.tar.xz` and
 `leanchecker-replay-28-59.tar.xz` were replaced by copies in which local directory paths in the
