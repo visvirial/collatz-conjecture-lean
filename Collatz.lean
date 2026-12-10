@@ -41,6 +41,8 @@ import Collatz.MCycle
 import Collatz.PowRatio
 import Collatz.Log23Chain
 import Collatz.Cycle40
+import Collatz.Log23Conv
+import Collatz.CircuitTwoAdic
 import Collatz.Crandall
 import Collatz.Krasikov
 import Collatz.KrasikovGen
