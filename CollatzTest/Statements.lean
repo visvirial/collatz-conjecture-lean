@@ -151,6 +151,8 @@ example {a b c d N M S k₀ n k l : ℕ} (hdet : b * c = a * d + 1)
 example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n k l : ℕ}
     (hc : IsCircuit n k l) (hk : k < 3149971404836) : n = 1 ∧ k = 1 ∧ l = 1 :=
   Cycle40.no_circuit h40 hc hk
+example {n k l : ℕ} (hc : IsCircuit n k l) (hk : k < 10 ^ 490) : n = 1 ∧ k = 1 ∧ l = 1 :=
+  no_circuit_lt_ten_pow_490 hc hk
 example (h40 : ∀ n, 2 ≤ n → n < 1099511627776 → Descends n) {n K : ℕ}
     (hn : 1 ≤ n) (hK : 1 ≤ K) (hper : kstepT^[K] n = n) (hm : oddBlocks K n ≤ 6)
     (hk : oddCount K n < 137528045312) : ReachesOne n :=
