@@ -167,9 +167,10 @@ nontrivial circuits using Baker's theorem.
 classical (Davison [1977] writes the start as `2^k h - 1`; Simons–de Weger [2005, §1.4] and
 Hercher [2023, Lemma 8] state `n ≥ 2^k - 1`), and the same 2-adic Farey argument is formalized in
 other Lean repositories with smaller bounds (`bohemian-miser/solve-collatz`: `k ≤ 10 781 273`;
-`moreisee/collatz-conjecture-lean`: `k ≥ 971`); `EvanOman/collatz-lean` claims the full Steiner
-theorem from a Baker-free irrationality measure (not built by us). Only the size of the certificate
-below is new (report, "Circuits and m-cycles without Baker's theorem"). Circuits with
+`moreisee/collatz-conjecture-lean`: `k ≥ 971`); `EvanOman/collatz-lean` proves the full Steiner
+theorem unconditionally from a Baker-free irrationality measure (we built its commit `e7f1b6d`:
+axioms propext, Classical.choice, Quot.sound; `leanchecker --fresh` passes), which supersedes the
+bounded form below for circuits. Only the size of the certificate below is new (report, "Circuits and m-cycles without Baker's theorem"). Circuits with
 `k < 1636` are excluded from the verification of `n < 1024` (`no_circuit_lt_1636`). For
 `k ≥ 1636`, `n ≥ 2^1636 - 1`, and the plain Farey argument applies to every pair with
 `2^c / 3^d ≥ 1 + 1/M`, `M < 2^1636` (`circuit_k_ge_of_farey_two_pow`). For consecutive

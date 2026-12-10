@@ -1344,7 +1344,7 @@ We searched the literature and GitHub on 10 December 2026; we mark what we read 
   immediate for anyone with a long continued-fraction table (Simons and de~Weger computed partial
   quotients of $\log_23$ up to $a_{200001}$). The argument of steps~1--4 is therefore folklore,
   and we claim no mathematical novelty for it.
-\item \emph{Lean formalizations} (self-published, not refereed; read, not built by us).
+\item \emph{Lean formalizations} (self-published, not refereed; read by us, and built where stated).
   \code{bohemian-miser/solve-collatz}~\cite{Boh26} proves the same 2-adic and Farey argument
   without Mathlib and remarks that $n\ge2^k-1$ makes a verified range unnecessary; it excludes
   circuits with $k\le10\,781\,273$. \code{Collatz/Steiner.lean} of~\cite{Mor26} uses
@@ -1352,9 +1352,9 @@ We searched the literature and GitHub on 10 December 2026; we mark what we read 
   hypothesis. \code{EvanOman/collatz-lean}~\cite{Oma26} (first published 9 December 2026) states
   a Baker-free irrationality measure
   $|S\log2-K\log3|\ge10^{-1300}K^{-600}$ and the full Steiner theorem unconditionally
-  (\lean{steiner_one_circuit_unconditional}); we have read the statements but not built it, and its
-  CI had no completed run when we looked. If it holds, it supersedes every bounded form,
-  including ours: with $n\ge2^k-1$ such a measure leaves only $k$ of order $10^4$ to a
+  (\lean{steiner_one_circuit_unconditional}). We built commit \code{e7f1b6d} on 10 December 2026:
+  the theorem depends only on propext, Classical.choice and Quot.sound, and \code{leanchecker --fresh}
+  accepts its modules. It therefore supersedes every bounded form, including ours, for circuits: with $n\ge2^k-1$ such a measure leaves only $k$ of order $10^4$ to a
   continued-fraction check. The Collatz Conjecture Challenge lists no formalization of
   Steiner's or Simons--de~Weger's theorem (checked 10 December 2026).
 \end{itemize}

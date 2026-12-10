@@ -37,7 +37,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | --- | --- | --- |
 | Every `2 ≤ n < 7281311744` (`= 434·2^24`) drops below itself, hence reaches 1 | `CollatzBig.Ext.descends_below` | (verification) |
 | A nontrivial cycle has length `≥ 492531` (`≥ 301994` in the accelerated convention) | `CollatzBig.Ext.cycle_length_ge` | cf. Eliahou 1993 |
-| No nontrivial circuit (1-cycle) with fewer than `10^490` odd steps, without Baker and without any verification hypothesis | `Collatz.no_circuit_lt_ten_pow_490` | Steiner 1978 (bounded form) |
+| No nontrivial circuit (1-cycle) with fewer than `10^490` odd steps, without Baker and without any verification hypothesis | `Collatz.no_circuit_lt_ten_pow_490` | Steiner 1978 (bounded form; the full theorem is proved Baker-free in `EvanOman/collatz-lean`, built and checked by us) |
 | No nontrivial cycle with `≤ 68` odd blocks and fewer than `64497107` odd steps (up to 470 blocks with smaller bounds) | `CollatzBig.MCycle.reachesOne_of_blocks_le_68`, `CollatzBig.MCycleTwoAdic.reachesOne_of_blocks_le_89` | Simons–de Weger 2005 (bounded form) |
 | Conjecture ⟺ descent in 64 of the 1024 classes mod `2^10` | `conjecture_iff_survivors_descend` | cf. Terras 1976 (classes mod `2^k`) |
 | Almost every `n` drops below itself (density 0 of exceptions) | `almost_all_descend`, `density_not_descends` | Terras 1976, Everett 1977 |
