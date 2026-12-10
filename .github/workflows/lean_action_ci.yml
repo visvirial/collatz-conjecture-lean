@@ -5,10 +5,21 @@ on:
   pull_request:
   workflow_dispatch:
 
+# a newer push to the same branch supersedes a running check (saves runner slots)
+concurrency:
+  group: lean-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
+      # without the AL trees (about 1.2 GB), which the Lean build does not read
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /*
+            !/data/al/tree-*
+          sparse-checkout-cone-mode: false
       - uses: leanprover/lean-action@v1
