@@ -48,6 +48,9 @@ import Collatz.Krasikov
 import Collatz.KrasikovGen
 import Collatz.KrasikovGen1
 import Collatz.KrasikovGen1H11
+import Collatz.KLDefs
+import Collatz.KrasikovKL
+import Collatz.KrasikovKL14
 import Collatz.CoeffStopDefs
 import Collatz.CoeffStop
 import Collatz.ExtDefs

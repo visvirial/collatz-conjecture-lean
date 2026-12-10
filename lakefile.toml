@@ -13,6 +13,11 @@ name = "Collatz"
 [[lean_lib]]
 name = "CollatzTest"
 
+# The Krasikov–Lagarias certificate at level 15 (729 kernel-checked pieces, about 1 CPU-hour):
+# not a default target, build with `lake build CollatzKL`.
+[[lean_lib]]
+name = "CollatzKL"
+
 [[lean_exe]]
 name = "collatz"
 root = "Main"

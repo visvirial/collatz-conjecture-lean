@@ -47,6 +47,8 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | At least `κ N^0.4848` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov` | Crandall 1978, Krasikov 1989 (method) |
 | At least `κ N^0.8417` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1` | Krasikov–Lagarias 2003 (exponent 0.84) |
 | At least `κ N^0.8531` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_krasikov1_h11` | Krasikov–Lagarias 2003 (method at their `k = 12`; their Table 2 stops at `k = 11`, 0.8418) |
+| At least `κ N^0.8724` integers `≤ N` reach 1 | `card_reachesOne_ge_rpow_kl14` | Krasikov–Lagarias 2003 (difference inequalities at their `k = 14`) |
+| … `κ N^0.8812` (separate library `CollatzKL`, not built by default) | `card_reachesOne_ge_rpow_kl15` | Krasikov–Lagarias 2003 (their `k = 15`) |
 | Reaching 1 under a generalized Collatz map `n ↦ a_i n` (`n ≡ i mod p`) is undecidable | `Conway.exists_genCollatz_undecidable`, `Conway.genCollatz_reach_one_undecidable` | Conway 1972 |
 | Infinitely many `n` need `≥ 5.78 log n - c` steps to reach 1 | `long_stopping_log_fifteen` | Applegate–Lagarias 2003 (method) |
 | … `≥ 5.82 log n - c` steps, by the Applegate–Lagarias tree search run in the kernel (GitHub Actions) | `Collatz.LSA.long_stopping_AL_28_59` | Applegate–Lagarias 2003 |
@@ -83,6 +85,7 @@ and `.github/workflows/big.yml` for a re-verification of all of them from source
 lake exe cache get
 lake build      # the Collatz library (CI)
 lake test       # CollatzTest: axiom audit of every Collatz.* declaration, and the main statements
+lake build CollatzKL   # optional: the Krasikov–Lagarias certificate at level 15 (1 CPU-hour)
 ```
 
 `CollatzTest/Axioms.lean` fails the build if any `Collatz.*` declaration uses an axiom other than
@@ -240,6 +243,31 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   shifts one block instead of the whole table (`Collatz/K1H11/Table.lean`); the 531441 inequalities
   are checked in 81 pieces over the 9 generated modules `Collatz/K1H11/P*.lean`
   (`scripts/krasikov_gen1_split.py`, about 1.5 minutes and 8.2 GB each, 14 CPU-minutes in all).
+- `Collatz/KrasikovKL.lean`: Krasikov–Lagarias' own system of difference inequalities (2003; the
+  "no truncation" form `L^NT_k`), proved sound once for any level, exponent `u/v` and integer
+  certificate. Weights `W i` live on the `3^(k-1)` residues `m = 3i + 2` mod `3^k`; every row has at
+  most two terms: `Q W_i ≤ A W_(4i+2 mod 3^(k-1))`, plus `B1 aux` (for `m ≡ 2 mod 9`) or `B3 aux`
+  (for `m ≡ 8 mod 9`), where `aux` is the least of the three lifts of the child's index and
+  `A/Q ≤ 4^(-u/v)`, `B1/Q ≤ (3/4)^(u/v)`, `B3/Q ≤ (3/2)^(u/v)` are checked as integer
+  inequalities. The proof is a strong induction on the number of predecessors under `step`: the
+  predecessor sets of `4a` and of `(2a - 1)/3` (or `2(2a - 1)/3`) are disjoint subsets of that of
+  `a` that miss `a`, so no elimination of advanced terms is needed. Starting from `a = 5`
+  (`card_reachesOne_ge_kl`). The rows are checked by `klRow` in the Mathlib-free
+  `Collatz/KLDefs.lean`: weights in blocks of 729 found through a binary tree of definitions.
+  Mazur (2026) used the same system at level 18 in Lean, with the certificates checked by
+  `native_decide`; here everything is checked by `decide +kernel`.
+  `scripts/krasikov_kl.py` finds the weights by power iteration, checks every row exactly and writes
+  the modules.
+- `Collatz/KrasikovKL14.lean`: level 14 (1594323 rows, `Collatz/KL14/`, 243 pieces in 9 modules,
+  about 2–5 minutes and 1.1 GB each, about 30 CPU-minutes in all), exponent `2181/2500 = 0.8724`
+  (`card_reachesOne_ge_rpow_kl14`); the optimum of the level is about `0.87245`.
+- `CollatzKL/KrasikovKL15.lean` (separate Lake library `CollatzKL`, not a default target:
+  `lake build CollatzKL`): level 15 (4782969 rows, 729 pieces in 9 modules), exponent
+  `2203/2500 = 0.8812` (`card_reachesOne_ge_rpow_kl15`); the optimum of the level is about `0.88125`.
+  The weight table (38 MB of source) takes about 2 minutes and 1.7 GB; each of the 9 check modules
+  (81 pieces, 531441 rows) about 6.5 minutes and 1.2 GB, about 1 CPU-hour in all.
+  The unrefereed repository `msharpe248/collatz` states `0.8676` at `k = 14` as kernel-checked;
+  this is not checked by us. Mazur's `0.90` (level 18) rests on `native_decide`.
 - `Collatz/Conway/`: Conway's undecidability theorem. Halting of `Nat.Partrec.Code` (Mathlib's
   `ComputablePred.halting_problem`) is the search for a step bound `y` with `evaln y c 0 ≠ none`;
   the primitive recursive test is compiled (along `Nat.Primrec'`) into a counter-machine program with
@@ -519,10 +547,11 @@ is documented in [`CollatzBig/PROVENANCE.md`](CollatzBig/PROVENANCE.md).
 | `Collatz/Cycle.lean`, `CycleBound.lean`, `NatCycles.lean`, `Circuit.lean`, `MCycle.lean` | Cycle constraints |
 | `Collatz/PowRatio.lean`, `Log23Chain.lean`, `Cycle40.lean`, `Log23Conv.lean`, `CircuitTwoAdic.lean` | Bounds on `2^x/3^y` without large numerals (`scripts/log23_chain.py`, `scripts/log23_conv.py`); circuits and `m`-cycles from `n < 2^40`; circuits with `k < 10^490`, unconditionally |
 | `Collatz/Terras.lean`, `Korec.lean`, `StoppingTime.lean`, `StoppingDist.lean`, `TerrasD.lean`, `CoeffStop.lean` | Density and stopping times |
-| `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
+| `Collatz/Crandall.lean`, `Krasikov.lean`, `KrasikovGen.lean`, `KrasikovGen1.lean`, `KrasikovGen1H11.lean`, `K1H11/`, `KLDefs.lean`, `KrasikovKL.lean`, `KrasikovKL14.lean`, `KL14/`, `LongStop.lean`, `LongStopGen.lean`, `LongStop12.lean`, `LS12/`, `LongStopFast.lean`, `LSF/`, `LongStop15.lean`, `LS15/` | Integers reaching 1, long trajectories |
 | `Collatz/LongStopAL.lean`, `LongStopAL2.lean`, `LongStopAL3.lean`, `LongStopALCor.lean`, `LSA/`, `data/al/` | Applegate–Lagarias tree search (trees for `.github/workflows/al.yml`), paper-form corollary |
 | `Collatz/Lagarias.lean`, `TwoAdic.lean`, `Periodic.lean`, `Haar.lean`, `Ergodic.lean`, `Mixing.lean`, `Bernoulli.lean`, `LLN.lean`, `CLT.lean`, `Equidist.lean`, `Bernstein.lean`, `BernsteinFormula.lean`, `AutoconjugacyOmega.lean`, `ConjugacyOrder.lean` | The 2-adic map |
 | `Collatz/RozierTerracolParadox.lean`, `TaoSyracuseValuation.lean`, `MonksArithProg.lean`, `ApplegateLagariasSemigroup.lean`, `OptimalCycleMin.lean` | Results from recent papers |
+| `CollatzKL/` | Krasikov–Lagarias certificate at level 15 (separate Lake library, `lake build CollatzKL`) |
 | `CollatzTest/` | Axiom audit and headline statements (`lake test`) |
 | `CollatzBig/` | Generated chunk modules, assembly, audits, `PROVENANCE.md` |
 | `scripts/` | Generators, certificate searches, distributed build scripts |
