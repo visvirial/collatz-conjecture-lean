@@ -140,7 +140,12 @@ theorem CollatzBig.Circuit.no_circuit {n k l : ℕ} (hc : IsCircuit n k l) (hk :
 
 The verified range is in fact not needed: a circuit with `k` odd steps starts at
 `n ≡ -1 (mod 2^k)` (`IsCircuit.two_pow_dvd`), so `n ≥ 2^k - 1`. Circuits with `k < 1636` are
-excluded by the verification of `n < 1024` (`no_circuit_lt_1636`); for `k ≥ 1636` the size bound
+excluded by the verification of `n < 1024` (`no_circuit_lt_1636`). (The congruence is classical:
+Davison 1977 writes a circuit start as `2^k h - 1`, and Simons–de Weger 2005, §1.4, and Hercher 2023,
+Lemma 8, state `n ≥ 2^k - 1`; other Lean repositories formalize the same argument with smaller
+bounds, and one claims the full Steiner theorem without Baker, see `docs/report/report.tex`,
+"Circuits and m-cycles without Baker's theorem". What is new here is only the size of the kernel-checked
+certificate.) For `k ≥ 1636` the size bound
 `n ≥ 2^1636 - 1` is enough for every Farey pair of convergents up to about `10^491`
 (`circuit_k_ge_of_farey_two_pow`). With the consecutive convergents `a/b`, `c/d` of `log₂ 3` with
 `b + d ≥ 10^490` (certificates `2^a < 3^b` and `(M + 1) 3^d ≤ M 2^c` multiplied along the continued

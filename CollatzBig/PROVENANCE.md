@@ -132,3 +132,28 @@ python3 scripts/gen_big40.py 26 6 1 256 125 decls.txt .
   `Y003` (1.18 million values of b) 61 s, 1.0 GB. The final theorems of `Big40.lean` elaborate and
   pass the kernel against stand-ins for `resAll`, `cycAll` and the 2^32 base; the full path
   (chunks, assembly, `#guard_msgs` audit) was run on a small range (`--base toy`, n < 2^20).
+
+## Replay of library modules with `leanchecker` and `alcheck` (2026-12-10)
+
+The oleans of `lake build` at `87614f3` (sources of these modules unchanged at `58a0c4d`) for
+`Collatz.CircuitTwoAdic`, `Log23Conv`, `PowRatio`, `Log23Chain`, `Cycle40`, `KrasikovGen1`,
+`KrasikovGen1H11`, `K1H11.P00`-`P08`, `K1H11.Table` and the six `Collatz.Conway.*` modules (23
+modules) were replayed on the desktop, one process with one thread at a time (toolchain
+`leanprover/lean4:v4.36.0`, Mathlib `fc4f59e5`):
+
+- `lake env leanchecker MODULE`: all 23 exit 0 with empty output (about 20 min in all;
+  `KrasikovGen1` 182 s and 8.0 GB, each `K1H11.P*` 86-266 s and 7.7 GB, the others 6-12 s and
+  6.3 GB, among them `Log23Conv` 12 s).
+- `alcheck --form classic` (`scripts/ALCheck.lean`): 19 OK; the four Conway modules that define
+  inductive types or have compiler-generated unsafe/partial auxiliaries are rejected by its
+  kinds check, which only admits theorems and safe definitions (it is written for generated
+  modules). A variant with a `--lib` option that also admits safe inductive types, constructors,
+  recursors and (with `--replay` only) unsafe/partial definitions, and counts any axiom declared
+  in the module itself, passed all 23 with `--replay`: kernel replay plus recount of the axioms
+  from the proof terms. Axioms found: `propext`, `Classical.choice`, `Quot.sound` at most;
+  none for the nine `K1H11.P*` certificate modules.
+
+Imported modules are trusted as loaded from the oleans (no `--fresh` replay); for imported
+constants `alcheck` uses the axiom lists stored by their defining modules. The `--lib` variant is
+a small local patch of `scripts/ALCheck.lean` and is not committed. Tool hashes: `leanchecker`
+`2b2ff088…`, `alcheck` `b91db91d…`, the variant `c0ffd2f7…`.

@@ -163,7 +163,13 @@ nontrivial circuits using Baker's theorem.
 
 **Unconditional form.** The verified range is not needed. Along the odd run
 `2 (T x + 1) = 3 (x + 1)`, so `2^k (T^k n + 1) = 3^k (n + 1)` and `n ≡ -1 (mod 2^k)`
-(`IsCircuit.two_pow_dvd`): a circuit with `k` odd steps starts at `n ≥ 2^k - 1`. Circuits with
+(`IsCircuit.two_pow_dvd`): a circuit with `k` odd steps starts at `n ≥ 2^k - 1`. This is
+classical (Davison [1977] writes the start as `2^k h - 1`; Simons–de Weger [2005, §1.4] and
+Hercher [2023, Lemma 8] state `n ≥ 2^k - 1`), and the same 2-adic Farey argument is formalized in
+other Lean repositories with smaller bounds (`bohemian-miser/solve-collatz`: `k ≤ 10 781 273`;
+`moreisee/collatz-conjecture-lean`: `k ≥ 971`); `EvanOman/collatz-lean` claims the full Steiner
+theorem from a Baker-free irrationality measure (not built by us). Only the size of the certificate
+below is new (report, "Circuits and m-cycles without Baker's theorem"). Circuits with
 `k < 1636` are excluded from the verification of `n < 1024` (`no_circuit_lt_1636`). For
 `k ≥ 1636`, `n ≥ 2^1636 - 1`, and the plain Farey argument applies to every pair with
 `2^c / 3^d ≥ 1 + 1/M`, `M < 2^1636` (`circuit_k_ge_of_farey_two_pow`). For consecutive
@@ -1011,10 +1017,13 @@ shape; ours was written independently and is not the first in Lean.
 - J. H. Conway, *Unpredictable iterations*, Proc. 1972 Number Theory Conf., Univ. of Colorado,
   Boulder (1972), 49–52.
 - R. E. Crandall, *On the "3x+1" problem*, Math. Comp. 32 (1978), 1281–1292.
+- J. L. Davison, *Some comments on an iteration problem*, Proc. 6th Manitoba Conf. Numer. Math.
+  (Winnipeg, 1976), Congr. Numer. 18 (1977), 55–59.
 - S. Eliahou, *The 3x+1 problem: new lower bounds on nontrivial cycle lengths*, Discrete Math.
   118 (1993), 45–56.
 - C. J. Everett, *Iteration of the number-theoretic function f(2n) = n, f(2n+1) = 3n+2*,
   Adv. Math. 25 (1977), 42–45.
+- C. Hercher, *There are no Collatz m-cycles with m ≤ 91*, arXiv:2201.00406 (2023).
 - I. Korec, *A density estimate for the 3x+1 problem*, Math. Slovaca 44 (1994), 85–89.
 - I. Krasikov, *How many numbers satisfy the 3x+1 conjecture?*, Internat. J. Math. Math. Sci. 12
   (1989), 791–796.
