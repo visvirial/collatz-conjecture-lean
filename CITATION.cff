@@ -5,6 +5,7 @@ title: "collatz-conjecture-lean: a Lean 4 formalization of partial results on th
 authors:
   - family-names: "Hyuga"
     given-names: "Masahiko"
+    affiliation: "Janom LLC"
 abstract: >-
   A Lean 4 + Mathlib formalization of partial results on the Collatz (3x+1) conjecture.
   The conjecture itself is not proved. The library proves reductions, density theorems,
