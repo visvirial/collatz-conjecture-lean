@@ -1,6 +1,6 @@
 % A kernel-checked proof of the Applegate--Lagarias lower bound for 3x+1 total stopping times.
 % Technical report, DRAFT. Every number is taken from a file of the repository (cited inline).
-% Items marked \TODO{...} are open. The committed PDF is compiled with pdflatex (run it three
+% The committed PDF is compiled with pdflatex (run it three
 % times); Tectonic (`tectonic report.tex`) and lualatex also work.
 \documentclass[11pt]{article}
 
@@ -80,7 +80,7 @@
 for $3x+1$ total stopping times\\[0.5ex]
 \large Technical report (draft)}
 \author{Masahiko Hyuga\\ \small Janom LLC}
-\date{\TODO{date} \quad (repository \code{collatz-conjecture-lean}, Lean 4 v4.36.0, Mathlib v4.36.0)}
+\date{12 December 2026 \quad (repository \code{collatz-conjecture-lean}, Lean 4 v4.36.0, Mathlib v4.36.0)}
 
 \begin{document}
 \maketitle
@@ -115,8 +115,7 @@ search programs, the distributed check and its failure modes, and what remains t
 \end{abstract}
 
 \paragraph{Status of this draft.} Every number below is taken from a file of the repository or
-from a GitHub Actions run whose id is given; the source is given next to it. Items marked
-\TODO{} are open. Checker version~3 (Section~\ref{sec:v3}) is merged and has passed full checks
+from a GitHub Actions run whose id is given; the source is given next to it. Checker version~3 (Section~\ref{sec:v3}) is merged and has passed full checks
 of $4/9$ and $28/59$ on GitHub Actions. The $14/29$ theorem was first checked with version~1 and
 then re-checked end to end in one GitHub Actions run with version~4 (Section~\ref{sec:v4}), which
 also proves its paper form.
@@ -249,9 +248,12 @@ whom; checked 10 December 2026). The self-published Lean developments on predece
 that we found (Section~\ref{sec:kl-lit}) do not state an Applegate--Lagarias-type bound. On the
 Lean Zulip we found a conditional no-cycle
 development whose computations use \code{native_decide}, but no kernel-checked bound of this
-kind. Searches of the Isabelle Archive of Formal Proofs and for Coq/Rocq developments found no
-Collatz entry. \TODO{look through the AFP and Rocq package indexes directly, and Lagarias'
-annotated bibliographies~\cite{Lag06}, before submission.}
+kind. On 11 December 2026 we searched the full entry list of the Isabelle Archive of Formal Proofs
+(1066 entries) and the names of the 614 packages of the Rocq opam repository (\code{released}) for
+``Collatz'', ``Syracuse'', ``3x+1'' and ``hailstone'', and the full text of Lagarias' annotated
+bibliographies~\cite{Lag03,Lag06} for proof assistants (Coq, Isabelle, HOL, ACL2, Lean) and for
+machine-checked or formal proofs: none of them lists a formalization of a $3x+1$ result. The
+bibliographies end in 2009; work after that is covered only by the searches above.
 
 Large kernel-checked computations have precedents, such as the four-colour theorem in
 Coq~\cite{Gon08} and the Flyspeck proof of the Kepler conjecture~\cite{Hal17}. The present work
@@ -1987,6 +1989,11 @@ Acta Arith.\ \textbf{109} (2003), no.~3, 237--258. arXiv:math/0205002.
 I.~Krasikov,
 \emph{How many numbers satisfy the $3x+1$ conjecture?},
 Internat.\ J.\ Math.\ Math.\ Sci.\ \textbf{12} (1989), 791--796.
+
+\bibitem[Lag03]{Lag03}
+J.~C. Lagarias,
+\emph{The $3x+1$ problem: an annotated bibliography (1963--1999)},
+arXiv:math/0309224.
 
 \bibitem[Lag03]{Lag03}
 J.~C. Lagarias,
