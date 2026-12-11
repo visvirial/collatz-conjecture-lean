@@ -127,8 +127,7 @@ The ratios $31/64$, $20/41$, $22/45$ and $24/49$ were then checked with version~
 GitHub Actions, and so was $26/53$, except for its claim check, which ran out of time on the runner
 and was run on a local machine with the same commit and artifacts.
 The ratio $1/2$ (Section~\ref{sec:half}) was checked with version~5 in Lean's module form
-entirely on GitHub Actions, in runs 48227102896 and 48613920585. Items marked TODO-RUN2 are
-filled in from the second run.
+entirely on GitHub Actions, in runs 48227102896 and 48613920585.
 
 %=====================================================================
 \section{Introduction}
@@ -938,7 +937,7 @@ $20/41$ (v4) & 46384851014 (one run) & 20 chunk + 4 + 1 & 42.7 runner-hours (chu
 $22/45$ (v4) & 46489185494 (one run) & 32 chunk + 6 + 1 & 76.3 runner-hours (chunks); 6\,h\,53\,min wall\\
 $24/49$ (v4) & 46589969677 (one run) & 64 chunk + 12 + 1 & 202.9 runner-hours (chunks); 15\,h\,53\,min wall\\
 $26/53$ (v4) & 47272232527, 47359207703 (chunks); 47613383306 (assembly; claim check local) & 160 chunk + 24 + 1 & 414.9 runner-hours (chunks of 47359207703)\\
-$1/2$ (v5) & 48227102896 (chunks); 48613920585 (chunks and assembly) & 128 + 128 chunk + TODO-RUN2 + 1 & $386.9$ + TODO-RUN2 runner-hours (chunks); TODO-RUN2 wall\\
+$1/2$ (v5) & 48227102896 (chunks); 48613920585 (chunks and assembly) & 128 + 128 chunk + 32 + 1 & $386.9$ + $378.9$ runner-hours (chunks); 21\,h\,33\,min wall (second run)\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -948,7 +947,7 @@ rows are from \code{data/al/PROVENANCE.md}.
 On GitHub-hosted runners the measured rate with checker version~1 was about $1.9\cdot10^8$ kernel
 steps per runner-hour (\code{docs/overview.md}, \S7.2). For comparison, Amano~\cite{Ama21}
 reports about one CPU-year for the much larger search for ratio $1/2$; our own tree for $1/2$
-took $15.7$ GPU-hours and its check $386.9$ + TODO-RUN2 runner-hours of chunk jobs. That figure, like the tree
+took $15.7$ GPU-hours and its check $386.9$ + $378.9$ = $765.8$ runner-hours of chunk jobs. That figure, like the tree
 searches of Section~\ref{sec:search}, measures a search rather than a kernel check, so the
 numbers cannot be compared directly.
 
@@ -1079,10 +1078,13 @@ Run 48227102896 (commit \code{f1c969d}) checked shards $0$--$127$: $16$ cost job
 runner-hours) and $128$ chunk jobs of $119$--$232$\,min, $386.9$ runner-hours, at most $14$ at a
 time; one job lost its runner after $2.6$\,h and passed when re-run alone. Run 48613920585
 (commit \code{f14e544}, the same Lean sources and checker key with a newer workflow) checked
-shards $128$--$255$ ($128$ chunk jobs of TODO-RUN2\,min, TODO-RUN2 runner-hours, at most $24$
-at a time), the bottom assembly modules in TODO-RUN2 \code{assemble1} jobs, and \code{Final}
-with its audit and the claim check, TODO-RUN2 in all. The audit printed TODO-RUN2 and the claim
-check TODO-RUN2 (\code{data/al/PROVENANCE.md}). Unlike $26/53$ in the classic form,
+shards $128$--$255$ ($128$ chunk jobs of $121$--$237$\,min, $378.9$ runner-hours, at most $24$
+at a time; one job lost its runner after $3.8$\,h and passed in $46$\,min when re-run alone,
+resuming from its cached parts), the bottom assembly modules in $32$ \code{assemble1} jobs of
+$17$--$32$\,min, and \code{Final} with its audit and the claim check ($7$\,min), $21$\,h\,$33$\,min
+in all. The audit printed ``AL assembly for T1\_2 passed (axiom audit included)'' and the claim
+check ``claim check for T1\_2 passed: long\_stopping\_AL\_1\_2\_paper\_num proves
+Claims.paperNum\_1\_2 (axiom audit included)'' (\code{data/al/PROVENANCE.md}). Unlike $26/53$ in the classic form,
 \code{Final} and the claim check open no \code{K} olean and fit the runner.
 
 \paragraph{What is trusted.} The same as for the other ratios (Section~\ref{sec:trust}): the
@@ -1811,7 +1813,7 @@ recorded version~1 runs themselves, use \code{--checker 1}.
   version~4 runs were replayed outside GitHub with \code{leanchecker}
   (Section~\ref{sec:trustplan}); those of $1/2$ not yet.
 \item The value $\gamma_0=6.95212$ of~\cite{Ama21} is reached (Section~\ref{sec:half}), at a cost
-  of $386.9$ + TODO-RUN2 runner-hours of version~5 chunk jobs, against about $529$ runner-hours
+  of $386.9$ + $378.9$ = $765.8$ runner-hours of version~5 chunk jobs, against about $529$ runner-hours
   for $14/29$ with version~1 and $26$ with version~4. The proof is for this one tree; it does not
   check Amano's certificate itself.
 \item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only

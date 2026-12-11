@@ -1189,19 +1189,25 @@ shards=256`.
   `f14e544` is `f1c969d` with `al.yml`, `scripts/al_build.sh`, `al_chunk_part.sh` and
   `al_shard.py` from `main` (cached parts and resume, the cancel fix, at most 24 jobs at a time);
   the Lean sources and the checker-key step are those of `f1c969d`, so the markers of both runs
-  agree and the shards combine. 128 chunk jobs of TODO-RUN2 min (TODO-RUN2 runner-hours),
-  TODO-RUN2 `assemble1` jobs (TODO-RUN2), and the assembly job (TODO-RUN2): `Final`, its audit
-  and the claim check. The run ended TODO-RUN2 (conclusion TODO-RUN2, TODO-RUN2 wall time).
+  agree and the shards combine. 128 chunk jobs of 121–237 min (378.9 runner-hours,
+  at most 24 at a time; the first started 2026-12-10 20:18 UTC). The job `chunks (204, 12)` failed
+  after 3.8 h (2026-12-11 04:17–08:03 UTC) when its runner lost communication with GitHub; the
+  re-run of the failed job (attempt 2, 14:07–14:54 UTC, 46 min, resuming from its cached parts)
+  passed (382.7 runner-hours with the failed attempt). Then 32 `assemble1` jobs of 17–32 min
+  (12.6 runner-hours, 14:54–15:41 UTC) and the assembly job (7 min): `Final`, its audit and the
+  claim check; the assembly printed `all 256 shards were checked with this checker`. The run ended
+  2026-12-11 15:47 UTC (conclusion success, 21 h 33 min wall time; 2 d 11 h 33 min from the
+  dispatch of the first run).
   Log lines:
 
   ```
-  TODO-RUN2 (the "AL assembly for T1_2 passed (axiom audit included)" line)
-  TODO-RUN2 (the "claim check for T1_2 passed: ..." line)
+  AL assembly for T1_2 passed (axiom audit included)
+  claim check for T1_2 passed: long_stopping_AL_1_2_paper_num proves Claims.paperNum_1_2 (axiom audit included)
   ```
 
 The run proves `Collatz.LSA.long_stopping_AL_1_2`, `long_stopping_AL_1_2_paper` and
 `long_stopping_AL_1_2_paper_num`, each with a `#guard_msgs` audit `[propext, Classical.choice,
-Quot.sound]`, and `claim_check : Claims.paperNum_1_2`. In all: 256 chunk jobs, 386.9 + TODO-RUN2
+Quot.sound]`, and `claim_check : Claims.paperNum_1_2`. In all: 256 chunk jobs, 386.9 + 378.9 = 765.8
 runner-hours of chunk jobs. The oleans have not been replayed with `leanchecker` or audited with
 `alcheck` yet.
 

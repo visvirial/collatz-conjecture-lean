@@ -748,7 +748,7 @@ was tested to reject a wrong constant and a `sorry`.
    about 750–820 runner-hours with about `10^5` chunk modules at the default budget (estimate).
    The full tree (7.3) has 30 809 812 leaves, `1.10·10^13` kernel steps and checker 5 cost
    `3.39·10^11`, inside these ranges; it took 15.7 GPU-hours. Its check needed 134 512 chunk
-   modules and 386.9 + TODO-RUN2 runner-hours of chunk jobs.
+   modules and 386.9 + 378.9 = 765.8 runner-hours of chunk jobs.
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.
@@ -834,10 +834,12 @@ jobs of 119–232 min, 386.9 runner-hours, at most 14 at a time; one job (`chunk
 its runner after 2.6 h and passed when re-run alone. Run 48613920585 (branch `al-1-2b`, commit
 `f14e544`: the Lean sources of `f1c969d` and the newer `al.yml` and build scripts, with the same
 checker key, so its shards combine with those of the first run) checked shards 128–255 (128 chunk
-jobs of TODO-RUN2 min, TODO-RUN2 runner-hours, at most 24 at a time), the bottom assembly modules
-in TODO-RUN2 `assemble1` jobs, and `Final` with its axiom audit and the claim check
-(TODO-RUN2 wall time for the run; TODO-RUN2 from the dispatch of the first run). The audit
-printed `TODO-RUN2` and the claim check `TODO-RUN2`. In module form `Final` and the claim check
+jobs of 121–237 min, 378.9 runner-hours, at most 24 at a time; one job (`chunks (204, 12)`) lost
+its runner after 3.8 h and passed in 46 min when re-run alone, resuming from its cached parts),
+the bottom assembly modules in 32 `assemble1` jobs of 17–32 min, and `Final` with its axiom
+audit and the claim check (7 min): 21 h 33 min wall time for the run, 2 d 11 h 33 min from the
+dispatch of the first run. The audit printed `AL assembly for T1_2 passed (axiom audit included)` and the claim check
+`claim check for T1_2 passed: long_stopping_AL_1_2_paper_num proves Claims.paperNum_1_2 (axiom audit included)`. In module form `Final` and the claim check
 open no `K` olean, so unlike `26/53` they fit the runner.
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
@@ -1206,4 +1208,4 @@ shape; ours was written independently and is not the first in Lean.
 | Generated chunks `CollatzBig/` | 10 267 chunk modules (about 2 MB of source), assemblies of 24 077 and 17 124 lines; for `2^40` 1299 chunk modules (6.5 MB, 662 899 declarations) and an assembly of 2720 lines |
 | Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules (checker 1), 10 526 and 124 (checker 4); 15/31: 11 105 and 134; 31/64: 11 383 and 134; 20/41: 16 545 and 150; 22/45: 29 982 and 230; 24/49: 72 486 and 436; 26/53: 181 281 and 1020 (checker 4); 1/2: 134 512 and 3 938 (checker 5) |
 | Kernel certificates | numerals of up to 630 million bits (circuit), 270 million (m-cycles) |
-| Computation | about 92 hours of compute for the clean rebuild on our machines; 1381 CPU-hours on rented servers for `2^40` (7311 modules); 17.1 runner-hours for the Krasikov–Lagarias level 18; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49), 414.9 (26/53); checker 5 chunk jobs: 386.9 + TODO-RUN2 (1/2) |
+| Computation | about 92 hours of compute for the clean rebuild on our machines; 1381 CPU-hours on rented servers for `2^40` (7311 modules); 17.1 runner-hours for the Krasikov–Lagarias level 18; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49), 414.9 (26/53); checker 5 chunk jobs: 386.9 + 378.9 = 765.8 (1/2) |

@@ -31,7 +31,7 @@ random-walk constant `γ₀ = 2/log(4/3) ≈ 6.95212` itself: `long_stopping_AL_
 infinitely many `n` with `σ_T(n) > (2/log(4/3)) log n` (`≥ 6.95211 log n`) and
 `σ(n) > (3/log(4/3)) log n` (`≥ 10.42817 log n`), Amano's `σ∞(n) ≥ 6.9521 ln n` (2021) checked by
 the kernel (checker 5, module form; 30.8 million leaves, 134 512 chunk modules, two GitHub Actions
-runs with 256 chunk jobs, 386.9 + TODO-RUN2 runner-hours of chunk jobs).
+runs with 256 chunk jobs, 386.9 + 378.9 = 765.8 runner-hours of chunk jobs).
 
 Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` or `(3n+1)/2`;
 `s_j(n)` (`oddCount j n`) is the number of odd values among `n, T n, …, T^(j-1) n`.
@@ -492,8 +492,8 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   workflow checks its sha256 against `data/al/tree-1-2.txt.xz.sha256`. The 134 512 chunk modules
   were cut into 256 shards and checked in two runs from the same Lean sources: 48227102896
   (shards 0–127, 128 jobs of 119–232 min, 386.9 runner-hours; one job lost its runner and was
-  re-run) and 48613920585 (shards 128–255, TODO-RUN2 runner-hours, then the 3 938 `A` modules,
-  `Final` with its axiom audit and the claim check against `Claims.paperNum_1_2`; TODO-RUN2 wall
+  re-run) and 48613920585 (shards 128–255, 378.9 runner-hours; one job lost its runner and was re-run; then the 3 938 `A` modules,
+  `Final` with its axiom audit and the claim check against `Claims.paperNum_1_2`; 21 h 33 min wall
   time). It proves `long_stopping_AL_1_2`, `_paper` and `_paper_num`. Its oleans have not yet been
   replayed with `leanchecker` or audited with `alcheck`.
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
