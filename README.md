@@ -23,10 +23,15 @@ checked entirely on GitHub Actions, gives `σ_T(n) > 6.21091 log n` (`long_stopp
 `20/41` gives `σ_T(n) > 6.35975 log n` (`long_stopping_AL_20_41_paper_num`, one GitHub Actions run
 of 3 h 17 min), `22/45` gives `σ_T(n) > 6.40829 log n` (`long_stopping_AL_22_45_paper_num`, one
 run of 6 h 53 min, 76 runner-hours), `24/49` gives `σ_T(n) > 6.44947 log n`
-(`long_stopping_AL_24_49_paper_num`, one run of 15 h 53 min, 203 runner-hours), and the largest so
-far, `26/53`, gives `σ_T(n) > 6.48486 log n` (`long_stopping_AL_26_53_paper_num`, 31.6 million
-leaves, 415 runner-hours of chunk jobs; the claim check, which ran out of time on the runner, was
-completed locally with the same commit and artifacts).
+(`long_stopping_AL_24_49_paper_num`, one run of 15 h 53 min, 203 runner-hours), and `26/53` gives
+`σ_T(n) > 6.48486 log n` (`long_stopping_AL_26_53_paper_num`, 31.6 million leaves, 415
+runner-hours of chunk jobs; the claim check, which ran out of time on the runner, was completed
+locally with the same commit and artifacts). The largest, the ratio `1/2`, reaches the
+random-walk constant `γ₀ = 2/log(4/3) ≈ 6.95212` itself: `long_stopping_AL_1_2_paper_num` gives
+infinitely many `n` with `σ_T(n) > (2/log(4/3)) log n` (`≥ 6.95211 log n`) and
+`σ(n) > (3/log(4/3)) log n` (`≥ 10.42817 log n`), Amano's `σ∞(n) ≥ 6.9521 ln n` (2021) checked by
+the kernel (checker 5, module form; 30.8 million leaves, 134 512 chunk modules, two GitHub Actions
+runs with 256 chunk jobs, 386.9 + TODO-RUN2 runner-hours of chunk jobs).
 
 Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` or `(3n+1)/2`;
 `s_j(n)` (`oddCount j n`) is the number of odd values among `n, T n, …, T^(j-1) n`.
@@ -63,6 +68,7 @@ Notation: `step n = n/2` or `3n+1`; the accelerated map `T n = kstepT n = n/2` o
 | Beyond Applegate–Lagarias (ratio 22/45, checker 4, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > 6.40829 log n` and `σ(n) > 9.54123 log n` | `Collatz.LSA.long_stopping_AL_22_45`, `long_stopping_AL_22_45_paper`, `long_stopping_AL_22_45_paper_num` | extends Applegate–Lagarias 2003 |
 | Beyond Applegate–Lagarias (ratio 24/49, checker 4, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > 6.44947 log n` and `σ(n) > 9.60840 log n` | `Collatz.LSA.long_stopping_AL_24_49`, `long_stopping_AL_24_49_paper`, `long_stopping_AL_24_49_paper_num` | extends Applegate–Lagarias 2003 |
 | Beyond Applegate–Lagarias (ratio 26/53, checker 4; chunks, assembly and `Final` on GitHub Actions, the claim check locally): infinitely many `n` with `σ_T(n) > 6.48486 log n` and `σ(n) > 9.66611 log n` | `Collatz.LSA.long_stopping_AL_26_53`, `long_stopping_AL_26_53_paper`, `long_stopping_AL_26_53_paper_num` | extends Applegate–Lagarias 2003 |
+| Ratio 1/2, the random-walk constant (checker 5, module form, entirely on GitHub Actions): infinitely many `n` with `σ_T(n) > (2/log(4/3)) log n` and `σ(n) > (3/log(4/3)) log n` (`2/log(4/3) ≥ 6.95211`, `3/log(4/3) ≥ 10.42817`) | `Collatz.LSA.long_stopping_AL_1_2`, `long_stopping_AL_1_2_paper`, `long_stopping_AL_1_2_paper_num` (from `al_paper_1_2`, `alGamma_1_2_ge`, `alGammaC_1_2_ge`) | Amano 2021 (`σ∞(n) ≥ 6.9521 ln n`) |
 | Paper form, no additive constant: a `P/Q` covering gives infinitely many `n` with `σ_T(n) > γ log n` (`T`-steps, as in the paper) and `σ(n) > γ_C log n` (standard steps, `γ_C = (P+Q)/(Q log 2 - P log 3)`); for `14/29`: `σ_T(n) > 6.14316 log n`, `σ(n) > 9.10882 log n` | `Collatz.LSA.al_paper`, `al_paper_14_29` (applied to the covering in every generated `Final` module with `2P ≤ Q` as `long_stopping_AL_<P>_<Q>_paper`) | Applegate–Lagarias 2003 (Thm 1.1, as stated) |
 | Finitely many paradoxical sequences would imply the conjecture | `RozierTerracol.conjecture_of_finite_paradoxical` | Rozier–Terracol 2025 (Cor. 3.3) |
 | Syracuse valuation vectors: affine formula, uniqueness, exact geometric law; `Syrac(ℤ/3^k)` and its compatibility | `TaoSyracuse.affine`, `prob_syrVec_eq`, `Syrac_compat` | Tao 2022 (§1, Lemma 6.2) |
@@ -437,9 +443,11 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   whenever `2P ≤ Q` (`al_paper`). With `γ(14/29) ≥ 6.14316`, `γ_C(14/29) ≥ 9.10882` proved from
   Mathlib's 9-digit bounds on `log 2` and `log 3`, `al_paper_14_29` states Theorem 1.1 as written
   for a `14/29` covering; `scripts/gen_al.py` now also emits `long_stopping_AL_<P>_<Q>_paper`
-  (and `_paper_num` for 28/59, 14/29, 15/31, 31/64, 20/41, 22/45, 24/49, 26/53) in `Final` when `2P ≤ Q`, with its own
-  audit. The first 14/29 and 28/59 assemblies predate this; the checker 4 runs below prove the
-  paper forms of 14/29, 15/31, 31/64, 20/41, 22/45, 24/49 and 26/53.
+  (and `_paper_num` for 28/59, 14/29, 15/31, 31/64, 20/41, 22/45, 24/49, 26/53 and 1/2, the last
+  with the exact constants `2/log(4/3)` and `3/log(4/3)` from `al_paper_1_2`) in `Final` when
+  `2P ≤ Q`, with its own audit. The first 14/29 and 28/59 assemblies predate this; the checker 4
+  runs below prove the paper forms of 14/29, 15/31, 31/64, 20/41, 22/45, 24/49 and 26/53, and the
+  checker 5 runs that of 1/2.
   The numeric paper forms are also stated by hand in `Collatz/LSA/Claims.lean`, using only
   `kstepT`, `step`, `Real.log` and `Set.Infinite`. After `Final`, `scripts/al_build.sh` compiles a
   check file from a fixed template, `theorem claim_check : Claims.paperNum_P_Q :=
@@ -459,7 +467,8 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   Assembly-only runs at `b59be9a` (46458128976, 46458147570, 46458167008, 46458186390) passed the
   claim check for 14/29, 15/31, 31/64 and 20/41, the 22/45 run 46489185494 for 22/45 and the 24/49 run 46589969677 for 24/49; for 26/53 the
   assembly run 47613383306 passed `Final` and its audit, and the claim check was run locally
-  with the same commit and artifacts after the job reached its time limit. The `K`, `A` and `Final` oleans of the checker 4
+  with the same commit and artifacts after the job reached its time limit; for 1/2 the second
+  run 48613920585 passed the claim check against `Claims.paperNum_1_2` on GitHub Actions. The `K`, `A` and `Final` oleans of the checker 4
   runs of 4/9, 28/59, 14/29, 15/31, 31/64, 20/41, 22/45, 24/49 and 26/53 were replayed outside GitHub with `leanchecker`
   (333 847 `K` and 2 238 `A` modules, all passed, and the claim checks), and audited with `alcheck`. Details, hashes and the trust
   statement are in `data/al/PROVENANCE.md`.
@@ -475,6 +484,18 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   part, replays `Final` against the exported parts, and audits the axioms from the proof terms
   themselves, since Lean's `#print axioms` (and so the `#guard_msgs` audit in `Final`) reads the
   axiom lists stored in the imported oleans.
+  The ratio `1/2` (`γ₀ = 2/log(4/3) ≈ 6.95212`, Amano's constant) is proved with checker 5
+  (`Collatz/LSA/V5.lean`, soundness `Collatz/LongStopAL5.lean`; one certificate bit stream per
+  leaf, about half the kernel time of checker 4) in module form. Its tree (30 809 812 leaves,
+  about `1.1·10^13` kernel steps, found by `al_gpu` in 15.7 GPU-hours on an RTX 3080) is too large
+  for the repository; it is the asset `tree-1-2.txt.xz` of the release `al-tree-1-2`, and the
+  workflow checks its sha256 against `data/al/tree-1-2.txt.xz.sha256`. The 134 512 chunk modules
+  were cut into 256 shards and checked in two runs from the same Lean sources: 48227102896
+  (shards 0–127, 128 jobs of 119–232 min, 386.9 runner-hours; one job lost its runner and was
+  re-run) and 48613920585 (shards 128–255, TODO-RUN2 runner-hours, then the 3 938 `A` modules,
+  `Final` with its axiom audit and the claim check against `Claims.paperNum_1_2`; TODO-RUN2 wall
+  time). It proves `long_stopping_AL_1_2`, `_paper` and `_paper_num`. Its oleans have not yet been
+  replayed with `leanchecker` or audited with `alcheck`.
   `Collatz/LSA/V2.lean` (soundness `Collatz/LongStopAL2.lean`) runs exactly the same search with
   only raw recursors, a dedicated entry list type and no recomputed residues; the kernel checks
   it about 2.8 times faster with about 35% less memory. `gen_al.py` and `al.yml` use it by

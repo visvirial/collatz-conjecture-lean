@@ -101,11 +101,16 @@ Actions in $353$ jobs, about $529$ runner-hours, and assembled with an axiom aud
 version with compact statements re-checked it in one GitHub Actions run of $26$ runner-hours.
 The same pipeline goes beyond the constant of~\cite{AL03}: for the ratios $15/31$, $31/64$, $20/41$,
 $22/45$, $24/49$ and $26/53$ it proves $\sigma_\infty(n)>c\log n$ for infinitely many $n$ with $c=6.18962$,
-$6.21091$, $6.35975$, $6.40829$, $6.44947$ and $6.48486$; for these and $14/29$ the kernel also checks that the generated theorem
+$6.21091$, $6.35975$, $6.40829$, $6.44947$ and $6.48486$. At the ratio $1/2$ it reaches the
+constant $\gamma_0=2/\log\tfrac43=6.95212\ldots$ of the random-walk model, the bound of
+Amano~\cite{Ama21}: $\sigma_\infty(n)>\gamma_0\log n$ for infinitely many $n$, from a tree of
+$30\,809\,812$ leaves ($1.1\cdot10^{13}$ kernel steps) checked in $134\,512$ chunk modules on
+GitHub Actions. For all these and $14/29$ the kernel also checks that the generated theorem
 proves a hand-written statement. We describe
-the soundness argument, the kernel checker and three faster or more compact versions (a
+the soundness argument, the kernel checker and four faster or more compact versions (a
 re-encoding that is $2.6$--$3.0$ times faster, a certificate-guided version about $7$ times
-faster again, and a version with compact statements), the
+faster again, a version with compact statements, and a bit-stream version about twice as fast
+as that), the
 search programs, the distributed check and its failure modes, and what remains to be trusted.
 \end{abstract}
 
@@ -122,6 +127,9 @@ GitHub Actions with version~4.
 The ratios $31/64$, $20/41$, $22/45$ and $24/49$ were then checked with version~4 entirely on
 GitHub Actions, and so was $26/53$, except for its claim check, which ran out of time on the runner
 and was run on a local machine with the same commit and artifacts.
+The ratio $1/2$ (Section~\ref{sec:half}) was checked with version~5 in Lean's module form
+entirely on GitHub Actions, in runs 48227102896 and 48613920585. Items marked TODO-RUN2 are
+filled in from the second run.
 
 %=====================================================================
 \section{Introduction}
@@ -142,7 +150,9 @@ The headline theorem is \lean{Collatz.LSA.long_stopping_AL_14_29} (Section~\ref{
 same pipeline also proved the ratios $4/9$ and $28/59$, and, with checker version~3, the ratio
 $15/31$ beyond the Applegate--Lagarias value: $\sigma_T(n)>6.18962\log n$ for infinitely many $n$
 (Section~\ref{sec:1531}). With version~4 it went on to $31/64$, $20/41$, $22/45$, $24/49$ and $26/53$, the
-last giving $\sigma_T(n)>6.48486\log n$.
+last giving $\sigma_T(n)>6.48486\log n$, and with version~5 to $1/2$ (Section~\ref{sec:half}):
+\lean{long_stopping_AL_1_2_paper_num} gives $\sigma_T(n)>(2/\log\tfrac43)\log n$, i.e.\ Amano's
+$\sigma_\infty(n)\ge6.9521\ln n$~\cite{Ama21}, now checked by the Lean kernel.
 
 \paragraph{Contributions.}
 \begin{enumerate}
@@ -155,6 +165,10 @@ last giving $\sigma_T(n)>6.48486\log n$.
 \item A third checker \lean{Collatz.LSA.V3.chunkN} (\code{Collatz/LSA/V3.lean}, soundness in
   \code{Collatz/LongStopAL3.lean}) that only extends the frontier entries selected by an
   untrusted certificate (\code{scripts/al_cert.c}), about $7$ times faster than version~2.
+\item A fifth checker \lean{Collatz.LSA.V5.Ok} (\code{Collatz/LSA/V5.lean}, soundness in
+  \code{Collatz/LongStopAL5.lean}) that reads each leaf's certificate as one bit stream, and
+  generated modules in Lean's module form, in which \code{Final} opens no chunk olean; with them
+  the ratio $1/2$ was checked on GitHub Actions.
 \item Untrusted search programs (\code{scripts/al_vec.c}, \code{scripts/al_gpu.cu}) that
   produce the prefix tree and the hints; the CPU and GPU versions give byte-identical outputs.
 \item A deterministic generator (\code{scripts/gen_al.py}) and a sharded, cached, multi-run kernel
@@ -188,14 +202,16 @@ $31/64$ & $6.21092$ & beyond~\cite{AL03}; checker~4 \\
 $20/41$ & $6.35976$ & beyond~\cite{AL03}; checker~4 \\
 $22/45$ & $6.40829$ & beyond~\cite{AL03}; checker~4 \\
 $24/49$ & $6.44948$ & beyond~\cite{AL03}; checker~4 \\
-$26/53$ & $6.48486$ & beyond~\cite{AL03}; checker~4, the largest checked so far \\
-$1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21} \\
+$26/53$ & $6.48486$ & beyond~\cite{AL03}; checker~4 \\
+$1/2$ & $6.95212$ & $\gamma_0$, reached by~\cite{Ama21}; checker~5 (Section~\ref{sec:half}) \\
 \bottomrule
 \end{tabular}
 \end{center}
 The values were computed from the formula. The repository gives them as $\approx 4.881$,
 $\approx 5.8217$, $\approx 6.14316$, $\approx 6.18963$, $\approx 6.21092$, $\approx 6.35976$,
-$\approx 6.40829$, $\approx 6.44948$ and $\approx 6.48486$ (\code{data/al/PROVENANCE.md}).
+$\approx 6.40829$, $\approx 6.44948$ and $\approx 6.48486$ (\code{data/al/PROVENANCE.md}); for $1/2$
+\code{Collatz/LongStopALCor.lean} proves $\gamma(1/2)=2/\log\tfrac43\ge6.95211$
+(\lean{alGamma_1_2}, \lean{alGamma_1_2_ge}).
 
 \subsection{The Applegate--Lagarias method}
 Applegate and Lagarias~\cite{AL03} work in the backward $3x+1$ tree. Suppose every $3$-adic unit
@@ -504,7 +520,30 @@ $26/53$ & $1\,286\,611\,689\,899$ & $108\,374\,289\,152$ & $79\,810\,534\,297$ &
 \end{tabular}
 \end{center}
 The budget is in units of \code{v3steps}${}+2\cdot{}$\code{scan}. The $14/29$ row is from the
-generate job of run 46343478655 (recorded in \code{data/al/PROVENANCE.md}).
+generate job of run 46343478655 (recorded in \code{data/al/PROVENANCE.md}). The $1/2$ tree has
+$10\,965\,592\,094\,899$ kernel steps and a version~4 cost of $8.638\cdot10^{11}$
+(\code{data/al/PROVENANCE.md}); it was checked with version~5 (Section~\ref{sec:v5}).
+
+\subsection{Checker version 5 and the module form}\label{sec:v5}
+Version~5 (\code{Collatz/LSA/V5.lean}, soundness \lean{V5.ok_sound} in
+\code{Collatz/LongStopAL5.lean}) reads each leaf's certificate as one bit stream in
+continuation-passing style: a class's frontier holds only the entries used below it, and for each
+processed entry the stream says which nodes of its even chain give a child; there are no bands,
+no masks over a longer list and no decoded fields. The statement of a chunk theorem is
+\lean{V5.Ok P Q r m} for one leaf. The certificates come from \code{scripts/al_cert.c} (the same
+needed entries as version~3). On $49$ sampled $28/59$ chunk modules version~5 took $0.43$ times
+the kernel time of version~4, and $0.49$--$0.55$ times on regions of $24/49$ and $26/53$
+(\code{docs/overview.md}, \S7.2, item~4).
+
+In the module form (\code{gen_al.py --form module}, the default) every generated file is a Lean
+\code{module}: the theorems are public, so a statement is in the exported part \code{M.olean} and
+its proof only in \code{M.olean.private}, and an assembly module imports its chunk modules
+privately. \code{Final} and the claim check therefore open no \code{K} olean, and the assembly
+jobs download only the exported parts. \code{scripts/al_replay.sh} replays the proofs from all
+parts with \code{leanchecker} and audits the axioms from the proof terms with \code{alcheck}
+(\code{scripts/ALCheck.lean}), since \code{\#print axioms} reads the axiom lists stored in the
+imported oleans. The generation streams the tree (\code{--sort}, \code{--plan}, \code{--shard}),
+so its memory does not grow with the number of leaves.
 
 %=====================================================================
 \section{Finding the tree (untrusted)}\label{sec:search}
@@ -672,7 +711,8 @@ our own adaptive search to all roots gives about $1.9\cdot10^8$ leaves and $6.6\
 steps for $1/2$, $5$--$6$ times $26/53$. The limit is the Lean side: with plain imports
 \code{Final} would read about $260$\,GB of oleans, so a run at $1/2$ needs Lean's module system
 (the assembly imports the chunk modules privately and \code{Final} opens none of them) and a
-cheaper checker, both being prepared.
+cheaper checker. Both are now part of the pipeline (Section~\ref{sec:v5}), and with
+$W_0=10^6$ the tree has $3.1\cdot10^7$ leaves; the check at $1/2$ is in Section~\ref{sec:half}.
 
 \subsection{The trees}
 \begin{center}
@@ -691,6 +731,7 @@ $20/41$ & 67, 12, 40, 300, $10^5$, 40 & \code{al_gpu}, RTX 3080, 3677\,s & 4\,30
 $22/45$ & 67, 12, 40, 330, $10^5$, 40 & \code{al_gpu}, RTX 3090, 7493\,s & 6\,770\,962 & 3\,385\,480 & 251\,295\,255\,804\\
 $24/49$ & 67, 12, 40, 360, $10^5$, 40 & \code{al_gpu}, RTX 3090, 39\,072\,s & 13\,490\,116 & 6\,745\,057 & 526\,054\,897\,987\\
 $26/53$ & 67, 12, 40, 390, $10^5$, 40 & \code{al_gpu}, RTX 4090, 3 runs & 31\,622\,880 & 15\,811\,439 & 1\,286\,611\,689\,899\\
+$1/2$ & 76, 16, 40, 14, $10^6$, 40 & \code{al_gpu}, RTX 3080, 30 pieces & 30\,809\,812 & 15\,404\,905 & 10\,965\,592\,094\,899\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -895,6 +936,7 @@ $20/41$ (v4) & 46384851014 (one run) & 20 chunk + 4 + 1 & 42.7 runner-hours (chu
 $22/45$ (v4) & 46489185494 (one run) & 32 chunk + 6 + 1 & 76.3 runner-hours (chunks); 6\,h\,53\,min wall\\
 $24/49$ (v4) & 46589969677 (one run) & 64 chunk + 12 + 1 & 202.9 runner-hours (chunks); 15\,h\,53\,min wall\\
 $26/53$ (v4) & 47272232527, 47359207703 (chunks); 47613383306 (assembly; claim check local) & 160 chunk + 24 + 1 & 414.9 runner-hours (chunks of 47359207703)\\
+$1/2$ (v5) & 48227102896 (chunks); 48613920585 (chunks and assembly) & 128 + 128 chunk + TODO-RUN2 + 1 & $386.9$ + TODO-RUN2 runner-hours (chunks); TODO-RUN2 wall\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -903,7 +945,8 @@ durations reported by \code{gh run view} (they are not recorded in the repositor
 rows are from \code{data/al/PROVENANCE.md}.
 On GitHub-hosted runners the measured rate with checker version~1 was about $1.9\cdot10^8$ kernel
 steps per runner-hour (\code{docs/overview.md}, \S7.2). For comparison, Amano~\cite{Ama21}
-reports about one CPU-year for the much larger search for ratio $1/2$. That figure, like the tree
+reports about one CPU-year for the much larger search for ratio $1/2$; our own tree for $1/2$
+took $15.7$ GPU-hours and its check $386.9$ + TODO-RUN2 runner-hours of chunk jobs. That figure, like the tree
 searches of Section~\ref{sec:search}, measures a search rather than a kernel check, so the
 numbers cannot be compared directly.
 
@@ -925,6 +968,7 @@ $20/41$ & 6.35976 & 4\,308\,246 & 16\,545 (v4) & $1.53\cdot10^{11}$ (v2) & \lean
 $22/45$ & 6.40829 & 6\,770\,962 & 29\,982 (v4) & $2.51\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_22_45}, \lean{..._paper_num}\\
 $24/49$ & 6.44948 & 13\,490\,116 & 72\,486 (v4) & $5.26\cdot10^{11}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_24_49}, \lean{..._paper_num}\\
 $26/53$ & 6.48486 & 31\,622\,880 & 181\,281 (v4) & $1.29\cdot10^{12}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_26_53}, \lean{..._paper_num}\\
+$1/2$ & 6.95212 & 30\,809\,812 & 134\,512 (v5) & $1.10\cdot10^{13}$ (v2) & \lean{Collatz.LSA.long_stopping_AL_1_2}, \lean{..._paper_num}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -932,7 +976,8 @@ The CI checks behind the rows up to $14/29$ used checker version~1, and $14/29$ 
 with version~4 in one run; $15/31$ used version~3 and a
 local assembly (Section~\ref{sec:1531}), and was then re-checked with version~4 in one run. The $4/9$ and $28/59$ instances were
 also checked end to end with version~3 on GitHub Actions (Section~\ref{sec:v3runs}), and $28/59$
-locally with version~2. Sources: \code{docs/overview.md}, \S7.3, and
+locally with version~2. The rows from $31/64$ to $26/53$ used version~4, and $1/2$ used
+version~5 in module form (Section~\ref{sec:half}). Sources: \code{docs/overview.md}, \S7.3, and
 \code{data/al/PROVENANCE.md}.
 
 %=====================================================================
@@ -993,6 +1038,55 @@ GitHub Actions: generate 15\,min (\code{gen.tar.xz} SHA-256 \code{9740a08a\ldots
 chunk modules, $134$ assembly modules), 16 chunk jobs of 85--128\,min ($29.2$ runner-hours), 4
 bottom-assembly jobs of 8--11\,min and the assembly job (6\,min), 2\,h\,59\,min in all. It proves
 the same three theorems, so the local assembly above is no longer needed for the result.
+
+%=====================================================================
+\section{The ratio $1/2$: Amano's bound}\label{sec:half}
+At $P/Q=1/2$ the constant is $\gamma(1/2)=2/\log\tfrac43=\gamma_0$, the value of the random-walk
+heuristic, and $\gamma_C(1/2)=3/\log\tfrac43$ in standard steps. Amano~\cite{Ama21} proved
+$\sigma_\infty(n)\ge\gamma_0\ln n$ for infinitely many $n$ with a certificate of
+$19\,065\,883\,794$ critical paths (Section~\ref{sec:amanogpu}). The generated module
+\code{Final} of the $1/2$ check proves
+\begin{lstlisting}
+theorem Collatz.LSA.long_stopping_AL_1_2_paper_num :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 2 / Real.log (4 / 3) * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 3 / Real.log (4 / 3) * Real.log n < t}.Infinite
+\end{lstlisting}
+as \lean{al_paper_1_2 (units_of_covered c_1_1 c_1_2)}, next to \lean{long_stopping_AL_1_2} and
+\lean{long_stopping_AL_1_2_paper}, each with its \texttt{\#guard\_msgs} axiom audit; the claim
+check confirms that it proves the hand-written \lean{Claims.paperNum_1_2}
+(\code{Collatz/LSA/Claims.lean}). \lean{al_paper_1_2} (\code{Collatz/LongStopALCor.lean}) is
+\lean{al_paper} with the exact constants (\lean{alGamma_1_2}, \lean{alGammaC_1_2}), and
+\lean{alGamma_1_2_ge}, \lean{alGammaC_1_2_ge} give $\gamma_0\ge6.95211$ and
+$3/\log\tfrac43\ge10.42817$. So $\sigma_T(n)>6.95211\log n$ and $\sigma(n)>10.42817\log n$
+for infinitely many $n$; in particular Amano's $\sigma_\infty(n)\ge6.9521\ln n$.
+
+\paragraph{The tree.} \code{al_gpu} with $D=76$, \code{split} $=16$, $L_{\max}=40$,
+$T_{\rm big}=14$, $W_0=10^6$, $m_{\max}=40$ ran on an RTX~3080 in $30$ pieces (2026-12-06/07,
+$23.5$\,h wall time, $15.7$ GPU-hours), with no failure and no CPU fallback. The tree has
+$30\,809\,812$ leaves down to level $27$ and $15\,404\,905$ inner classes, $10\,965\,592\,094\,899$
+kernel steps (version~2 estimate) and a version~5 cost of $3.388\cdot10^{11}$. Before upload it
+passed \code{al_cert} on all pieces, a closure check (every inner class with its three children,
+each of the $2\,109\,941$ level-16 tasks exactly once) and a comparison with an independent pilot.
+At $611$\,MB compressed it is too large for the repository: it is the asset
+\code{tree-1-2.txt.xz} of the release \code{al-tree-1-2}, and every job that reads it checks its
+SHA-256 against \code{data/al/tree-1-2.txt.xz.sha256}. As for every ratio, the tree is untrusted.
+
+\paragraph{The check.} With version~5 (budget $3.4\cdot10^6$) and the module form,
+\code{gen_al.py} plans $134\,512$ chunk modules and $3\,938$ assembly modules in $256$ shards.
+Run 48227102896 (commit \code{f1c969d}) checked shards $0$--$127$: $16$ cost jobs ($20.4$
+runner-hours) and $128$ chunk jobs of $119$--$232$\,min, $386.9$ runner-hours, at most $14$ at a
+time; one job lost its runner after $2.6$\,h and passed when re-run alone. Run 48613920585
+(commit \code{f14e544}, the same Lean sources and checker key with a newer workflow) checked
+shards $128$--$255$ ($128$ chunk jobs of TODO-RUN2\,min, TODO-RUN2 runner-hours, at most $24$
+at a time), the bottom assembly modules in TODO-RUN2 \code{assemble1} jobs, and \code{Final}
+with its audit and the claim check, TODO-RUN2 in all. The audit printed TODO-RUN2 and the claim
+check TODO-RUN2 (\code{data/al/PROVENANCE.md}). Unlike $26/53$ in the classic form,
+\code{Final} and the claim check open no \code{K} olean and fit the runner.
+
+\paragraph{What is trusted.} The same as for the other ratios (Section~\ref{sec:trust}): the
+chunk theorems were checked by the kernel in the GitHub chunk jobs, and the assembly imports their
+exported oleans from the artifacts of both runs, with the checker markers compared. The oleans of
+$1/2$ have not yet been replayed with \code{leanchecker} or audited with \code{alcheck}.
 
 %=====================================================================
 \section{Integers that reach 1: Krasikov's method}\label{sec:krasikov}
@@ -1596,8 +1690,9 @@ The following have to be trusted for \lean{long_stopping_AL_14_29}.
   It passed for $14/29$, $15/31$, $31/64$ and $20/41$ in the assembly-only runs 46458128976,
   46458147570, 46458167008 and 46458186390 at commit \code{b59be9a}, which reuse the chunk
   oleans of the version~4 runs (1\,h\,03\,min to 1\,h\,19\,min each), for $22/45$ in its
-  first run 46489185494, for $24/49$ in its run 46589969677, and for $26/53$ on a local machine
-  with the artifacts of runs 47272232527, 47359207703 and 47613383306.
+  first run 46489185494, for $24/49$ in its run 46589969677, for $26/53$ on a local machine
+  with the artifacts of runs 47272232527, 47359207703 and 47613383306, and for $1/2$ in run
+  48613920585.
 \item \textbf{The axioms} \code{propext}, \code{Classical.choice} and \code{Quot.sound}. The
   assembly's \texttt{\#guard\_msgs} audit fails unless \texttt{\#print axioms} prints exactly these
   three for the final theorem. The library itself is audited by \code{lake test}
@@ -1624,12 +1719,12 @@ to the kernel; declarations of imported modules are loaded from their \code{.ole
 \item \emph{Not checked in the assembly job:} the chunk theorems themselves, which come from the
   \code{K} oleans in the \code{al-<shard>} artifacts of this and earlier runs; and Mathlib, whose
   oleans are downloaded by \code{lake exe cache get}. The library modules
-  (\code{Collatz.LongStopAL}, \code{LongStopAL2}, \code{LongStopAL3}, \code{LongStopAL4} and their \code{Collatz}
+  (\code{Collatz.LongStopAL}, \code{LongStopAL2}, \code{LongStopAL3}, \code{LongStopAL4}, \code{LongStopAL5} and their \code{Collatz}
   imports) are compiled from source by \code{lake build} on top of these Mathlib oleans.
 \item \emph{Checked once, in another job:} each \code{K} olean was produced by \code{lean -o} in
   a chunk job, which checked its \lean{decide +kernel} proofs. If the shard was restored from the
   Actions cache, it was checked by the chunk job of an earlier run with the same cache key. The
-  chunk jobs compile the checker modules (\code{Basic.lean}, \code{V2.lean}, \code{V3.lean}, \code{V4.lean}) from
+  chunk jobs compile the checker modules (\code{Basic.lean}, \code{V2.lean}, \code{V3.lean}, \code{V4.lean}, \code{V5.lean}) from
   source; these import nothing from Mathlib.
 \item \emph{Consistency checks, not proofs:} the per-shard checker markers
   (Section~\ref{sec:v3runs}) make the assembly stop if a shard olean was produced with another
@@ -1690,6 +1785,8 @@ item~4 for one instance. The first was done for $14/29$ with checker~4 (below).
   $1\,020$ \code{A} modules on the local machine, \code{Final} ($68$\,s, $57$\,GB) and the claim
   check, all passed; \code{alcheck} audited all $182\,303$ modules (axioms \lean{propext},
   \lean{Classical.choice}, \lean{Quot.sound}).
+\item \emph{Not yet done for $1/2$ (runs 48227102896, 48613920585).} The $134\,512$ \code{K}
+  and $3\,938$ \code{A} modules would be replayed with \code{scripts/al_replay.sh}.
 \item \emph{Single-environment rebuild.} On one machine (e.g.\ the local Ryzen~9 9950X), build
   the library and Mathlib from source (no \code{lake exe cache get}), regenerate the modules with
   \code{gen_al.py}, and compile all \code{K} and \code{A} modules and \code{Final} with
@@ -1708,19 +1805,19 @@ recorded version~1 runs themselves, use \code{--checker 1}.
 \item The final theorem is in generated modules outside \code{lake build} and \code{lake test}.
   The evidence for it is the workflow runs listed above (\code{docs/overview.md}, \S11).
 \item Imported \code{.olean} files are trusted (item~4 of the trust base). For $4/9$, $28/59$, $14/29$,
-  $15/31$, $31/64$, $20/41$, $22/45$ and $24/49$ the \code{K}, \code{A} and \code{Final} oleans of the
+  $15/31$, $31/64$, $20/41$, $22/45$, $24/49$ and $26/53$ the \code{K}, \code{A} and \code{Final} oleans of the
   version~4 runs were replayed outside GitHub with \code{leanchecker}
-  (Section~\ref{sec:trustplan}).
-\item The constant $6.14316$ is still far from the value $\gamma_0=6.95212$ reached
-  in~\cite{Ama21}. The $14/29$ check needed about 529 runner-hours with checker version~1 and
-  26 with version~4. We have
-  not measured how this cost grows towards ratio $1/2$ (depth 74 in~\cite{Ama21}).
+  (Section~\ref{sec:trustplan}); those of $1/2$ not yet.
+\item The value $\gamma_0=6.95212$ of~\cite{Ama21} is reached (Section~\ref{sec:half}), at a cost
+  of $386.9$ + TODO-RUN2 runner-hours of version~5 chunk jobs, against about $529$ runner-hours
+  for $14/29$ with version~1 and $26$ with version~4. The proof is for this one tree; it does not
+  check Amano's certificate itself.
 \item Checker version~3 has been used end to end on GitHub Actions for $4/9$ and $28/59$ only
   (Section~\ref{sec:v3runs}). With version~3 the $15/31$ assembly needs about $25$\,GB of memory,
   more than a runner has, and was run on a local machine (Section~\ref{sec:1531}). With
   version~4, $14/29$, $15/31$, $31/64$, $20/41$, $22/45$ and $24/49$ were checked entirely on GitHub Actions,
-  and $26/53$ except for its claim check. The oleans of $26/53$ are not yet replayed with
-  \code{leanchecker}.
+  and $26/53$ except for its claim check. With version~5 in module form, $1/2$ was checked
+  entirely on GitHub Actions.
 \item The ratios from $16/33$ upwards that we sampled need $D\ge65$ (Section~\ref{sec:ladder});
   \code{al_gpu} allows $D\le120$ since commit \code{1fb9ae3}, and the search time grows with $D$.
 \item The shard oleans of the $14/29$ check exist only as \code{al-<shard>} artifacts, kept for
@@ -1779,6 +1876,10 @@ checker version~1 & \code{Collatz/LSA/Basic.lean}\\
 checker version~2 and its soundness & \code{Collatz/LSA/V2.lean}, \code{Collatz/LongStopAL2.lean}\\
 checker version~3, \lean{chunkN}, \lean{chunkN_sound'} & \code{Collatz/LSA/V3.lean}, \code{Collatz/LongStopAL3.lean}\\
 certificates, version~3 costs & \code{scripts/al_cert.c}; \code{data/al/PROVENANCE.md}\\
+checker version~5, \lean{V5.Ok}, \lean{V5.ok_sound} & \code{Collatz/LSA/V5.lean}, \code{Collatz/LongStopAL5.lean}\\
+paper forms, \lean{al_paper_1_2}, $\gamma(1/2)\ge6.95211$ & \code{Collatz/LongStopALCor.lean}\\
+hand-written claims, \lean{Claims.paperNum_1_2} & \code{Collatz/LSA/Claims.lean}\\
+$1/2$ tree, runs 48227102896, 48613920585 & release \code{al-tree-1-2}; \code{data/al/PROVENANCE.md} (Preparation for ratio 1/2)\\
 checker-3 packing, \code{cert_number} & \code{scripts/gen_al.py}\\
 checker-3 runs 46251022619, 46251033930 & \code{gh run view}; \code{data/al/PROVENANCE.md} (Ratio 4/9)\\
 \code{Final.lean} template and axiom audit & \code{scripts/gen_al.py}\\

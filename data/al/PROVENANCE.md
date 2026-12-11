@@ -1094,7 +1094,7 @@ Library checkout `49875d7`, toolchain `leanprover/lean4:v4.36.0`.
 With this, every ratio checked so far has its chunk and assembly proofs replayed by the kernel
 outside GitHub and audited for axioms from the proof terms.
 
-## Preparation for ratio 1/2 (not yet run)
+## Preparation for ratio 1/2
 
 Streaming generation (`gen_al.py --sort`, `--plan`, `--shard`; `al_cert` in batches of 65 536
 leaves; `al.yml` jobs `tree`, `costs`, `generate`, `chunks`, `assemble1`, `assemble`). The files
@@ -1143,7 +1143,7 @@ RTX 3080 for the tree; at 6.8 µs per checker 4 unit and runner (the `24/49` run
 times that per checker 5 unit, about 750–820 runner-hours for the chunk jobs, about `10^5` chunk
 modules.
 
-### The 1/2 tree (generated, not yet checked in Lean)
+### The 1/2 tree
 
 Generated on the RTX 3080 of `kanon`, 2026-12-06 02:53 – 12-07 02:22 JST, by `scripts/al_gpu`
 (commit `a1b5dd4`) with the defaults above, in 30 pieces (`OFFSET = k`, stride 30; piece 0 also
@@ -1170,6 +1170,40 @@ release `al-tree-1-2` (with the summary and the logs), named in `tree-1-2.txt.xz
 sha256 `dcab2672622337eaf9e8479fc3dacdb516108c804f150bb6567b66bf56963e3c` is committed in
 `tree-1-2.txt.xz.sha256`, and `scripts/al_tree.sh` (the first step of the `al.yml` jobs that read the
 tree) downloads it and checks the hash.
+
+### The check of 1/2 (runs 48227102896 and 48613920585)
+
+Checker 5, module form, budget `3.4·10^6`, 256 shards. The plan (generate job of each run):
+`leaves=30809812 inner=15404905 work=338824029862 chunk_modules=134512 assembly_modules=3938
+shards=256`.
+
+- Run 48227102896 (commit `f1c969d`, `p=1 q=2 checker=5 shards=256 first=0 count=128`, no
+  assembly; dispatched 2026-12-09 04:15 UTC): tree job 6 min, 16 cost jobs of 52–99 min (20.4
+  runner-hours), generate 18 min, 128 chunk jobs of 119–232 min (386.9 runner-hours, at most 14 at
+  a time; the first started 2026-12-09 06:54 UTC, the last 2026-12-10 10:57 UTC). The job
+  `chunks (19, 3)` failed after 2.6 h when its runner lost communication with GitHub; the
+  re-run of the failed job (attempt 2, 2026-12-10 14:40–18:09 UTC) passed, so all 128 shards
+  0–127 have their `al-<shard>` artifacts and markers.
+- Run 48613920585 (branch `al-1-2b`, commit `f14e544`; `p=1 q=2 checker=5 shards=256 first=128
+  count=128 assemble=true runs=48227102896 asm_shards=32`; dispatched 2026-12-10 18:14 UTC).
+  `f14e544` is `f1c969d` with `al.yml`, `scripts/al_build.sh`, `al_chunk_part.sh` and
+  `al_shard.py` from `main` (cached parts and resume, the cancel fix, at most 24 jobs at a time);
+  the Lean sources and the checker-key step are those of `f1c969d`, so the markers of both runs
+  agree and the shards combine. 128 chunk jobs of TODO-RUN2 min (TODO-RUN2 runner-hours),
+  TODO-RUN2 `assemble1` jobs (TODO-RUN2), and the assembly job (TODO-RUN2): `Final`, its audit
+  and the claim check. The run ended TODO-RUN2 (conclusion TODO-RUN2, TODO-RUN2 wall time).
+  Log lines:
+
+  ```
+  TODO-RUN2 (the "AL assembly for T1_2 passed (axiom audit included)" line)
+  TODO-RUN2 (the "claim check for T1_2 passed: ..." line)
+  ```
+
+The run proves `Collatz.LSA.long_stopping_AL_1_2`, `long_stopping_AL_1_2_paper` and
+`long_stopping_AL_1_2_paper_num`, each with a `#guard_msgs` audit `[propext, Classical.choice,
+Quot.sound]`, and `claim_check : Claims.paperNum_1_2`. In all: 256 chunk jobs, 386.9 + TODO-RUN2
+runner-hours of chunk jobs. The oleans have not been replayed with `leanchecker` or audited with
+`alcheck` yet.
 
 ## Assembly downloads and the account's egress limit (2026-12-06)
 

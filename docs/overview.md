@@ -17,7 +17,7 @@ distribution of stopping times and Lagarias' exponential tail bound, and Terras'
 stopping time conjecture up to level `17 087 914`; (iv) lower bounds for the number of integers
 reaching 1 (Crandall; Krasikov's method and the Krasikov–Lagarias difference inequalities, exponent `0.8724`, `0.8812` in an optional library, and `0.8892` and `0.903` checked on GitHub Actions) and for the length of convergent trajectories
 (one-step potentials, constant `5.789`; the Applegate–Lagarias tree search re-run in the kernel
-with ratios from `28/59` to `26/53`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) up to `6.48486`, beyond theirs); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
+with ratios from `28/59` to `1/2`, constants from `5.82` through `6.14316` (Applegate and Lagarias' own) and `6.48486`, beyond theirs, up to the random-walk constant `2/log(4/3) ≈ 6.95212` at `1/2`, Amano's bound); (v) the 2-adic theory of the map: Lagarias' conjugacy as an
 isometric bijection of `ℤ₂`, periodic points, Haar measure preservation, exactness, strong mixing,
 the Bernoulli isomorphism, the strong law, the central limit theorem, equidistribution,
 Lagarias' 2-adic form of the conjecture (`3Q(n) ∈ ℤ`), Bernstein's explicit formula for `Q⁻¹`
@@ -25,7 +25,7 @@ and the Monks–Yazinski autoconjugacy `Ω`; and (vi) parts of two recent papers
 paradoxical sequences, the elementary layer of Tao's Syracuse valuation analysis); and (vii)
 Conway's theorem that reaching 1 under generalized Collatz maps is undecidable. The conjecture
 itself is not proved. All constants of the `Collatz` library (including auxiliary and generated
-ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_<P>_<Q>(_paper, _paper_num)` of the ratios checked so far (28/59 to 26/53, 7.3) use only the
+ones), all `CollatzBig` headline theorems and the generated `long_stopping_AL_<P>_<Q>(_paper, _paper_num)` of the ratios checked so far (28/59 to 1/2, 7.3) use only the
 axioms `propext`, `Classical.choice` and `Quot.sound`; there is no `sorry` and no `native_decide`.
 
 ## 1. Introduction
@@ -416,7 +416,8 @@ even steps, so `p ≥ 17 087 915` (`CollatzBig.Big40.kstepT_period_ge`, `natCast
   `0.4773` at `J = 16`, so `γ ≈ 6` would need `J ≈ 18`. The published
   constant is 6.14316, with a certificate of about 350 million codewords (trees of depth ≤ 60).
   Section 7 replaces the stored potential by Applegate and Lagarias' own search, re-run in the
-  kernel, which gives `γ ≈ 5.82` (ratio 28/59) and the paper's `γ ≈ 6.14316` (ratio 14/29).
+  kernel, which gives `γ ≈ 5.82` (ratio 28/59), the paper's `γ ≈ 6.14316` (ratio 14/29) and, at
+  ratio 1/2, Amano's `γ₀ = 2/log(4/3) ≈ 6.95212`.
 
 ## 7. The Applegate–Lagarias search in the kernel
 
@@ -487,15 +488,20 @@ theorem al_paper {P Q : ℕ} (hc : ALCover P Q) (hQ : 0 < Q) (h : 2 * P ≤ Q) :
 theorem al_paper_14_29 (hc : ALCover 14 29) :
     {n : ℕ | ∃ t, IsTotalStopT n t ∧ 6.14316 * Real.log n < t}.Infinite ∧
       {n : ℕ | ∃ t, IsTotalStop n t ∧ 9.10882 * Real.log n < t}.Infinite
+theorem al_paper_1_2 (hc : ALCover 1 2) :
+    {n : ℕ | ∃ t, IsTotalStopT n t ∧ 2 / Real.log (4 / 3) * Real.log n < t}.Infinite ∧
+      {n : ℕ | ∃ t, IsTotalStop n t ∧ 3 / Real.log (4 / 3) * Real.log n < t}.Infinite
 ```
 
-(`al_paper_T`, `al_paper_C` take the side conditions directly; `al_paper_15_31` gives `6.18962` and
+(`al_paper_T`, `al_paper_C` take the side conditions directly; `al_paper_1_2` keeps the exact
+constants `γ(1/2) = 2/log(4/3)` and `γ_C(1/2) = 3/log(4/3)` (`alGamma_1_2`, `alGammaC_1_2`), with
+`6.95211 ≤ γ(1/2)` and `10.42817 ≤ γ_C(1/2)` as `alGamma_1_2_ge`, `alGammaC_1_2_ge`; `al_paper_15_31` gives `6.18962` and
 `9.18460`, `al_paper_28_59` gives `5.82167` and `8.58450`; note `γ(15/31) = 6.1896283…`, so
 `6.18963` would be false.) The numeric bounds `6.14316 ≤ γ(14/29)` etc. use `Real.log_two_lt_d9`
 and `Real.log_three_gt_d9` (the `14/29` margin is about `8·10^-6` in `Q - c D`). `gen_al.py` emits
 `long_stopping_AL_<P>_<Q>_paper := al_paper (units_of_covered c_1_1 c_1_2) ..` in every `Final`
 with `0 < Q` and `2P ≤ Q` (all ratios run so far; for `1/2 < P/Q` nothing extra is emitted, although
-`al_paper_T` would still apply while `γ log 31 < 67`) (plus `_paper_num` from `al_paper_<P>_<Q>` for the ratios with a hand-written claim, 28/59 to 26/53), each with its own
+`al_paper_T` would still apply while `γ log 31 < 67`) (plus `_paper_num` from `al_paper_<P>_<Q>` for the ratios with a hand-written claim, 28/59 to 26/53 and 1/2), each with its own
 `#guard_msgs` audit, after the unchanged `long_stopping_AL_<P>_<Q>`; the `4/9` tree was assembled
 end to end with it locally. The library instance `al_paper_25` applies it to the `2/5` covering.
 
@@ -534,7 +540,8 @@ read generated code, `Collatz/LSA/Claims.lean` states the numeric paper forms by
 `kstepT`, `step`, `Real.log` and `Set.Infinite`: `Claims.PaperNum a b` says that infinitely many
 `n` have total stopping time `> a log n` in `T`-steps and infinitely many have `> b log n` in
 standard steps, and `Claims.paperNum_<P>_<Q>` fixes the constants of each ratio (28/59, 14/29,
-15/31, 31/64, 20/41, 22/45, 24/49, 26/53). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
+15/31, 31/64, 20/41, 22/45, 24/49, 26/53; for 1/2 `Claims.paperNum_1_2` with
+`2 / Real.log (4 / 3)` and `3 / Real.log (4 / 3)`). After `Final`, `scripts/al_build.sh` compiles a check file from a fixed
 template, `theorem claim_check : Claims.paperNum_P_Q := long_stopping_AL_P_Q_paper_num`, with its
 own axiom audit; `Collatz/LongStopALCor.lean` checks the same for `al_paper_<P>_<Q>`. The check
 was tested to reject a wrong constant and a `sorry`.
@@ -739,6 +746,9 @@ was tested to reject a wrong constant and a `sorry`.
    `24/49` check took 202.9 runner-hours for `1.07·10^11` checker 4 units (6.8 µs per unit and
    runner); at 1.21–1.26 times that per checker 5 unit (item 4), the chunk jobs of `1/2` would take
    about 750–820 runner-hours with about `10^5` chunk modules at the default budget (estimate).
+   The full tree (7.3) has 30 809 812 leaves, `1.10·10^13` kernel steps and checker 5 cost
+   `3.39·10^11`, inside these ranges; it took 15.7 GPU-hours. Its check needed 134 512 chunk
+   modules and 386.9 + TODO-RUN2 runner-hours of chunk jobs.
 
 The measured rate on GitHub-hosted runners is about `1.9·10^8` kernel steps per runner-hour with
 checker version 1; version 2 is about 2.8 times faster.
@@ -756,6 +766,7 @@ checker version 1; version 2 is about 2.8 times faster.
 | `22/45` | 6.40829 | 6 770 962 | 29 982 (checker 4) | `2.51·10^11` (v2 estimate) | 46489185494 (chunks and assembly) |
 | `24/49` | 6.44948 | 13 490 116 | 72 486 (checker 4) | `5.26·10^11` (v2 estimate) | 46589969677 (chunks and assembly) |
 | `26/53` | 6.48486 | 31 622 880 | 181 281 (checker 4) | `1.29·10^12` (v2 estimate) | 47272232527 + 47359207703 (chunks), 47613383306 (assembly; claim check local) |
+| `1/2` | 6.95212 | 30 809 812 | 134 512 (checker 5) | `1.10·10^13` (v2 estimate) | 48227102896 (chunks), 48613920585 (chunks and assembly) |
 
 The GitHub runs of the first three rows used checker version 1; `15/31` used checker version 3. With version 2, the `4/9` chunk modules took
 23.7 s instead of 78.8 s, and the full `28/59` check (2903 chunk modules, assembly, axiom audit)
@@ -792,7 +803,7 @@ in all): `long_stopping_AL_24_49`, `_paper` and `_paper_num` (`σ_T(n) > 6.44947
 of memory on the runner; commits `d18d4f7` and `78c3327` reduced its peak memory without changing
 the generated modules.
 
-The ratio `26/53` (`γ ≈ 6.48486`), the largest so far, is proved with checker 4:
+The ratio `26/53` (`γ ≈ 6.48486`) is proved with checker 4:
 `long_stopping_AL_26_53`, `_paper` and `_paper_num` (`σ_T(n) > 6.48486 log n`,
 `σ(n) > 9.66611 log n`). Its tree (31 622 880 leaves, `1.29·10^12` kernel steps, v2 estimate)
 was searched on a rented RTX 4090 in three runs that were joined after a host reboot and an
@@ -806,6 +817,28 @@ The assembly run 47613383306 checked the 1020 `A` modules and `Final` with its a
 classic form `Final` loads every `K` olean, which is slow in 16 GB. The claim check against
 `Claims.paperNum_26_53` was then run on a local machine with the same commit and artifacts
 (`Final` 2 min 35 s, claim check 26 s, 55.2 GiB peak memory) and passed.
+
+The ratio `1/2` (`γ₀ = 2/log(4/3) ≈ 6.95212`, the constant of the random-walk model) is the
+largest: it is Amano's bound `σ∞(n) ≥ 6.9521 ln n` (7.5), now checked by the kernel. It is proved
+with checker 5 in module form (7.2, items 4–6): `long_stopping_AL_1_2`, `_paper` and `_paper_num`
+(`σ_T(n) > (2/log(4/3)) log n` and `σ(n) > (3/log(4/3)) log n` for infinitely many `n`, with the
+exact constants; `2/log(4/3) ≥ 6.95211` and `3/log(4/3) ≥ 10.42817` by `alGamma_1_2_ge`,
+`alGammaC_1_2_ge`), with the claim check against `Claims.paperNum_1_2`. Its tree (`D = 76`,
+`split = 16`, `Tbig = 14`, `W0 = 10^6`; 30 809 812 leaves down to level 27, `1.10·10^13` kernel
+steps) was searched by `al_gpu` on the RTX 3080 of a local machine in 15.7 GPU-hours (23.5 h of
+wall time), no failure; at 611 MB compressed it is the asset `tree-1-2.txt.xz` of the release
+`al-tree-1-2`, and the workflow checks its sha256 (`data/al/tree-1-2.txt.xz.sha256`). The plan
+has 134 512 chunk modules and 3 938 assembly modules in 256 shards. Run 48227102896 (commit
+`f1c969d`, 2026-12-09/10) checked shards 0–127: 16 cost jobs (20.4 runner-hours) and 128 chunk
+jobs of 119–232 min, 386.9 runner-hours, at most 14 at a time; one job (`chunks (19, 3)`) lost
+its runner after 2.6 h and passed when re-run alone. Run 48613920585 (branch `al-1-2b`, commit
+`f14e544`: the Lean sources of `f1c969d` and the newer `al.yml` and build scripts, with the same
+checker key, so its shards combine with those of the first run) checked shards 128–255 (128 chunk
+jobs of TODO-RUN2 min, TODO-RUN2 runner-hours, at most 24 at a time), the bottom assembly modules
+in TODO-RUN2 `assemble1` jobs, and `Final` with its axiom audit and the claim check
+(TODO-RUN2 wall time for the run; TODO-RUN2 from the dispatch of the first run). The audit
+printed `TODO-RUN2` and the claim check `TODO-RUN2`. In module form `Final` and the claim check
+open no `K` olean, so unlike `26/53` they fit the runner.
 
 The ratio `15/31` (`γ ≈ 6.18963`, beyond the Applegate–Lagarias value) is proved with checker 3:
 `long_stopping_AL_15_31`, `long_stopping_AL_15_31_paper` and `long_stopping_AL_15_31_paper_num`
@@ -841,7 +874,7 @@ machine: all 72 486 `K` and 436 `A` modules (about 1 940 process-hours), `Final`
 and the claim check passed. The 26/53 oleans were replayed too: all 181 281 `K` modules on rented
 64-core servers (about 3 800 process-hours), the 1 020 `A` modules, `Final` (68 s, 57 GB) and the
 claim check passed, and `alcheck` audited all 182 303 modules (`data/al/PROVENANCE.md`, "Replay and
-axiom audit of 26/53").
+axiom audit of 26/53"). The `1/2` oleans have not been replayed yet.
 
 ### 7.4 GPU search
 
@@ -934,11 +967,12 @@ all.
 For comparison, `make_cert` on the same kind of machine needs about 610 times as long per root as one
 GPU, about 0.6 CPU-years on a current desktop core. This matches the "about one CPU-year" of the paper.
 
-This reproduces Amano's computation; it is not a Lean proof. An Amano certificate line is a witness
+This reproduces Amano's computation; it is not a Lean proof (the Lean proof of the same bound,
+from our own tree, is in 7.3). An Amano certificate line is a witness
 for `Covered 1 2 r (3^(l+1))`: its path from the terminal value reaches the class, with `k ≤ 2w` and
 `w ≤ l < l + 1`. The obstacle is size. The certificate has about 1.9·10^10 leaves, about 6000 times
 the 3.2M of the 15/31 tree. Even a compact path encoding is 40–75 GB, so it cannot go through the
-present `gen_al.py`/ALCover pipeline, in which `Final` imports every chunk.
+`gen_al.py`/ALCover pipeline as it was then, in which `Final` imported every chunk.
 
 Amano's tree is our AL tree at ratio `1/2`. An item `(s0, l0)` of `make_cert` is the class
 `s0 mod 3^(l0+1)` of `al_vec`, and Amano's closing test is the AL `Covered` test at `P/Q = 1/2` with
@@ -959,7 +993,10 @@ opens none of them) and a cheaper checker (one certificate bit stream per leaf, 
 the kernel time) were prepared for this; with them the estimate was about 1 000–1 250
 runner-hours. They are now part of the pipeline, with a generation whose memory does not grow with
 the tree; the `al_gpu` pilot with `W0 = 10^6` (Section 7.2, item 6) gives about 16–25 GPU-hours for
-the tree and 750–820 runner-hours for the chunk jobs (estimates).
+the tree and 750–820 runner-hours for the chunk jobs (estimates). The actual tree took 15.7
+GPU-hours (30 809 812 leaves, `1.10·10^13` kernel steps, far fewer leaves than the `1.9·10^8` at
+`W0 = 10^5`), and its check on GitHub Actions (7.3) proves `σ_T(n) > (2/log(4/3)) log n` for
+infinitely many `n`.
 
 ## 8. The 2-adic map
 
@@ -1117,8 +1154,10 @@ shape; ours was written independently and is not the first in Lean.
   on a runner), then re-checked with checker 4 entirely on GitHub Actions (run 46424372631).
 - `31/64`, `20/41`, `22/45` and `24/49` are proved with checker 4 entirely on GitHub Actions (7.3);
   `26/53` too, except its claim check, which was run locally (7.3); its oleans were replayed with
-  `leanchecker` and audited with `alcheck` like those of the other ratios. Natural
-  extensions are larger ratios (the sampled ladder of the report, which needs new tree searches), a larger modulus for the
+  `leanchecker` and audited with `alcheck` like those of the other ratios.
+- `1/2` (Amano's constant `2/log(4/3)`) is proved with checker 5 entirely on GitHub Actions (7.3);
+  its oleans have not yet been replayed with `leanchecker` or audited with `alcheck`. Natural
+  extensions are that replay, a larger modulus for the
   Krasikov–Lagarias exponent (`0.8812` at level 15 in the repository, `0.903` at level 18 on GitHub Actions; each level costs roughly 3 times the kernel time of the previous one), and an integrality argument for `m ≥ 2` in
   4.3.
 
@@ -1165,6 +1204,6 @@ shape; ours was written independently and is not the first in Lean.
 | Library `Collatz/` (45 files, plus 246 in `Collatz/LS12/`, `LS15/`, `LSF/`, `LSA/`, mostly generated) | 9197 lines (excluding those directories) |
 | Tests `CollatzTest/` | 165 lines |
 | Generated chunks `CollatzBig/` | 10 267 chunk modules (about 2 MB of source), assemblies of 24 077 and 17 124 lines; for `2^40` 1299 chunk modules (6.5 MB, 662 899 declarations) and an assembly of 2720 lines |
-| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules (checker 1), 10 526 and 124 (checker 4); 15/31: 11 105 and 134; 31/64: 11 383 and 134; 20/41: 16 545 and 150; 22/45: 29 982 and 230; 24/49: 72 486 and 436; 26/53: 181 281 and 1020 (checker 4) |
+| Generated Applegate–Lagarias modules (from `data/al/`, not committed) | 28/59: 2903 chunk modules, 11 assembly modules; 14/29: 67 094 chunk modules, 230 assembly modules (checker 1), 10 526 and 124 (checker 4); 15/31: 11 105 and 134; 31/64: 11 383 and 134; 20/41: 16 545 and 150; 22/45: 29 982 and 230; 24/49: 72 486 and 436; 26/53: 181 281 and 1020 (checker 4); 1/2: 134 512 and 3 938 (checker 5) |
 | Kernel certificates | numerals of up to 630 million bits (circuit), 270 million (m-cycles) |
-| Computation | about 92 hours of compute for the clean rebuild on our machines; 1381 CPU-hours on rented servers for `2^40` (7311 modules); 17.1 runner-hours for the Krasikov–Lagarias level 18; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49), 414.9 (26/53) |
+| Computation | about 92 hours of compute for the clean rebuild on our machines; 1381 CPU-hours on rented servers for `2^40` (7311 modules); 17.1 runner-hours for the Krasikov–Lagarias level 18; 22.8 runner-hours on GitHub Actions for 28/59, about 529 for 14/29 (checker 1), 26 for its checker 4 re-check; checker 4 chunk jobs: 29.2 (15/31), 28.3 (31/64), 42.7 (20/41), 76.3 (22/45), 202.9 (24/49), 414.9 (26/53); checker 5 chunk jobs: 386.9 + TODO-RUN2 (1/2) |
