@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "collatz-conjecture-lean: a Lean 4 formalization of partial results on the Collatz conjecture"
+authors:
+  - family-names: "Hyuga"
+    given-names: "Masahiko"
+abstract: >-
+  A Lean 4 + Mathlib formalization of partial results on the Collatz (3x+1) conjecture.
+  The conjecture itself is not proved. The library proves reductions, density theorems,
+  cycle constraints, the 2-adic theory of the map, and kernel-checked verifications:
+  every integer below 2^40 reaches 1; a nontrivial cycle has length at least 27 869 189;
+  at least c N^0.903 integers up to N reach 1 (Krasikov-Lagarias, level 18); and the
+  Applegate-Lagarias bound for the ratio 1/2 (Amano's stopping-time bound,
+  6.9521 ln n). There is no sorry and no native_decide; every declaration depends only
+  on the axioms propext, Classical.choice and Quot.sound. The Lean code and the
+  accompanying scripts and documents were written with the AI assistant Claude
+  (Anthropic) under the author's direction.
+license: MIT
+repository-code: "https://github.com/visvirial/collatz-conjecture-lean"
+keywords:
+  - Collatz conjecture
+  - 3x+1 problem
+  - Lean 4
+  - Mathlib
+  - formal verification
+  - interactive theorem proving
