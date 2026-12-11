@@ -110,6 +110,15 @@ every chunk module from source on GitHub-hosted runners, with nothing prebuilt:
 Later runs reuse the compiled chunks of a shard from the Actions cache while the toolchain, the
 definitions and the shard's chunk sources are unchanged, and repeat only the assembly and audits.
 
+Run [48836322920](https://github.com/visvirial/collatz-conjecture-lean/actions/runs/48836322920)
+(2026-12-11, commit `a066a3b`, dispatched by hand) repeated this for the current sources and
+toolchain. The cache did not apply, so all 200 chunk jobs recompiled their chunks (9.4–12.5 min per
+job, 36.5 runner-hours, 2 h 14 min wall clock including the assembly). The assembly job built the
+library and ran both assembly scripts; `scripts/assemble_ext.sh` now also compiles the 2-adic
+m-cycle bound `CollatzBig.MCycleTwoAdic` and its audit `MCycleTwoAdicAudit` (4.2 s each, 6.8 GB).
+The log ends with `CollatzBig assembled; axiom audit passed` and `extension assembled; axiom audit
+passed`. This is the first GitHub Actions check of `MCycleTwoAdic`.
+
 ## Verification up to 2^40 (2026-12-09 to 2026-12-11)
 
 This verification is not part of CI (`big.yml` covers the range up to `434·2^24`); it was compiled
