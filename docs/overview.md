@@ -353,8 +353,8 @@ even steps, so `p ≥ 17 087 915` (`CollatzBig.Big40.kstepT_period_ge`, `natCast
   the 9 modules `Collatz/K1H11/P*.lean`, the constants in blocks found through a binary tree of
   definitions) it is `8531/10000 = 0.8531` (`card_reachesOne_ge_rpow_krasikov1_h11`), their `k = 12`,
   beyond their Table 2 (`k ≤ 11`). This is not a new record: the unrefereed repository
-  `msharpe248/collatz` lists the same optimum `0.8531361` for `k = 12` and states Lean bounds up to
-  `0.8676` (`k = 14`), reported as kernel-checked (not checked by us); Mazur's 2026 preprint states
+  `msharpe248/collatz` lists the same optimum `0.8531361` for `k = 12` and proves Lean bounds up to
+  `0.8676` (`k = 14`; we rebuilt it and replayed it with leanchecker); Mazur's 2026 preprint states
   `0.90` with `native_decide` certificates. Details and sources: report, "Comparison with the
   literature".
 - **Krasikov–Lagarias difference inequalities** [Krasikov–Lagarias 2003]. `Collatz/KrasikovKL.lean`
@@ -395,8 +395,8 @@ even steps, so `p ≥ 17 087 915` (`CollatzBig.Big40.kstepT_period_ge`, `natCast
   `2223/2500 = 0.8892` (run 48503860307, 5 CPU-hours of piece checks), level 18 (129 140 163 rows,
   729 piece modules) gives `903/1000 = 0.903` (`KLClaims.kl18_903_1000`; run 48551160272, 26 jobs,
   1 h 52 min, 17.1 runner-hours), with the axioms `propext`, `Classical.choice`, `Quot.sound` only.
-  Mazur states `0.90` at level 18 with `native_decide`; the `0.8676` of `msharpe248/collatz` is
-  still not checked by us.
+  Mazur states `0.90` at level 18 with `native_decide`; the `0.8676` of `msharpe248/collatz`
+  (commit `ec8174b`) we rebuilt from source and replayed with leanchecker, with the same three axioms.
 - **Long trajectories** [Applegate–Lagarias 2003]. A potential `h` on the residues mod 243 with
   `h(a) + 2 ≤ h(a') + 5·[odd move]` for some backward move from every residue mod 729
   prime to 3 gives, for

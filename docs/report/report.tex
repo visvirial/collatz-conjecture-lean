@@ -1245,10 +1245,14 @@ We searched the web on 10 December 2026; the sources are listed with what we che
 \item \emph{Unrefereed Lean formalizations.} The same repository states Lean theorems for a
   discretized form of the Krasikov--Lagarias system with exponents $0.8569$ ($k=13$) and
   $0.8676$ ($k=14$, $1\,594\,323$ classes), and reports that they are checked by
-  \code{decide +kernel} (about $29$ hours and $37$\,GB for $k=14$). We inspected the source
-  (commit \code{ec8174b}): the certificate shards use \code{decide +kernel}, a text search finds
-  \code{native_decide} and \code{sorry} only in comments and no \code{axiom} declarations, but we
-  have not built it. Mazur~\cite{Maz26} states $x^{0.90}$ for every target prime to~$3$,
+  \code{decide +kernel} (about $29$ hours and $37$\,GB for $k=14$). We rebuilt it from source
+  (commit \code{ec8174b}, Lean \code{v4.27.0-rc1}; each of the nine $k=14$ certificate modules took
+  $7$--$11$ hours and $29$--$48$\,GB) and replayed the $22$ modules in the import closure of
+  \code{KL13} and \code{KL14} with \code{leanchecker}. The theorem \code{K14.density_bound} states
+  $\#\{n\le 80000\cdot 2^y : n \text{ reaches } 1\} \ge c\cdot 1.0121^{50y}$, that is
+  $x^{50\log_2 1.0121}=x^{0.86759\ldots}$ on that grid, and depends only on \code{propext},
+  \code{Classical.choice} and \code{Quot.sound}; \code{K13.density_bound} gives $0.85690\ldots$
+  in the same way. Mazur~\cite{Maz26} states $x^{0.90}$ for every target prime to~$3$,
   for sufficiently large $x$, from a level-$18$ certificate; the page itself says that the two computational
   certificates enter as named \code{native_decide} axioms, so this is not a kernel check.
   A further claim of $0.9295$ (B.~Daley, C~programs, no Lean statement of the bound) is only
@@ -1256,7 +1260,7 @@ We searched the web on 10 December 2026; the sources are listed with what we che
 \end{itemize}
 With the levels of Section~\ref{sec:kl-high}, the largest exponent we have kernel-checked is
 $0.903$ (level $18$, on GitHub Actions only), and $0.8724$ inside \code{lake build}; both are above
-the $0.8676$ claimed in~\cite{Msh26} (not checked by us) and $0.903$ is above Mazur's $0.90$ at the
+the $0.8676$ of~\cite{Msh26} (which we rebuilt and replayed) and $0.903$ is above Mazur's $0.90$ at the
 same level, which rests on \code{native_decide}. It is still below the unrefereed $0.9295$ mentioned
 above, and the optimum of each level is known from the linear programs, so the exponents themselves
 are not new as numbers. What this part of the repository adds is the short soundness arguments by
@@ -2049,7 +2053,8 @@ file \code{Collatz/ConwayBarrier.lean}, theorem \code{conway_reaches_one_undecid
 \bibitem[Msh26]{Msh26}
 GitHub user \code{msharpe248},
 \emph{collatz} (self-published Lean~4 repository, not refereed),
-files \code{analysis/KL_RECORD.md}, \code{lean/Collatz/KL13.lean}, \code{lean/Collatz/KL14.lean};
+files \code{analysis/KL_RECORD.md}, \code{lean/Collatz/KL13.lean}, \code{lean/Collatz/KL14.lean}
+(rebuilt and replayed with \code{leanchecker} by us, December 2026);
 \url{https://github.com/msharpe248/collatz}, commit \code{ec8174b} (September 2026).
 
 \bibitem[MU21]{MU21}

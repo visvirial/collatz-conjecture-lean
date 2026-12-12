@@ -331,8 +331,9 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
 - `Collatz/KrasikovGen1H11.lean`: the same mod `3^11`, exponent `8531/10000 = 0.8531`
   (`card_reachesOne_ge_rpow_krasikov1_h11`), beyond the range of Krasikov–Lagarias' Table 2
   (`k ≤ 11`, best `0.8418`). Not a new record: the unrefereed repository `msharpe248/collatz` lists
-  the same optimum for `k = 12` and states larger exponents (up to `0.8676`, reported as kernel-checked;
-  not checked by us); see `docs/report/report.tex`, "Comparison with the literature". The constants
+  the same optimum for `k = 12` and proves larger exponents in Lean (up to `0.8676` at `k = 14`; we
+  rebuilt it and replayed it with leanchecker, see below); see `docs/report/report.tex`,
+  "Comparison with the literature". The constants
   (24 bits) are in 243 blocks found through a binary tree of definitions, so that a kernel lookup
   shifts one block instead of the whole table (`Collatz/K1H11/Table.lean`); the 531441 inequalities
   are checked in 81 pieces over the 9 generated modules `Collatz/K1H11/P*.lean`
@@ -370,8 +371,10 @@ theorem long_stopping_log_fifteen (L : ℕ) : ∃ n, 1 ≤ n ∧ kstepT^[L + 2] 
   `card_reachesT_ge_rpow_kl15`); the optimum of the level is about `0.88125`.
   The weight table (38 MB of source) takes about 2 minutes and 1.7 GB; each of the 9 check modules
   (81 pieces, 531441 rows) about 6.5 minutes and 1.2 GB, about 1 CPU-hour in all.
-  The unrefereed repository `msharpe248/collatz` states `0.8676` at `k = 14` as kernel-checked;
-  this is not checked by us. Mazur's `0.90` (level 18) rests on `native_decide`.
+  The unrefereed repository `msharpe248/collatz` proves `0.8676` at `k = 14`
+  (`Collatz.K14.density_bound`, on the grid `x = 80000·2^y`); we rebuilt it from source at commit
+  `ec8174b` and replayed its modules with leanchecker (December 2026): it uses only `propext`,
+  `Classical.choice`, `Quot.sound`. Mazur's `0.90` (level 18) rests on `native_decide`.
 - Higher levels (`.github/workflows/kl.yml`, run on demand; nothing generated is committed): the
   workflow regenerates the certificate (`scripts/krasikov_kl.py --big`, deterministic: the hashes of
   the generated files match a local run), checks the piece modules on several runners
