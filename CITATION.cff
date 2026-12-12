@@ -17,6 +17,7 @@ abstract: >-
   on the axioms propext, Classical.choice and Quot.sound. The Lean code and the
   accompanying scripts and documents were written with the AI assistant Claude
   (Anthropic) under the author's direction.
+doi: "10.5281/zenodo.25110968"
 license: MIT
 repository-code: "https://github.com/visvirial/collatz-conjecture-lean"
 keywords:

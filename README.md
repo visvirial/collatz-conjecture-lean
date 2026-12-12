@@ -3,6 +3,7 @@
 [![Lean Action CI](https://github.com/visvirial/collatz-conjecture-lean/actions/workflows/lean_action_ci.yml/badge.svg)](https://github.com/visvirial/collatz-conjecture-lean/actions/workflows/lean_action_ci.yml)
 [![CollatzBig (full re-verification)](https://github.com/visvirial/collatz-conjecture-lean/actions/workflows/big.yml/badge.svg)](https://github.com/visvirial/collatz-conjecture-lean/actions/workflows/big.yml)
 [![Applegate-Lagarias kernel search](https://github.com/visvirial/collatz-conjecture-lean/actions/workflows/al.yml/badge.svg)](https://github.com/visvirial/collatz-conjecture-lean/actions/workflows/al.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25110968.svg)](https://doi.org/10.5281/zenodo.25110968)
 
 A Lean 4 + Mathlib formalization of partial results on the Collatz (3x+1) conjecture.
 
